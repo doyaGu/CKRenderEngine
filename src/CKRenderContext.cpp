@@ -1266,12 +1266,38 @@ void RCKRenderContext::ScreenToClient(Vx2DVector *ioPoint) {
         ioPoint->x += static_cast<float>(origin.x);
         ioPoint->y += static_cast<float>(origin.y);
     }
+
+    CKRECT clientRect;
+    if (VxGetClientRect(m_WinHandle, &clientRect)) {
+        const int clientWidth = clientRect.right - clientRect.left;
+        const int clientHeight = clientRect.bottom - clientRect.top;
+        const int renderWidth = m_WindowSettings.m_Rect.right;
+        const int renderHeight = m_WindowSettings.m_Rect.bottom;
+        if (clientWidth > 0 && clientHeight > 0 && renderWidth > 0 && renderHeight > 0 &&
+            (clientWidth != renderWidth || clientHeight != renderHeight)) {
+            ioPoint->x *= static_cast<float>(renderWidth) / static_cast<float>(clientWidth);
+            ioPoint->y *= static_cast<float>(renderHeight) / static_cast<float>(clientHeight);
+        }
+    }
 }
 
 void RCKRenderContext::ClientToScreen(Vx2DVector *ioPoint) {
     // IDA: 0x1006c096
     if (!ioPoint)
         return;
+
+    CKRECT clientRect;
+    if (VxGetClientRect(m_WinHandle, &clientRect)) {
+        const int clientWidth = clientRect.right - clientRect.left;
+        const int clientHeight = clientRect.bottom - clientRect.top;
+        const int renderWidth = m_WindowSettings.m_Rect.right;
+        const int renderHeight = m_WindowSettings.m_Rect.bottom;
+        if (clientWidth > 0 && clientHeight > 0 && renderWidth > 0 && renderHeight > 0 &&
+            (clientWidth != renderWidth || clientHeight != renderHeight)) {
+            ioPoint->x *= static_cast<float>(clientWidth) / static_cast<float>(renderWidth);
+            ioPoint->y *= static_cast<float>(clientHeight) / static_cast<float>(renderHeight);
+        }
+    }
 
     CKPOINT origin = {0, 0};
     if (VxClientToScreen(m_WinHandle, &origin)) {
