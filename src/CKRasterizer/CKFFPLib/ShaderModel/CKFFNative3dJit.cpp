@@ -89,22 +89,16 @@ static bool CompileNative3dProgram(const CKFFNativeFragmentKey &input, CKFFSampl
     CKJitBuilder b(rows.Rows, rows.Count);
     const auto uniform = [&](Row row, uint32_t offset = 0) { return b.Uniform(row.Buffer, row.Index + offset); };
     const auto c = [&](CKJitValue value, uint32_t index) { return b.Component(value, index); };
-    // Native matrices are four packed columns. DXIL uses explicit MADs;
-    // SPIR-V multiplies the full source vector by the matrix (OpVectorTimesMatrix),
-    // whose columns are one component of each packed column: the same dot
-    // products, which the driver evaluates as it does the reference (Mesa sums
-    // from w with FMAs). Cube reflection and EQUAL depth tests over the
-    // reference's depth expose any other order. Keep the final translation
-    // addition shared by lit and unlit geometry.
+    // Match the precompiled vertex transform's accumulation order and rounding.
+    // Mesa lowers its OpVectorTimesMatrix from W back to X with weak FMAs.
+    // OpDot can choose different arithmetic, changing depth under EQUAL.
     const auto transformColumns = [&](const CKJitValue *columns, CKJitValue value, bool translate, bool homogeneous) {
         if (referenceFormat == CKRST_SHADER_FORMAT_SPIRV) {
-            const CKJitValue vector = homogeneous ? value
-                : b.Construct({c(value, 0), c(value, 1), c(value, 2), b.Float(translate ? 1.0f : 0.0f)});
-            CKJitValue dots[4];
-            for (unsigned row = 0; row < 4; ++row)
-                dots[row] = b.Dot(b.Construct({c(columns[0], row), c(columns[1], row), c(columns[2], row),
-                                               c(columns[3], row)}), vector);
-            return b.Construct({dots[0], dots[1], dots[2], dots[3]});
+            const CKJitValue w = homogeneous ? c(value, 3) : b.Float(translate ? 1.0f : 0.0f);
+            CKJitValue result = b.Mul(columns[3], w);
+            for (int axis = 2; axis >= 0; --axis)
+                result = b.Mad(columns[axis], c(value, axis), result);
+            return result;
         }
         CKJitValue result = b.Mul(columns[0], c(value, 0));
         for (unsigned axis = 1; axis < 3; ++axis) result = b.Mad(columns[axis], c(value, axis), result);

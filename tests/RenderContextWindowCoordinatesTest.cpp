@@ -79,6 +79,8 @@ protected:
         ASSERT_NE(nullptr, Window) << SDL_GetError();
         ASSERT_TRUE(SDL_SetWindowPosition(Window, 137, 151)) << SDL_GetError();
         ASSERT_TRUE(SDL_GetWindowPosition(Window, &OriginX, &OriginY));
+        ASSERT_TRUE(SDL_GetWindowSize(Window, &Device->m_WindowSettings.m_Rect.right,
+                                     &Device->m_WindowSettings.m_Rect.bottom));
         Device->m_WinHandle = Window;
     }
 };
@@ -118,6 +120,20 @@ TEST_F(RenderContextWindowCoordinatesTest, MissingWindowLeavesTheOriginalCoordin
     EXPECT_FLOAT_EQ(-12.75f, point.x); EXPECT_FLOAT_EQ(19.375f, point.y);
     Device->ClientToScreen(nullptr);
     Device->ScreenToClient(nullptr);
+}
+
+TEST_F(RenderContextWindowCoordinatesTest, HiDpiRenderCoordinatesRoundTripThroughLogicalScreenCoordinates) {
+    ASSERT_NO_FATAL_FAILURE(CreateHiddenWindow());
+    Device->m_WindowSettings.m_Rect.right *= 2;
+    Device->m_WindowSettings.m_Rect.bottom *= 2;
+
+    Vx2DVector point(-12.75f, 19.375f);
+    Device->ClientToScreen(&point);
+    EXPECT_FLOAT_EQ(float(OriginX) - 6.375f, point.x);
+    EXPECT_FLOAT_EQ(float(OriginY) + 9.6875f, point.y);
+    Device->ScreenToClient(&point);
+    EXPECT_FLOAT_EQ(-12.75f, point.x);
+    EXPECT_FLOAT_EQ(19.375f, point.y);
 }
 
 TEST_F(RenderContextWindowCoordinatesTest, WindowRectangleUsesVirtualResizeAndPropagatesItsResult) {
