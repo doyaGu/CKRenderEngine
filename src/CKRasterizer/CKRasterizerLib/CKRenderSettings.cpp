@@ -16,6 +16,8 @@
 #include <strings.h>
 #endif
 
+#include <SDL3/SDL_filesystem.h>
+
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -154,6 +156,15 @@ static void CKRenderSettingsLoad(VxConfiguration &config) {
     XString path = CKRenderModuleSiblingFile((const void *)&CKRenderSettingsLoad, kRenderSettingsFile);
     if (path.Length() > 0 && CKRenderSettingsLoadFile(config, path.CStr()))
         return;
+
+    // A render engine linked into an application bundle's executable has no
+    // module folder of its own; the bundle keeps the file in its resources.
+    if (const char *base = SDL_GetBasePath()) {
+        path = base;
+        path << kRenderSettingsFile;
+        if (CKRenderSettingsLoadFile(config, path.CStr()))
+            return;
+    }
 
     CKRenderSettingsLoadFile(config, kRenderSettingsFile);
 }
