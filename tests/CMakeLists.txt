@@ -241,7 +241,7 @@ endfunction()
 ckre_add_spirv_validation(ShaderJitSpirvValidation test_shader_jit_spirv shader_jit_spirv)
 ckre_add_dxbc_validation(ShaderJitDxbcValidation test_shader_jit_dxbc shader_jit_dxbc)
 
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
+find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
 if(TARGET ckre_scene_capture AND TARGET VxMath::stb)
     add_executable(scene_capture_image_tests test_scene_capture_image.cpp ../tools/scene_capture/ImageIO.cpp)
     target_include_directories(scene_capture_image_tests PRIVATE ../tools/scene_capture)

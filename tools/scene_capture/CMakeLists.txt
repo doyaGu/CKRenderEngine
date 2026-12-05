@@ -15,7 +15,7 @@
 #     original DLLs cannot bind to the NeMo2 CK2.dll (74 + 55 missing
 #     exports, see tools/check_dll_imports.py), hence the second mode.
 
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 
 set(_ckre_scene_capture_standalone OFF)
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -155,7 +155,7 @@ endif ()
 if (CKRE_BUILD_TESTS AND TARGET CKSdlGpuRasterizer)
     include(CKRETestEnvironment)
     ckre_isolate_test_user_config()
-    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
     add_executable(scene_capture_failing_child ../../tests/SceneCaptureFailingChild.c)
     add_dependencies(ckre_scene_capture scene_capture_failing_child)
     add_test(NAME scene_capture_compare

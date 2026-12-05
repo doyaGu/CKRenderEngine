@@ -169,7 +169,7 @@ endif ()
 # Checked-in native payloads are sufficient at runtime and in ordinary builds.
 # Verify source/ABI ownership of the embedded formats without invoking a
 # shader compiler.
-find_package(Python3 COMPONENTS Interpreter QUIET)
+find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
 if (Python3_Interpreter_FOUND)
     set(_cksdl_shader_formats spirv)
     if (CKRE_ENABLE_DIRECTX)

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 project(d3d8_spot_probe LANGUAGES CXX)
 
 # Standalone diagnostic: the superproject does not require a legacy SDK.
