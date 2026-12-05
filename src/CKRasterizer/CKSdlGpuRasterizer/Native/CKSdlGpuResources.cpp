@@ -640,8 +640,10 @@ CKERROR CKSdlGpuRasterizerContext::UploadTexturePixels(CKSdlGpuTexture &texture,
                                            const XArray<CKBYTE> &pixels)
 {
     if (!EnsureCommands()) return Error;
+    // SDL rejects transfer buffers under 4 bytes; the small mips of a packed
+    // 16-bit texture are smaller than that.
     SDL_GPUTransferBufferCreateInfo transferInfo = {
-        SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, (unsigned)pixels.Size(), 0};
+        SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, SDL_max((unsigned)pixels.Size(), 4u), 0};
     auto transfer = CKSdlGpuOwn(Device, SDL_CreateGPUTransferBuffer(Device, &transferInfo), SDL_ReleaseGPUTransferBuffer);
     if (!transfer) return Fail("CreateGPUTransferBuffer.texture");
     void *mapped = SDL_MapGPUTransferBuffer(Device, transfer.get(), false);
