@@ -153,6 +153,8 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND COMMAND vx_prepare_font_assets)
 endif ()
 
 if (CKRE_BUILD_TESTS AND TARGET CKSdlGpuRasterizer)
+    include(CKRETestEnvironment)
+    ckre_isolate_test_user_config()
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_executable(scene_capture_failing_child ../../tests/SceneCaptureFailingChild.c)
     add_dependencies(ckre_scene_capture scene_capture_failing_child)

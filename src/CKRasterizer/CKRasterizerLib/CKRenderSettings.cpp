@@ -77,6 +77,16 @@ XString CKRenderModuleSiblingFile(const void *address, const char *file)
 }
 #endif
 
+XString CKRenderUserFile(const void *address, const char *file)
+{
+    XString path;
+    if (VxGetUserConfigPath(NULL, path) && path.Length() > 0) {
+        path << file;
+        return path;
+    }
+    return CKRenderModuleSiblingFile(address, file);
+}
+
 static const char *CKRenderSettingsSectionName(CKRenderSettingsSection section) {
     switch (section) {
     case CKRenderSettingsSection::Root:

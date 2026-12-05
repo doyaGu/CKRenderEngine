@@ -24,6 +24,11 @@ enum class CKRenderSettingsSection {
 // Path of file next to the module that contains address, or "" when the module is unknown.
 XString CKRenderModuleSiblingFile(const void *address, const char *file);
 
+// Path of a renderer-written file (logs, caches) in the application's user
+// configuration directory, which stays writable when the modules are installed
+// read-only. Falls back to CKRenderModuleSiblingFile when no user directory exists.
+XString CKRenderUserFile(const void *address, const char *file);
+
 bool CKRenderSettingsParseBool(const char *value, bool fallback);
 
 bool CKRenderSettingsGetString(CKRenderSettingsSection section, const char *name, char *buffer, CKDWORD bufferSize, VxConfiguration *configuration = nullptr);

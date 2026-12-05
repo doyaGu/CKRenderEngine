@@ -62,7 +62,7 @@ void CKRenderDiagnosticsContext::Configure(CKRenderSettingsState *settings) {
             snprintf(filename, sizeof(filename), "CK2_3D_Debug.context-%llu.log",
                 static_cast<unsigned long long>(m_Storage->Interface.Id));
         else snprintf(filename, sizeof(filename), "CK2_3D_Debug.log");
-        path = CKRenderModuleSiblingFile((const void *)&CKRenderCurrentDiagnostics, filename);
+        path = CKRenderUserFile((const void *)&CKRenderCurrentDiagnostics, filename);
         if (path.Empty()) path = filename;
     }
     m_Storage->Output.SetLogFilePath(path.CStr());

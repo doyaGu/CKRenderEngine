@@ -41,7 +41,7 @@ CKDebugLogger::CKDebugLogger(bool legacy)
       m_DebuggerEnabled(true),
       m_FileEnabled(true),
       m_File(nullptr), m_Append(!legacy) {
-    m_LogFilePath = CKRenderModuleSiblingFile((const void *)&CKDebugLogger::Instance, "CK2_3D_Debug.log");
+    m_LogFilePath = CKRenderUserFile((const void *)&CKDebugLogger::Instance, "CK2_3D_Debug.log");
     if (m_LogFilePath.Length() == 0)
         m_LogFilePath = "CK2_3D_Debug.log";
 

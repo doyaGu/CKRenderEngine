@@ -14,6 +14,7 @@
 #include "CKSdlGpuTextureData.h"
 #include "CKSdlGpuWorker.h"
 #include "CKFFShaderInterface.h"
+#include "VxWindowFunctions.h"
 #include <cstdio>
 #include <cstring>
 
@@ -675,7 +676,11 @@ int main()
         SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE");
         const XString defaultPath = CKSdlGpuFFJitManifestPath(identity);
         check(SDL_strstr(defaultPath.CStr(), "CKSdlGpuCache") && SDL_strstr(defaultPath.CStr(), name),
-              "the FF JIT manifest defaults to CKSdlGpuCache next to the rasterizer");
+              "the FF JIT manifest defaults to CKSdlGpuCache in the user configuration directory");
+        XString userDirectory;
+        check(VxGetUserConfigPath(NULL, userDirectory) &&
+                  SDL_strncmp(defaultPath.CStr(), userDirectory.CStr(), userDirectory.Length()) == 0,
+              "the FF JIT manifest default is writable per-user state");
         SDL_RemovePath(path.CStr());
         decoded = manifest;
         check(!CKSdlGpuLoadFFJitManifest(path.CStr(), identity, decoded) && empty(decoded),

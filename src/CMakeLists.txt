@@ -265,8 +265,19 @@ endif ()
 # Installation
 # =============================================================================
 if (CKRE_INSTALL)
-    install(FILES ${CKRE_PUBLIC_HEADERS}
+    # RCK* implementation classes are not part of the Virtools SDK surface.
+    # Building-block authors that need them add include/NeMo2/private.
+    set(_ckre_sdk_headers ${CKRE_PUBLIC_HEADERS})
+    set(_ckre_implementation_headers ${CKRE_PUBLIC_HEADERS})
+    list(FILTER _ckre_sdk_headers EXCLUDE REGEX "/RCK[^/]*$")
+    list(FILTER _ckre_implementation_headers INCLUDE REGEX "/RCK[^/]*$")
+    install(FILES ${_ckre_sdk_headers}
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+            COMPONENT Development
+    )
+    install(FILES ${_ckre_implementation_headers}
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/NeMo2/private
+            COMPONENT Development
     )
 
     # Install CK2_3D to RenderEngines directory (shared) or lib directory (static)

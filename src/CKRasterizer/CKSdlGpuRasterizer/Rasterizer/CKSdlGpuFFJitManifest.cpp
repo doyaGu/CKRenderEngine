@@ -3,6 +3,7 @@
 #include "CKFFDrawTypes.h"
 #include "CKFFProgram.h"
 #include "CKSdlGpuShaders.h"
+#include "VxWindowFunctions.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -230,7 +231,10 @@ XString CKSdlGpuFFJitManifestPath(uint64_t Identity, const char *CacheDirectory)
         path = setting;
         path << "/";
     } else {
-        path = ModuleDirectory();
+        // The user configuration directory stays writable when the rasterizer
+        // is installed read-only (app bundles, AppImages, Program Files).
+        if (!VxGetUserConfigPath(NULL, path) || path.Length() == 0)
+            path = ModuleDirectory();
         path << "CKSdlGpuCache/";
     }
     char name[32];

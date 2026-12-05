@@ -144,8 +144,13 @@ CKBOOL CKRenderFrameCostStatsWantsPlayerTiming()
 static FILE *CKRenderFrameCostStatsOpenLog()
 {
     char path[260] = {0};
-    if (!CKRenderDebugSettings().GetString("LogPath", path, (CKDWORD)sizeof(path)))
-        strcpy(path, "CK2_3D_Debug.log");
+    if (!CKRenderDebugSettings().GetString("LogPath", path, (CKDWORD)sizeof(path))) {
+        const XString user = CKRenderUserFile((const void *)&CKRenderFrameCostStatsOpenLog, "CK2_3D_Debug.log");
+        if (user.Length() > 0 && user.Length() < (int)sizeof(path))
+            strcpy(path, user.CStr());
+        else
+            strcpy(path, "CK2_3D_Debug.log");
+    }
     return fopen(path, "ab");
 }
 

@@ -55,7 +55,7 @@ entries retain the existing environment behavior and built-in defaults:
 | `Workers` | `CKRE_SDL_GPU_WORKERS` | Two on systems with at least four logical cores, otherwise one |
 | `FFJit` | `CKRE_SDL_GPU_FF_JIT` | On for supported shader formats |
 | `FFVertexJit` | `CKRE_SDL_GPU_FF_VERTEX_JIT` | On for supported shader formats |
-| `FFJitCache` | `CKRE_SDL_GPU_FF_JIT_CACHE` | `CKSdlGpuCache` beside the rasterizer |
+| `FFJitCache` | `CKRE_SDL_GPU_FF_JIT_CACHE` | `CKSdlGpuCache` in the user configuration directory |
 | `FFJitStats` | `CKRE_SDL_GPU_FF_JIT_STATS` | Off |
 
 INI booleans accept `0/1`, `false/true`, `off/on`, and `no/yes`. Unparseable

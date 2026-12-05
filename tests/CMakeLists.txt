@@ -1,3 +1,6 @@
+include(CKRETestEnvironment)
+ckre_isolate_test_user_config()
+
 if (NOT TARGET gtest_main)
     include(FetchContent)
     FetchContent_Declare(

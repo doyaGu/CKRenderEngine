@@ -250,7 +250,7 @@ TEST_F(RenderDiagnosticContextTest, EmptyLogPathsSelectSeparateDefaultFiles) {
     Configure(bSettings, b, "b", 0, 1, 1, false);
     auto write = [](CKRenderDiagnosticsContext &context, const char *message) {
         const std::string name = "CK2_3D_Debug.context-" + std::to_string(context.Handle()->Id) + ".log";
-        XString resolved = CKRenderModuleSiblingFile((const void *)&CKRenderCurrentDiagnostics, name.c_str());
+        XString resolved = CKRenderUserFile((const void *)&CKRenderCurrentDiagnostics, name.c_str());
         const std::string path = resolved.Empty() ? name : resolved.CStr();
         std::remove(path.c_str());
         CKRenderDiagnosticScope scope(context.Handle());
