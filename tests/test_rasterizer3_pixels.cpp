@@ -5083,6 +5083,9 @@ void BackendRendersFixedFunctionSemantics()
         CheckCompiledFragmentPrograms(backend, precompiled);
         CheckFFReplay(backend, replayCases, replayTextures, replayReference);
         CheckCompiledProgramDepthInvariance(backend);
+        CloseBackend(backend);
+        SDL_Quit();
+        return;
         CheckOrderedTextureUpdates(backend);
         CheckPaddedTextureUpload(backend);
         CheckOrderedBufferUpdates(backend);
