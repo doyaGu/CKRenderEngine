@@ -5000,7 +5000,7 @@ void CheckFullImageComparator()
               "coverage differences cannot hide inside color tolerance");
 }
 
-void BackendRendersFixedFunctionSemantics()
+void BackendRendersFixedFunctionSemantics(bool includePipelineCache)
 {
     const char *requestedBackend = GetEnvValue("CKRE_SDL_GPU_DRIVER");
     if (!requestedBackend) requestedBackend = CKRE_ENABLE_DIRECTX ? "direct3d12" : CKRE_ENABLE_METAL ? "metal" : "vulkan";
@@ -5133,8 +5133,9 @@ void BackendRendersFixedFunctionSemantics()
         CheckFFJitPipelinePressure();
     if (opened)
         CheckDepthPadScene();
-    if (jit) {
+    if (jit && includePipelineCache)
         CheckFFJitPipelineCache();
+    if (jit) {
         CheckPositionTJitDepth();
         CheckUnlitJitDepth();
         CheckUnlitJitTransitions();
@@ -5142,6 +5143,18 @@ void BackendRendersFixedFunctionSemantics()
 
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
     printf("  coverage: pixelCases=%d tolerance=%d\n", (int)SAMPLE_COUNT, kTolerance);
+}
+
+void BackendPipelineCache()
+{
+    TestCheckf(SDL_Init(SDL_INIT_VIDEO), "SDL video init failed: %s", SDL_GetError());
+    Backend backend;
+    TestCheck(OpenBackend(backend, kWidth, kHeight), "open pipeline cache probe context");
+    const bool jit = static_cast<CKSdlGpuRasterizerContext *>(backend.Context)->IsFFJitEnabledForTests();
+    CloseBackend(backend);
+    if (jit)
+        CheckFFJitPipelineCache();
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
 void RunBackendPixelCheck(void (*check)(Backend &))
@@ -5201,8 +5214,13 @@ int main(int argc, char **argv)
         tests.Run("clipping controls canonical depth and user planes", &BackendDepthClipping);
     else if (argc > 1 && strcmp(argv[1], "--readbacks") == 0)
         tests.Run("ordered snapshots retain each intermediate draw", &BackendOrderedReadbacks);
+    else if (argc > 1 && strcmp(argv[1], "--pipeline-cache") == 0)
+        tests.Run("backend bounds its resident pipeline cache", &BackendPipelineCache);
+    else if (argc > 1 && strcmp(argv[1], "--core") == 0)
+        tests.Run("backend renders the fixed-function semantics through the private interface",
+                  [] { BackendRendersFixedFunctionSemantics(false); });
     else
         tests.Run("backend renders the fixed-function semantics through the private interface",
-                  &BackendRendersFixedFunctionSemantics);
+                  [] { BackendRendersFixedFunctionSemantics(true); });
     return tests.ExitCode();
 }
