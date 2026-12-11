@@ -46,7 +46,7 @@ void CKNullInitializeDriverCaps(
 class CKNullRasterizerDriver final : public CKRasterizerDriver {
 public:
     explicit CKNullRasterizerDriver(CKRasterizer *owner)
-        : CKRasterizerDriver(owner, 0, "NULL Rasterizer", FALSE)
+        : CKRasterizerDriver(owner, 0, "NULL Rasterizer", FALSE, CKRasterizerBackend::Null)
     {
         CKNullInitializeDriverCaps(
             m_DisplayModes, m_TextureFormats, m_NativeCaps);

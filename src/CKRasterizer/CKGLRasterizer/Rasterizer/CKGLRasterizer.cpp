@@ -3,7 +3,7 @@
 #include <new>
 
 CKGLRasterizerDriver::CKGLRasterizerDriver(CKRasterizer *owner)
-    : CKRasterizerDriver(owner, 0, "OpenGL Driver", TRUE)
+    : CKRasterizerDriver(owner, 0, "OpenGL Driver", TRUE, CKRasterizerBackend::OpenGL)
 {
     CKRSTInitializeDriverCaps(m_DisplayModes, m_TextureFormats, m_NativeCaps);
     m_NativeCaps.MaxTextureSize = 1024;

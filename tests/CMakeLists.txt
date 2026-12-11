@@ -349,6 +349,14 @@ endif ()
 # native platform rasterization, so each platform has its own reference set.
 option(CKRE_TEST_GL_RUNTIME "Register OpenGL pixel tests on a desktop GL 3.3+ test host" ON)
 if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AND CKRE_TEST_GL_RUNTIME)
+    # GL follows SDL_GPU when both providers are installed, otherwise it is driver zero.
+    add_test(NAME scene_capture_opengl_driver
+        COMMAND ckre_scene_capture --single --hidden --scene opaque_lit
+            --render-engine-dir $<TARGET_FILE_DIR:CK2_3D>
+            --driver $<TARGET_EXISTS:CKSdlGpuRasterizer>
+            --out ${CMAKE_BINARY_DIR}/scene_capture_opengl_driver)
+    set_tests_properties(scene_capture_opengl_driver PROPERTIES
+        RUN_SERIAL TRUE TIMEOUT 120 PASS_REGULAR_EXPRESSION "driver=opengl.*wrote .*opaque_lit[.]png")
     add_test(NAME scene_capture_opengl_golden
         COMMAND "${CMAKE_COMMAND}"
             -DTOOL=$<TARGET_FILE:ckre_scene_capture>
@@ -359,7 +367,7 @@ if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AN
             -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_golden.cmake)
     set_tests_properties(scene_capture_opengl_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set_tests_properties(scene_capture_opengl_golden PROPERTIES
+        set_tests_properties(scene_capture_opengl_golden scene_capture_opengl_driver PROPERTIES
             ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
     endif ()
 endif ()

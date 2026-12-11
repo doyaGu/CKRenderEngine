@@ -20,6 +20,7 @@ struct CKRasterizerDriverDesc {
     CKBOOL Hardware;
     CKBOOL CapsFinal;
     XString Description;
+    CKRasterizerBackend Backend = CKRasterizerBackend::Unknown;
 };
 
 struct CKRasterizerContextDesc {

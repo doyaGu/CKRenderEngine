@@ -231,8 +231,8 @@ void TestLifecycle()
     TestCheck((caps.Features & CKRST_CAPS_TEXTURE_DXT) == (nativeCaps.Features & CKRST_CAPS_TEXTURE_DXT),
               "context DXT capability must match the formats supported by its driver");
     TestCheck(!f.Context->GetCaps(NULL), "GetCaps(NULL) must fail");
-    TestCheck(CKRST_INTERFACE_REVISION == 0x00080000u,
-              "direct concrete-context revision value");
+    TestCheck(CKRST_INTERFACE_REVISION == 0x00090000u,
+              "driver backend identity revision value");
 
     // A second context on the same driver is allowed for the recording backend.
     CKRasterizerContext *second = f.Driver->CreateContext();
@@ -305,6 +305,7 @@ void TestNullBackendDriverCaps()
 
     CKRasterizerDriverDesc driverDesc = {};
     TestCheck(driver->GetDesc(&driverDesc), "driver description query");
+    TestCheck(driverDesc.Backend == CKRasterizerBackend::Null, "NULL backend identity");
     TestCheck(!driverDesc.Hardware && driverDesc.CapsFinal,
               "NULL driver publishes final software capabilities");
     TestCheck(strcmp(driverDesc.Description.CStr(), "NULL Rasterizer") == 0,

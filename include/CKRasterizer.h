@@ -72,7 +72,8 @@ protected:
 class CKRasterizerDriver {
 public:
     CKRasterizerDriver(CKRasterizer *Owner = NULL, CKDWORD DriverIndex = 0,
-                       CKSTRING Description = NULL, CKBOOL Hardware = FALSE);
+                       CKSTRING Description = NULL, CKBOOL Hardware = FALSE,
+                       CKRasterizerBackend Backend = CKRasterizerBackend::Unknown);
     virtual ~CKRasterizerDriver();
 
     virtual CKBOOL GetDesc(CKRasterizerDriverDesc *Desc) const;
@@ -90,6 +91,7 @@ protected:
     void AddContext(CKRasterizerContext *Context);
     void DestroyContexts();
 
+    CKRasterizerBackend m_Backend;
     CKBOOL m_Hardware;
     CKBOOL m_CapsFinal;
     CKRasterizer *m_Owner;

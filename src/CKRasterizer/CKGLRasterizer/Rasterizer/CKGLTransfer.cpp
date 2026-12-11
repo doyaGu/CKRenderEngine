@@ -42,7 +42,7 @@ int CKGLRasterizerContext::CopyToMemoryBuffer(const CKRECT *rect, VXBUFFER_TYPE 
     if (!image.Image) return bytes;
     gl.ReadPixels(r.left, r.top, image.Width, image.Height, GL_BGRA, GL_UNSIGNED_BYTE, image.Image);
     if (!Check("read pixels")) return 0;
-    DeliverReadbacks(false);
+    DeliverReadbacks();
     return bytes;
 }
 
@@ -72,11 +72,27 @@ CKBOOL CKGLRasterizerContext::RequestReadback(const CKRECT *rect, VXBUFFER_TYPE 
     return TRUE;
 }
 
-void CKGLRasterizerContext::DeliverReadbacks(bool cancel)
+void CKGLRasterizerContext::CancelReadbacks()
 {
+    // Cancellation has no GL dependency. Retain only the native handles
+    // until DestroyDevice can run, even if the first bind attempt fails.
+    deliveringReadbacks = true;
+    for (auto &item : readbacks) {
+        if (!item.callback) continue;
+        auto callback = item.callback;
+        item.callback = nullptr;
+        callback(item.user, item.cropped ? &item.rect : nullptr, VXBUFFER_BACKBUFFER, nullptr, FALSE);
+    }
+    deliveringReadbacks = false;
+}
+
+void CKGLRasterizerContext::DeliverReadbacks()
+{
+    if (deliveringReadbacks) return;
+    deliveringReadbacks = true;
     while (!readbacks.empty()) {
         auto item = readbacks.front();
-        const GLenum status = cancel ? GL_WAIT_FAILED : gl.ClientWaitSync(item.fence, 0, 0);
+        const GLenum status = gl.ClientWaitSync(item.fence, 0, 0);
         if (status == GL_TIMEOUT_EXPIRED) break;
         readbacks.pop_front();
         gl.DeleteSync(item.fence);
@@ -98,6 +114,7 @@ void CKGLRasterizerContext::DeliverReadbacks(bool cancel)
         item.callback(item.user, item.cropped ? &item.rect : nullptr, VXBUFFER_BACKBUFFER,
                       success ? &image : nullptr, success);
     }
+    deliveringReadbacks = false;
 }
 
 CKBOOL CKGLRasterizerContext::CopyToTexture(CKDWORD handle, const VxRect *src, const VxRect *dst, CKRST_CUBEFACE face)

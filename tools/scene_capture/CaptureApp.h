@@ -63,7 +63,9 @@ public:
     void Shutdown();
 
 private:
-    bool InitWindow(const CaptureOptions &options);
+    bool InitWindow(const CaptureOptions &options, bool openGL);
+    bool InitContext(const CaptureOptions &options, int renderEngine);
+    bool InitRenderContext(const CaptureOptions &options);
     bool InitEngine(const CaptureOptions &options);
     int FindRenderEngine(CKPluginManager *pm, std::string &dllPath) const;
     bool CaptureBackBuffer(RgbaImage &out);

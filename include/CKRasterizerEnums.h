@@ -19,9 +19,13 @@
 // Interface revision
 // ===========================================================================
 
-// Imported textures and virtual-backbuffer binding extend the interface.
+// Driver descriptors now carry a stable backend identity.
 // Rebuild every rasterizer plugin; older revisions are intentionally incompatible.
-#define CKRST_INTERFACE_REVISION 0x00080000u
+#define CKRST_INTERFACE_REVISION 0x00090000u
+
+enum class CKRasterizerBackend : CKDWORD {
+    Unknown, SdlGpu, OpenGL, Null
+};
 
 // ===========================================================================
 // Limits

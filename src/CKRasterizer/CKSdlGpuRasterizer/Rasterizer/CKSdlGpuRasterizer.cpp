@@ -12,7 +12,7 @@ namespace {
 class SdlDriver final : public CKRasterizerDriver {
 public:
     SdlDriver(CKRasterizer *owner, CKDWORD index)
-        : CKRasterizerDriver(owner, index, "SDL_gpu Driver", TRUE)
+        : CKRasterizerDriver(owner, index, "SDL_gpu Driver", TRUE, CKRasterizerBackend::SdlGpu)
     {
         CKRSTInitializeDriverCaps(
             m_DisplayModes, m_TextureFormats, m_NativeCaps);

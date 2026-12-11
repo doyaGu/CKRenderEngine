@@ -49,7 +49,9 @@ Allocate all declared levels and faces before import. A compatible renderable
 submits work and leaves composition and swapping to the host. Resize detaches
 the back buffer. Release the CK handle before deleting the host texture.
 Finish pending readback callbacks before freeing their user data. Shutdown
-reports cancellation to each outstanding request.
+reports cancellation once per outstanding request, even if the GL context
+cannot be rebound. During a callback, `BeginShutdown` and `DestroyContext`
+return `FALSE` for that context. Retry after the callback returns.
 
 ## Runtime configuration
 
@@ -77,5 +79,8 @@ For offline validation run `python3 -B shaders/generate.py /tmp/CKGLShaders.h
 --validate glslangValidator` from this directory. The validator is optional.
 
 With tests enabled, run `ctest -j1 -R '^opengl_.*_pixel_tests$'` in the build
-tree. Select `--rasterizer opengl` in `ckre_scene_capture` for strict GL
-selection. The driver name is included in the capture report.
+tree. For a visible window, run `opengl_ffp_pixel_tests --visible`. You can
+combine `--visible` with `--interop` or `--readbacks` for focused checks.
+Select `--rasterizer opengl` in `ckre_scene_capture` for strict GL selection.
+Numeric `--driver N` selection also creates a GL window when the resolved
+driver is OpenGL. The capture report includes the selected driver name.

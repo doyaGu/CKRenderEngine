@@ -24,9 +24,10 @@ public:
 class CKGLRasterizerContext final : public CKRasterizerContext {
 public:
     explicit CKGLRasterizerContext(CKGLRasterizerDriver *driver) : CKRasterizerContext(driver) {}
-    ~CKGLRasterizerContext() override { BeginShutdown(); }
+    ~CKGLRasterizerContext() override;
 
     CKFixedFunctionPipeline *GetFFPipelineForTests() { return &m_FFP; }
+    void SetMakeCurrentForTests(decltype(&SDL_GL_MakeCurrent) fn) { makeCurrent = fn; }
 
     // --- Lifecycle ---
     CKBOOL Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height,
@@ -178,6 +179,7 @@ private:
     };
 
     bool Enter();
+    bool BindContext();
     void Leave();
     bool Ready() const;
     bool InitDevice();
@@ -197,7 +199,8 @@ private:
     void BindTarget();
     void Scissor(CKRECT rect);
     void FinishFrame();
-    void DeliverReadbacks(bool cancel);
+    void DeliverReadbacks();
+    void CancelReadbacks();
     bool ReadRegion(const CKRECT *requested, CKRECT &region);
     bool StoreTexture(const CKTextureDesc *desc, const CKGLTextureImportData *external, CKDWORD *out);
     void GenerateMips(const Texture &texture);
@@ -233,6 +236,7 @@ private:
     SDL_Window *window = nullptr, *previousWindow = nullptr;
     SDL_GLContext context = nullptr, previousContext = nullptr;
     SDL_ThreadID thread = 0;
+    decltype(&SDL_GL_MakeCurrent) makeCurrent = SDL_GL_MakeCurrent;
     unsigned accessDepth = 0;
     bool borrowed = false, debug = false, binaries = false, lost = false;
     bool labels = false, s3tc = false, robust = false;
@@ -262,6 +266,7 @@ private:
     Surface *target = nullptr;
     CKRasterizerOptions frameOptions;
     std::deque<Readback> readbacks;
+    bool deliveringReadbacks = false;
     CKFixedFunctionPipeline m_FFP;
     CKFFResourceStore m_PublicResources;
     CKFFBufferUseTracker m_BufferUses;

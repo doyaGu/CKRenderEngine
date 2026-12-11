@@ -48,6 +48,17 @@ static void ClearMeshIndexBufferState(RCKMeshBufferState &state) {
     state.IndexBufferIndexCount = 0;
 }
 
+// DriverName is the stable selector for registered backends. DriverDesc
+// remains the display label and may change when an adapter publishes caps.
+static const char *DriverName(const CKRasterizerDriverDesc &desc) {
+    switch (desc.Backend) {
+    case CKRasterizerBackend::SdlGpu: return "sdlgpu";
+    case CKRasterizerBackend::OpenGL: return "opengl";
+    case CKRasterizerBackend::Null: return "null";
+    default: return desc.Description.CStr();
+    }
+}
+
 // Helper function to update driver description from rasterizer driver
 static void UpdateDriverDescCaps(VxDriverDescEx *drvDesc) {
     CKRasterizerDriver *rstDriver = drvDesc->RasterizerDriver;
@@ -56,7 +67,7 @@ static void UpdateDriverDescCaps(VxDriverDescEx *drvDesc) {
         // NULL rasterizer case
         memset(&drvDesc->DriverDesc, 0, sizeof(drvDesc->DriverDesc));
         strcpy(drvDesc->DriverDesc, "NULL Rasterizer");
-        strcpy(drvDesc->DriverDesc2, "NULL Rasterizer");
+        strcpy(drvDesc->DriverDesc2, "null");
         drvDesc->CapsUpToDate = TRUE;
         drvDesc->Hardware = FALSE;
         drvDesc->DisplayModeCount = 1;
@@ -77,7 +88,7 @@ static void UpdateDriverDescCaps(VxDriverDescEx *drvDesc) {
 
     drvDesc->CapsUpToDate = rasterizerDesc.CapsFinal;
     strncpy(drvDesc->DriverDesc, rasterizerDesc.Description.CStr(), sizeof(drvDesc->DriverDesc) - 1);
-    strncpy(drvDesc->DriverDesc2, rasterizerDesc.Description.CStr(), sizeof(drvDesc->DriverDesc2) - 1);
+    strncpy(drvDesc->DriverDesc2, DriverName(rasterizerDesc), sizeof(drvDesc->DriverDesc2) - 1);
     drvDesc->DriverDesc[sizeof(drvDesc->DriverDesc) - 1] = '\0';
     drvDesc->DriverDesc2[sizeof(drvDesc->DriverDesc2) - 1] = '\0';
     drvDesc->Hardware = rasterizerDesc.Hardware;
@@ -98,7 +109,7 @@ static void UpdateDriverDescCaps(VxDriverDescEx *drvDesc) {
         drvDesc->Caps2D.Caps = CKRST_2DCAPS_WINDOWED | CKRST_2DCAPS_3D;
     }
 
-    if (rasterizerDesc.Description == "OpenGL Driver")
+    if (rasterizerDesc.Backend == CKRasterizerBackend::OpenGL)
         drvDesc->Caps2D.Family = CKRST_OPENGL;
     CKRasterizerNativeCapsDesc nativeCaps;
     if (rstDriver->GetNativeCaps(&nativeCaps)) {
@@ -336,7 +347,7 @@ RCKRenderManager::RCKRenderManager(CKContext *context) : CKRenderManager(context
                 CKRasterizerDriver *rstDriver = rasterizer->GetDriver(k);
                 CKRasterizerDriverDesc desc = {};
                 if (rstDriver && rstDriver->GetDesc(&desc) && desc.Hardware &&
-                    (desc.Description == "OpenGL Driver") == (gl != 0)) {
+                    (desc.Backend == CKRasterizerBackend::OpenGL) == (gl != 0)) {
                     VxDriverDescEx *drvDesc = &m_Drivers[driverId];
                     drvDesc->Rasterizer = rasterizer;
                     drvDesc->RasterizerDriver = rstDriver;

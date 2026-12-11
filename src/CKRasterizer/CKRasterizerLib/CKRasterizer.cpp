@@ -44,8 +44,8 @@ void CKRasterizer::AddDriver(CKRasterizerDriver *Driver)
 }
 
 CKRasterizerDriver::CKRasterizerDriver(CKRasterizer *Owner, CKDWORD DriverIndex,
-                                       CKSTRING Description, CKBOOL Hardware)
-    : m_Hardware(Hardware), m_CapsFinal(FALSE), m_Owner(Owner),
+                                       CKSTRING Description, CKBOOL Hardware, CKRasterizerBackend Backend)
+    : m_Backend(Backend), m_Hardware(Hardware), m_CapsFinal(FALSE), m_Owner(Owner),
       m_DriverIndex(DriverIndex), m_Description(Description ? Description : "")
 {
 }
@@ -59,6 +59,7 @@ CKBOOL CKRasterizerDriver::GetDesc(CKRasterizerDriverDesc *Desc) const
 {
     if (!Desc)
         return FALSE;
+    Desc->Backend = m_Backend;
     Desc->DriverIndex = m_DriverIndex;
     Desc->Hardware = m_Hardware;
     Desc->CapsFinal = m_CapsFinal;

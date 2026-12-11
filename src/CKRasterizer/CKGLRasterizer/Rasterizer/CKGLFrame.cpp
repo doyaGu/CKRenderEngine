@@ -76,7 +76,7 @@ bool CKGLRasterizerContext::CreateSurface(Surface &surface, int width, int heigh
     if (s.owned || texture == (m_BackBufferTexture ? &textures.at(m_BackBufferTexture) : nullptr)) {
         // Virtual window alpha stays opaque, including under a partial clear.
         gl.Disable(GL_SCISSOR_TEST);
-        gl.ColorMask(s.owned, s.owned, s.owned, GL_TRUE);
+        gl.ColorMaski(0, s.owned, s.owned, s.owned, GL_TRUE);
         const GLfloat black[] = {0, 0, 0, 1};
         gl.ClearBufferfv(GL_COLOR, 0, black);
         bound.validPipeline = false;
@@ -231,7 +231,8 @@ CKBOOL CKGLRasterizerContext::SetBackBufferTexture(CKDWORD handle)
 CKBOOL CKGLRasterizerContext::SetTargetTexture(CKDWORD handle, int width, int height, CKRST_CUBEFACE face)
 {
     Access access(*this);
-    if (!access || m_FrameState.IsOverlayActive() || (handle && handle == m_BackBufferTexture)) return FALSE;
+    if (!access || m_FrameState.Phase != CKFF_FRAME_IDLE ||
+        (handle && handle == m_BackBufferTexture)) return FALSE;
     CKFFRenderTargetState next;
     Surface *surface = nullptr;
     if (handle) {
@@ -271,7 +272,7 @@ CKBOOL CKGLRasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, CKDWO
     const GLfloat rgba[] = {((color >> 16)&255)/255.f, ((color >> 8)&255)/255.f, (color&255)/255.f,
                             target ? (color >> 24)/255.f : 1.f};
     gl.Enable(GL_SCISSOR_TEST);
-    gl.ColorMask(1, 1, 1, 1);
+    gl.ColorMaski(0, 1, 1, 1, 1);
     gl.DepthMask(GL_TRUE);
     gl.StencilMaskSeparate(GL_FRONT_AND_BACK, ~0u);
     bound.validPipeline = false;
@@ -318,7 +319,7 @@ bool CKGLRasterizerContext::Composite()
     bound.framebuffer = 0;
     gl.BindFramebuffer(GL_FRAMEBUFFER, native.fbo);
     gl.Viewport(0, 0, native.width, native.height);
-    gl.ColorMask(1, 1, 1, 0);
+    gl.ColorMaski(0, 1, 1, 1, 0);
     BindProgram(post.name);
     gl.Uniform4f(postParams, 1.f/scene.width, 1.f/scene.height,
                  frameOptions.FXAA ? 1.f : 0.f, frameOptions.Sharpness);
@@ -357,7 +358,7 @@ void CKGLRasterizerContext::FinishFrame()
     m_Stats.BufferUploads = m_FrameBufferUploads;
     m_FrameDrawCalls = m_FramePrimitives = m_FramePasses = m_FrameClears = 0;
     m_FrameTextureUploads = m_FrameBufferUploads = 0;
-    DeliverReadbacks(false);
+    DeliverReadbacks();
 }
 
 CKBOOL CKGLRasterizerContext::BackToFront(CKBOOL vsync)
@@ -388,7 +389,6 @@ CKBOOL CKGLRasterizerContext::BackToFront(CKBOOL vsync)
         m_FrameState.NativePresented = ok;
     }
     FinishFrame();
-    // A readback callback may have shut down the device.
     if (!Ready()) return FALSE;
     if (robust && gl.GetGraphicsResetStatus() != GL_NO_ERROR) {
         lost = true;
@@ -399,7 +399,8 @@ CKBOOL CKGLRasterizerContext::BackToFront(CKBOOL vsync)
 
 void CKGLRasterizerContext::ScreenPass(GLuint program, GLuint texture)
 {
-    for (GLenum flag : {GL_DEPTH_TEST, GL_STENCIL_TEST, GL_SCISSOR_TEST, GL_CULL_FACE, GL_BLEND})
+    gl.SetBlendEnabled(false);
+    for (GLenum flag : {GL_DEPTH_TEST, GL_STENCIL_TEST, GL_SCISSOR_TEST, GL_CULL_FACE})
         gl.Disable(flag);
     for (int i = 0; i < 8; ++i) gl.Disable(GL_CLIP_DISTANCE0 + i);
     gl.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -432,7 +433,7 @@ bool CKGLRasterizerContext::Quantize(CKFFColorTargetFormat format, bool enabled,
     gl.BlitFramebuffer(0, 0, s.width, s.height, 0, 0, s.width, s.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     bound.framebuffer = 0;
     gl.BindFramebuffer(GL_FRAMEBUFFER, s.fbo);
-    gl.ColorMask(writes & 1, !!(writes & 2), !!(writes & 4), (writes & 8) && target);
+    gl.ColorMaski(0, writes & 1, !!(writes & 2), !!(writes & 4), (writes & 8) && target);
     BindProgram(dither.name);
     float levels = format == CKFF_COLOR_TARGET_RGBA4 ? 15.f : 31.f;
     gl.Uniform4f(dither.quantize, levels, format == CKFF_COLOR_TARGET_RGB565 ? 63.f : levels, levels, enabled);

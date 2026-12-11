@@ -28,12 +28,30 @@ void CheckGLInterop(Backend &b)
     gl.Viewport(1, 2, 17, 9);
     gl.Scissor(2, 4, 11, 8);
     gl.DepthMask(GL_FALSE);
-    gl.ColorMask(0, 1, 0, 1);
+    gl.ColorMaski(0, 0, 1, 0, 1);
+    gl.ColorMaski(1, 1, 0, 1, 0);
+    gl.Disablei(GL_BLEND, 1);
+    if (gl.BlendFuncSeparatei) {
+        gl.BlendFuncSeparatei(1, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        gl.BlendEquationSeparatei(1, GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT);
+    }
     CKGLState before = {};
     before.Save(gl);
     gl.ActiveTexture(GL_TEXTURE3);
     auto verify = [&] {
         TestCheck(SDL_GL_GetCurrentContext() == owner, "restore host current context");
+        // Check attachment one independently of the engine's state snapshot.
+        GLboolean mask[4] = {};
+        gl.GetBooleani_v(GL_COLOR_WRITEMASK, 1, mask);
+        TestCheck(mask[0] && !mask[1] && mask[2] && !mask[3] && !gl.IsEnabledi(GL_BLEND, 1),
+                  "preserve per-attachment color masks and blend enables");
+        if (gl.BlendFuncSeparatei) {
+            GLint src = 0, eq = 0;
+            gl.GetIntegeri_v(GL_BLEND_SRC_RGB, 1, &src);
+            gl.GetIntegeri_v(GL_BLEND_EQUATION_ALPHA, 1, &eq);
+            TestCheck(src == GL_SRC_ALPHA && eq == GL_FUNC_REVERSE_SUBTRACT,
+                      "preserve per-attachment blend factors and equations");
+        }
         CKGLState after = {};
         after.Save(gl);
         gl.ActiveTexture(GL_TEXTURE3);
@@ -109,6 +127,56 @@ void CheckGLInterop(Backend &b)
     gl.DeleteVertexArrays(1, &vao);
     gl.DeleteTextures(1, &name);
     SDL_GL_DestroyContext(owner);
+}
+
+bool SDLCALL FailGLBind(SDL_Window *, SDL_GLContext)
+{
+    return false;
+}
+
+void CheckGLReadbackLifecycle(Backend &b)
+{
+    struct Probe {
+        Backend &backend;
+        int calls = 0;
+        bool completed = false;
+        static void Callback(void *user, const CKRECT *, VXBUFFER_TYPE, const VxImageDescEx *image, CKBOOL ok)
+        {
+            auto &probe = *static_cast<Probe *>(user);
+            ++probe.calls;
+            probe.completed = ok && image;
+            auto &b = probe.backend;
+            TestCheck(!b.Driver->DestroyContext(b.Context), "reject destruction inside a readback callback");
+        }
+    };
+    Probe complete{b}, cancelled{b};
+    auto *ctx = static_cast<CKGLRasterizerContext *>(b.Context);
+    BeginFrame(ctx, CKRST_CTXCLEAR_COLOR);
+    TestCheck(ctx->RequestReadback(nullptr, VXBUFFER_BACKBUFFER, Probe::Callback, &complete),
+              "queue readback for reentrant destroy");
+    EndFrame(ctx);
+    Pixels pixels;
+    ReadBackbuffer(ctx, pixels);
+    const Uint64 deadline = SDL_GetTicks() + 5000;
+    while (!complete.calls && SDL_GetTicks() < deadline) {
+        TestCheck(ctx->BackToFront(FALSE), "submit the pending readback");
+        SDL_Delay(1);
+    }
+    TestCheck(complete.calls == 1 && complete.completed, "completion leaves the context alive");
+
+    BeginFrame(ctx, CKRST_CTXCLEAR_COLOR);
+    TestCheck(ctx->RequestReadback(nullptr, VXBUFFER_BACKBUFFER, Probe::Callback, &cancelled),
+              "queue readback before bind failure");
+    TestCheck(ctx->EndScene(), "end the scene without submitting");
+    TestCheck(SDL_GL_MakeCurrent(nullptr, nullptr), "detach before exercising the bind failure");
+    ctx->SetMakeCurrentForTests(FailGLBind);
+    TestCheck(!ctx->BeginShutdown(), "device cleanup reports the failed bind");
+    TestCheck(cancelled.calls == 1 && !cancelled.completed, "failure is delivered without a current GL context");
+    TestCheck(!ctx->BeginShutdown() && cancelled.calls == 1, "repeated bind failure does not redeliver");
+    ctx->SetMakeCurrentForTests(SDL_GL_MakeCurrent);
+    TestCheck(b.Driver->DestroyContext(ctx), "driver can finish cleanup outside callback dispatch");
+    b.Context = nullptr;
+    TestCheck(cancelled.calls == 1 && complete.calls == 1, "each request finishes exactly once");
 }
 
 void BackendGLInterop()

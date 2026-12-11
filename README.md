@@ -32,6 +32,8 @@ CKNullRasterizer is implemented directly inside CKRasterizerLib.
 Enable either or both with `CKRE_BUILD_SDL_GPU_RASTERIZER` and
 `CKRE_BUILD_GL_RASTERIZER`. With both disabled, NULL remains available.
 Applications and scene captures can select `sdlgpu`, `opengl` or `null`.
+The built-in drivers publish these stable keys in `VxDriverDesc::DriverName`.
+Use `DriverDesc` for display and `Caps2D.Family` to identify the OpenGL family.
 Runtime settings live in `src/CK2_3D.ini`.
 
 Debug output, render counters, frame-cost sampling and log limits belong to each
@@ -41,8 +43,8 @@ context's render thread or while rendering is idle. Contexts use separate defaul
 log files; explicit `Debug.LogPath` values are opened for append. Unbound calls
 keep their legacy fallback. Rasterizer providers borrow the engine's diagnostic
 owner, so calls across module boundaries contribute to the same context. The
-private rasterizer interface revision is `0x00080000`; rebuild providers with
-the renderer.
+private rasterizer interface revision is `0x00090000`. Rebuild providers with
+the renderer to include the backend identity in each driver descriptor.
 
 Tests and reference provenance live in `tests/` and `tests/reference/`. The original `CKDX8Rasterizer.dll` is the visual oracle. The scene capture tool compares procedural scenes; GPU pixel gates require a real visible window for local acceptance.
 

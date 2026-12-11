@@ -6,6 +6,16 @@
 #include <cstdio>
 #include <cstring>
 
+CKGLRasterizerContext::~CKGLRasterizerContext()
+{
+    // Bulk driver destruction may not be able to retry a failed bind.
+    if (!BeginShutdown()) {
+        CancelReadbacks();
+        if (context && !borrowed && thread == SDL_GetCurrentThreadID())
+            SDL_GL_DestroyContext(context);
+    }
+}
+
 bool CKGLRasterizerContext::Ready() const
 {
     return context && SDL_GetCurrentThreadID() == thread && !lost && !m_ShuttingDown;
@@ -13,18 +23,22 @@ bool CKGLRasterizerContext::Ready() const
 
 bool CKGLRasterizerContext::Enter()
 {
-    if (!Ready()) return false;
+    return Ready() && BindContext();
+}
+
+bool CKGLRasterizerContext::BindContext()
+{
     if (accessDepth == 0) {
         previousContext = SDL_GL_GetCurrentContext();
         previousWindow = SDL_GL_GetCurrentWindow();
         if ((previousContext != context || previousWindow != window) &&
-            !SDL_GL_MakeCurrent(window, context)) return false;
+            !makeCurrent(window, context)) return false;
         if (borrowed) {
             host.Save(gl);
             CKGLState::Prepare(gl);
             bound = {};
         }
-    } else if (SDL_GL_GetCurrentContext() != context && !SDL_GL_MakeCurrent(window, context)) {
+    } else if (SDL_GL_GetCurrentContext() != context && !makeCurrent(window, context)) {
         return false;
     }
     ++accessDepth;
@@ -35,13 +49,13 @@ void CKGLRasterizerContext::Leave()
 {
     if (--accessDepth) return;
     if (SDL_GL_GetCurrentContext() != context &&
-        !SDL_GL_MakeCurrent(window, context)) {
+        !makeCurrent(window, context)) {
         lost = true;
         return;
     }
     if (borrowed) host.Restore(gl);
     if (previousContext != context || previousWindow != window)
-        SDL_GL_MakeCurrent(previousWindow, previousContext);
+        makeCurrent(previousWindow, previousContext);
 }
 
 bool CKGLRasterizerContext::Check(const char *operation)
@@ -176,7 +190,7 @@ CKBOOL CKGLRasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, int 
         SDL_GetWindowProperties(window), CKGL_CONTEXT_PROPERTY, nullptr));
     borrowed = context != nullptr;
     if (borrowed) {
-        if (!SDL_GL_MakeCurrent(window, context)) {
+        if (!makeCurrent(window, context)) {
             context = nullptr;
             return FALSE;
         }
@@ -194,7 +208,7 @@ CKBOOL CKGLRasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, int 
         if (!loaded) DestroyDevice();
         if (borrowed) host.Restore(gl);
     }
-    if (old != context || oldWindow != window) SDL_GL_MakeCurrent(oldWindow, old);
+    if (old != context || oldWindow != window) makeCurrent(oldWindow, old);
     if (!loaded) {
         if (!borrowed) SDL_GL_DestroyContext(context);
         context = nullptr;
@@ -245,11 +259,16 @@ CKBOOL CKGLRasterizerContext::IsIdle() const
 {
     // Idle denotes a submitted frame. DumpToMemory synchronizes the read
     // itself, so in-flight GPU work must not make the size query fail.
-    return !m_FrameState.Open && !m_FrameState.PassOpen;
+    return !deliveringReadbacks && !m_FrameState.Open && !m_FrameState.PassOpen;
 }
 
 void CKGLRasterizerContext::DestroyDevice()
 {
+    for (const auto &item : readbacks) {
+        gl.DeleteSync(item.fence);
+        gl.DeleteBuffers(1, &item.buffer);
+    }
+    readbacks.clear();
     for (auto &[id, surface] : targets) DeleteSurface(surface);
     targets.clear();
     DeleteSurface(native);
@@ -298,15 +317,16 @@ void CKGLRasterizerContext::DestroyDevice()
 
 CKBOOL CKGLRasterizerContext::BeginShutdown()
 {
-    if (!context || m_ShuttingDown) return TRUE;
-    if (thread != SDL_GetCurrentThreadID()) return FALSE;
-    lost = false;
-    if (!Enter()) {
+    if (!context) return TRUE;
+    // DestroyContext may be called from either a success or a cancellation
+    // callback. Its caller must retry after the outer dispatch returns.
+    if (thread != SDL_GetCurrentThreadID() || deliveringReadbacks) return FALSE;
+    m_ShuttingDown = TRUE;
+    CancelReadbacks();
+    if (!BindContext()) {
         lost = true;
         return FALSE;
     }
-    m_ShuttingDown = TRUE;
-    DeliverReadbacks(true);
     DestroyDevice();
     while (accessDepth) Leave();
     if (!borrowed) SDL_GL_DestroyContext(context);

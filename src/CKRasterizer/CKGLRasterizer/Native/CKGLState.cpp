@@ -26,7 +26,8 @@ void CKGLState::Save(const CKGLFunctions &gl)
     gl.GetIntegerv(GL_BLEND_DST_ALPHA, &destAlpha);
     gl.GetIntegerv(GL_BLEND_EQUATION_RGB, &blendRGB);
     gl.GetIntegerv(GL_BLEND_EQUATION_ALPHA, &blendAlpha);
-    gl.GetBooleanv(GL_COLOR_WRITEMASK, color);
+    gl.GetBooleani_v(GL_COLOR_WRITEMASK, 0, color);
+    blend = gl.IsEnabledi(GL_BLEND, 0);
     gl.GetBooleanv(GL_DEPTH_WRITEMASK, &depth);
     gl.GetFloatv(GL_DEPTH_RANGE, range);
     for (unsigned i = 0; i < std::size(Features); ++i)
@@ -60,6 +61,7 @@ void CKGLState::Prepare(const CKGLFunctions &gl)
 {
     for (GLenum feature : Features)
         gl.Disable(feature);
+    gl.SetBlendEnabled(false);
     gl.Enable(GL_MULTISAMPLE);
     gl.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
@@ -105,12 +107,13 @@ void CKGLState::Restore(const CKGLFunctions &gl) const
     gl.FrontFace(front);
     gl.CullFace(cull);
     gl.ProvokingVertex(provoking);
-    gl.ColorMask(color[0], color[1], color[2], color[3]);
+    gl.SetBlendEnabled(blend);
+    gl.ColorMaski(0, color[0], color[1], color[2], color[3]);
     gl.DepthMask(depth);
     gl.DepthRange(range[0], range[1]);
     gl.DepthFunc(depthFunc);
-    gl.BlendFuncSeparate(sourceRGB, destRGB, sourceAlpha, destAlpha);
-    gl.BlendEquationSeparate(blendRGB, blendAlpha);
+    gl.SetBlendFactors(sourceRGB, destRGB, sourceAlpha, destAlpha);
+    gl.SetBlendEquations(blendRGB, blendAlpha);
     for (unsigned i = 0; i < 2; ++i) {
         const auto &s = stencil[i];
         GLenum face = i ? GL_BACK : GL_FRONT;

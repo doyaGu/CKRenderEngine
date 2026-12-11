@@ -88,6 +88,10 @@ CKDWORD FloatBits(float value)
 // Backend
 // ---------------------------------------------------------------------------
 
+#ifdef CKRE_PIXEL_OPENGL
+bool showGLWindow = false;
+#endif
+
 struct Backend {
     SDL_Window *Window;
     CKRasterizerInfo Info;
@@ -125,9 +129,17 @@ CKBOOL OpenBackend(Backend &b, int width, int height,
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
 #endif
-    b.Window = SDL_CreateWindow("OpenGL pixels", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | (showGLWindow ? 0 : SDL_WINDOW_HIDDEN);
+    b.Window = SDL_CreateWindow("OpenGL pixels", width, height, flags);
     TestCheckf(b.Window != nullptr, "GL window creation failed: %s", SDL_GetError());
     if (!b.Window) return FALSE;
+    if (showGLWindow) {
+        SDL_ShowWindow(b.Window);
+        SDL_RaiseWindow(b.Window);
+        SDL_SyncWindow(b.Window);
+    }
+    TestCheck(bool(SDL_GetWindowFlags(b.Window) & SDL_WINDOW_HIDDEN) == !showGLWindow,
+              "GL window respects the requested visibility");
     CKGLRasterizerGetInfo(&b.Info);
 #endif
     TestCheck(b.Info.InterfaceRevision == CKRST_INTERFACE_REVISION,
@@ -4797,6 +4809,10 @@ void CheckRenderTargetReadback(Backend &b)
     const VxVector upper[3] = {VxVector(-1.0f, 0.0f, 0.5f), VxVector(1.0f, 0.0f, 0.5f), VxVector(0.0f, 1.0f, 0.5f)};
     Pixels pixels;
     RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, NULL, [&]() {
+#ifdef CKRE_PIXEL_OPENGL
+        TestCheck(!ctx->SetTargetTexture(0, 0, 0, CKRST_CUBEFACE_XPOS), "cannot unbind inside a scene");
+        TestCheck(!ctx->DeleteObject(rt, CKRST_OBJ_TEXTURE), "cannot delete the active scene target");
+#endif
         TestCheck(DrawColorTriangle(ctx, upper, kGreen), "triangle into the target");
     }, pixels);
     TestCheck(pixels.Width == 32 && pixels.Height == 32, "target readback has the texture size");
@@ -4826,11 +4842,14 @@ void CheckRenderTargetReadback(Backend &b)
     full.ViewWidth = contextDesc.Width;
     full.ViewHeight = contextDesc.Height;
     TestCheck(ctx->SetViewport(&full), "window viewport");
-    TestCheck(ctx->DeleteObject(rt, CKRST_OBJ_TEXTURE), "delete render target");
     // The window readback still works afterwards.
     RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, NULL, [&]() {
+#ifdef CKRE_PIXEL_OPENGL
+        TestCheck(!ctx->SetTargetTexture(rt, 32, 32, CKRST_CUBEFACE_XPOS), "cannot switch inside a scene");
+#endif
         TestCheck(DrawColorTriangle(ctx, kCenterTriangle, kGreen), "window triangle after the target");
     }, pixels);
+    TestCheck(ctx->DeleteObject(rt, CKRST_OBJ_TEXTURE), "delete render target");
     TestCheck(pixels.Width == contextDesc.Width &&
                   pixels.Height == contextDesc.Height,
               "window readback size");
@@ -5266,7 +5285,15 @@ void BackendDepthClipping()
 
 void BackendOrderedReadbacks()
 {
+#ifdef CKRE_PIXEL_OPENGL
+    RunBackendPixelCheck([](Backend &backend) {
+        CheckOrderedReadbacks(backend);
+        CheckRenderTargetReadback(backend);
+        CheckGLReadbackLifecycle(backend);
+    });
+#else
     RunBackendPixelCheck(CheckOrderedReadbacks);
+#endif
 }
 
 } // namespace
@@ -5278,9 +5305,21 @@ int main(int argc, char **argv)
 #ifdef CKRE_PIXEL_SDL_GPU
     tests.Run("JIT usage is bounded and decays after inactivity", &CheckFFJitUsage);
 #endif
-    if (tests.ExitCode() != 0 || (argc > 1 && strcmp(argv[1], "--image-diff-only") == 0))
+    const char *selection = "";
+#ifdef CKRE_PIXEL_OPENGL
+    showGLWindow = EnvFlagEnabled("CKRE_GPU_TEST_HOLD");
+#endif
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--visible") == 0) {
+#ifdef CKRE_PIXEL_OPENGL
+            showGLWindow = true;
+#endif
+        } else {
+            selection = argv[i];
+        }
+    }
+    if (tests.ExitCode() != 0 || strcmp(selection, "--image-diff-only") == 0)
         return tests.ExitCode();
-    const bool visible = argc > 1 && strcmp(argv[1], "--visible") == 0;
 #ifdef CKRE_PIXEL_SDL_GPU
     // Earlier runs must not decide what the cases compile, so they use no
     // compiled program manifest unless one is named.
@@ -5288,16 +5327,16 @@ int main(int argc, char **argv)
 #endif
 
 #ifdef CKRE_PIXEL_OPENGL
-    if (argc > 1 && strcmp(argv[1], "--interop") == 0) {
+    if (strcmp(selection, "--interop") == 0) {
         tests.Run("OpenGL host context and texture ownership", &BackendGLInterop);
         return tests.ExitCode();
     }
 #endif
-    if (argc > 1 && strcmp(argv[1], "--samplers") == 0)
+    if (strcmp(selection, "--samplers") == 0)
         tests.Run("wide sampler layouts render every cube and volume stage", &BackendWideSamplerLayouts);
-    else if (argc > 1 && strcmp(argv[1], "--clipping") == 0)
+    else if (strcmp(selection, "--clipping") == 0)
         tests.Run("clipping controls canonical depth and user planes", &BackendDepthClipping);
-    else if (argc > 1 && strcmp(argv[1], "--readbacks") == 0)
+    else if (strcmp(selection, "--readbacks") == 0)
         tests.Run("ordered snapshots retain each intermediate draw", &BackendOrderedReadbacks);
     else
         tests.Run("backend renders the fixed-function semantics through the private interface",

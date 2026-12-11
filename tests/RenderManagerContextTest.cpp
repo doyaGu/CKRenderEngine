@@ -73,6 +73,7 @@ public:
         return context;
     }
     void Description(const char *value) { m_Description = value; }
+    void Backend(CKRasterizerBackend value) { m_Backend = value; }
     void PublishCaps(CKBOOL final, int width) { m_CapsFinal = final; m_DisplayModes[0].Width = width; }
     void PublishFirstFormat(VX_PIXELFORMAT format) {
         VxPixelFormat2ImageDesc(format, m_TextureFormats[0].Format);
@@ -236,6 +237,30 @@ TEST_F(RenderManagerContextTest, PublicDriverDescriptorsBelongToTheirManagerAndR
     EXPECT_EQ(nullptr, Manager->GetRenderDriverDescription(3));
     EXPECT_EQ(nullptr, Manager->GetDriver(-1));
     EXPECT_EQ(nullptr, Manager->GetDriverDescription(3));
+}
+
+TEST_F(RenderManagerContextTest, BackendIdentitySurvivesDescriptionChanges) {
+    Driver()->Backend(CKRasterizerBackend::OpenGL);
+    Driver()->Description("Localized adapter");
+    Manager->RefreshDriverCaps(0);
+    auto *desc = Manager->GetRenderDriverDescription(0);
+    ASSERT_NE(nullptr, desc);
+    EXPECT_STREQ("opengl", desc->DriverName);
+    EXPECT_STREQ("Localized adapter", desc->DriverDesc);
+    EXPECT_EQ(CKRST_OPENGL, desc->Caps2D.Family);
+    Driver()->Description("Renamed adapter");
+    Manager->RefreshDriverCaps(0);
+    EXPECT_STREQ("opengl", desc->DriverName);
+    EXPECT_STREQ("Renamed adapter", desc->DriverDesc);
+
+    Driver()->Backend(CKRasterizerBackend::SdlGpu);
+    Driver()->Description("OpenGL Driver");
+    Manager->RefreshDriverCaps(0);
+    EXPECT_STREQ("sdlgpu", desc->DriverName);
+    EXPECT_NE(CKRST_OPENGL, desc->Caps2D.Family);
+    Driver(1)->Backend(CKRasterizerBackend::Null);
+    Manager->RefreshDriverCaps(1);
+    EXPECT_STREQ("null", Manager->GetRenderDriverDescription(1)->DriverName);
 }
 
 TEST_F(RenderManagerContextTest, SoftwarePreferenceAndAlphaPromotionUseOrderedDriverFormats) {

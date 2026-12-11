@@ -293,13 +293,13 @@ void CKGLRasterizerContext::ApplyPipeline(const CKFFPipelineState &pipeline)
         gl.StencilOpSeparate(face, StencilOp((ops >> 4) & 15), StencilOp((ops >> 8) & 15),
                              StencilOp((ops >> 12) & 15));
     }
-    gl.ColorMask(lo & 1, !!(lo & 2), !!(lo & 4), (lo & 8) && target);
+    gl.ColorMaski(0, lo & 1, !!(lo & 2), !!(lo & 4), (lo & 8) && target);
     const unsigned src = (lo >> 16) & 15, dst = (lo >> 20) & 15;
     const unsigned srcA = (lo >> 24) & 15, dstA = lo >> 28;
-    gl.Toggle(GL_BLEND, src != 0);
-    gl.BlendFuncSeparate(Factor(src), Factor(dst), Factor(srcA ? srcA : src), Factor(srcA ? dstA : dst));
+    gl.SetBlendEnabled(src != 0);
+    gl.SetBlendFactors(Factor(src), Factor(dst), Factor(srcA ? srcA : src), Factor(srcA ? dstA : dst));
     const unsigned eq = mid & 7, eqA = (mid >> 3) & 7;
-    gl.BlendEquationSeparate(Equation(eq), Equation(eqA ? eqA : eq));
+    gl.SetBlendEquations(Equation(eq), Equation(eqA ? eqA : eq));
     gl.Toggle(GL_SCISSOR_TEST, pipeline.ScissorEnabled);
     if (pipeline.ScissorEnabled) Scissor(pipeline.Scissor);
     bound.pipeline = pipeline;

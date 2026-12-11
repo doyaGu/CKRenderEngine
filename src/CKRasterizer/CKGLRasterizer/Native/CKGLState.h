@@ -5,7 +5,7 @@
 // draws. Resource operations outside a scene acquire their own short scope.
 struct CKGLState {
     static constexpr GLenum Features[] = {
-        GL_BLEND, GL_CULL_FACE, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_SCISSOR_TEST,
+        GL_CULL_FACE, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_SCISSOR_TEST,
         GL_DEPTH_CLAMP, GL_MULTISAMPLE, GL_SAMPLE_ALPHA_TO_COVERAGE, GL_DITHER,
         GL_FRAMEBUFFER_SRGB, GL_RASTERIZER_DISCARD, GL_PRIMITIVE_RESTART,
         GL_POLYGON_OFFSET_FILL, GL_SAMPLE_COVERAGE, GL_COLOR_LOGIC_OP,
@@ -18,7 +18,7 @@ struct CKGLState {
         GL_PACK_SWAP_BYTES, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_ROWS,
         GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SWAP_BYTES, GL_UNPACK_IMAGE_HEIGHT, GL_UNPACK_SKIP_IMAGES
     };
-    GLboolean enabled[sizeof(Features) / sizeof(GLenum)], color[4], depth;
+    GLboolean enabled[sizeof(Features) / sizeof(GLenum)], color[4], depth, blend;
     GLint pixel[sizeof(PixelStore) / sizeof(GLenum)];
     GLint program, vao, draw, read, renderbuffer, array, uniform, pack, unpack, active;
     GLint viewport[4], scissor[4], polygon[2], front, cull, provoking, depthFunc;
