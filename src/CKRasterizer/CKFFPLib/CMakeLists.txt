@@ -23,6 +23,7 @@ set(CKFFP_LIB_SOURCES
     FixedFunction/CKFFDebug.cpp
     FixedFunction/CKFFDrawProbes.cpp
     FixedFunction/CKFFDrawTypes.cpp
+    FixedFunction/CKFFTextureData.cpp
     FixedFunction/CKFFImage.cpp
     FixedFunction/CKFFResourceStore.cpp
     FixedFunction/CKFFPipelineGuards.cpp
@@ -74,6 +75,7 @@ set(CKFFP_LIB_HEADERS
     FixedFunction/CKFFDebug.h
     FixedFunction/CKFFDrawProbes.h
     FixedFunction/CKFFDrawTypes.h
+    FixedFunction/CKFFTextureData.h
     FixedFunction/CKFFImage.h
     FixedFunction/CKFFPresentDraw.h
     FixedFunction/CKFFProgram.h

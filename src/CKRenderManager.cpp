@@ -98,6 +98,8 @@ static void UpdateDriverDescCaps(VxDriverDescEx *drvDesc) {
         drvDesc->Caps2D.Caps = CKRST_2DCAPS_WINDOWED | CKRST_2DCAPS_3D;
     }
 
+    if (rasterizerDesc.Description == "OpenGL Driver")
+        drvDesc->Caps2D.Family = CKRST_OPENGL;
     CKRasterizerNativeCapsDesc nativeCaps;
     if (rstDriver->GetNativeCaps(&nativeCaps)) {
         Vx3DCapsDesc limits = {};
@@ -323,20 +325,25 @@ RCKRenderManager::RCKRenderManager(CKContext *context) : CKRenderManager(context
 
     CKDWORD driverId = 0;
 
-    // First pass: enumerate hardware drivers
-    for (int i = 0; i < rasterizerCount; ++i) {
-        CKRasterizer *rasterizer = m_Rasterizers[i];
-        int drvCount = rasterizer->GetDriverCount();
+    // Keep hardware drivers first. A newly installed GL plugin must not
+    // steal driver zero from hosts that create a plain SDL window.
+    for (int gl = 0; gl < 2; ++gl) {
+        for (int i = 0; i < rasterizerCount; ++i) {
+            CKRasterizer *rasterizer = m_Rasterizers[i];
+            int drvCount = rasterizer->GetDriverCount();
 
-        for (int k = 0; k < drvCount; ++k) {
-            CKRasterizerDriver *rstDriver = rasterizer->GetDriver(k);
-            if (IsHardwareDriver(rstDriver)) {
-                VxDriverDescEx *drvDesc = &m_Drivers[driverId];
-                drvDesc->Rasterizer = rasterizer;
-                drvDesc->RasterizerDriver = rstDriver;
-                drvDesc->DriverId = driverId;
-                UpdateDriverDescCaps(drvDesc);
-                ++driverId;
+            for (int k = 0; k < drvCount; ++k) {
+                CKRasterizerDriver *rstDriver = rasterizer->GetDriver(k);
+                CKRasterizerDriverDesc desc = {};
+                if (rstDriver && rstDriver->GetDesc(&desc) && desc.Hardware &&
+                    (desc.Description == "OpenGL Driver") == (gl != 0)) {
+                    VxDriverDescEx *drvDesc = &m_Drivers[driverId];
+                    drvDesc->Rasterizer = rasterizer;
+                    drvDesc->RasterizerDriver = rstDriver;
+                    drvDesc->DriverId = driverId;
+                    UpdateDriverDescCaps(drvDesc);
+                    ++driverId;
+                }
             }
         }
     }

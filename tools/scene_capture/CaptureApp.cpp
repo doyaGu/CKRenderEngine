@@ -141,6 +141,22 @@ bool CaptureApp::InitWindow(const CaptureOptions &options)
     m_SdlInitialized = true;
 
     SDL_WindowFlags flags = 0;
+    if (options.Rasterizer == "opengl") {
+        if (options.NativeWindowHandle) {
+            Fail("OpenGL requires an SDL window handle");
+            return false;
+        }
+        flags |= SDL_WINDOW_OPENGL;
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#ifdef __APPLE__
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#else
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+#endif
+    }
     if (options.HiddenWindow)
         flags |= SDL_WINDOW_HIDDEN;
     m_Window = SDL_CreateWindow("ckre_scene_capture", options.Width, options.Height, flags);
@@ -274,7 +290,8 @@ bool CaptureApp::InitEngine(const CaptureOptions &options)
     int selectedDriver = options.Driver;
     if (!options.Rasterizer.empty()) {
         selectedDriver = -1;
-        const char *wanted = options.Rasterizer == "sdlgpu" ? "SDL_gpu Driver" : "NULL Rasterizer";
+        const char *wanted = options.Rasterizer == "sdlgpu" ? "SDL_gpu Driver" :
+                             options.Rasterizer == "opengl" ? "OpenGL Driver" : "NULL Rasterizer";
         for (int i = 0; i < m_DriverCount; ++i) {
             VxDriverDesc *candidate = m_RenderManager->GetRenderDriverDescription(i);
             if (candidate && EqualsNoCase(candidate->DriverName, wanted)) { selectedDriver = i; break; }

@@ -1,7 +1,7 @@
 #include "CKRenderProfile.h"
 #include "CKSdlGpuRasterizerContext.h"
 #include "CKSdlGpuShaderJob.h"
-#include "CKSdlGpuTextureData.h"
+#include "CKFFTextureData.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -551,7 +551,7 @@ CKERROR CKSdlGpuRasterizerContext::UploadTexture(CKSdlGpuTexture &texture, unsig
     if (!compressed && (sourceFormat == _DXT1 || sourceFormat == _DXT2 || sourceFormat == _DXT3 ||
                         sourceFormat == _DXT4 || sourceFormat == _DXT5)) {
         XArray<unsigned char> decoded;
-        if (!CKSdlGpuDecodeDXT(data, decoded)) return CKERR_INVALIDPARAMETER;
+        if (!CKFFDecodeDXT(data, decoded)) return CKERR_INVALIDPARAMETER;
         VxImageDescEx image;
         VxPixelFormat2ImageDesc(_32_ARGB8888, image);
         image.Width = w; image.Height = h; image.BytesPerLine = w * 4; image.Image = decoded.Begin();
@@ -574,25 +574,7 @@ CKERROR CKSdlGpuRasterizerContext::UploadTexture(CKSdlGpuTexture &texture, unsig
         std::memcpy(pixels.Begin(), data.Image, (size_t)pixels.Size());
     } else if (sourceFormat == _16_L6V5U5 || sourceFormat == _32_X8L8V8U8) {
         if (sourceFormat != texture.PixelFormat) return CKERR_INVALIDPARAMETER;
-        const unsigned sourceBytes = sourceFormat == _16_L6V5U5 ? 2 : 4;
-        for (unsigned row = 0; row < h; ++row) for (unsigned col = 0; col < w; ++col) {
-            CKDWORD packed = 0;
-            memcpy(&packed, data.Image + ptrdiff_t(row) * sourcePitch + col * sourceBytes, sourceBytes);
-            int u, v, l, scale;
-            if (sourceBytes == 2) {
-                u = int(packed & 31); v = int((packed >> 5) & 31);
-                if (u & 16) u -= 32;
-                if (v & 16) v -= 32;
-                l = int((packed >> 10) & 63) * 255 / 63; scale = 15;
-            } else {
-                u = int(static_cast<signed char>(packed)); v = int(static_cast<signed char>(packed >> 8));
-                l = (packed >> 16) & 255; scale = 127;
-            }
-            CKBYTE *dst = pixels.Begin() + row * rowBytes + col * 4;
-            dst[0] = CKBYTE(std::clamp(int((float(u) / scale * 0.5f + 0.5f) * 255 + 0.5f), 0, 255));
-            dst[1] = CKBYTE(std::clamp(int((float(v) / scale * 0.5f + 0.5f) * 255 + 0.5f), 0, 255));
-            dst[2] = CKBYTE(l); dst[3] = 255;
-        }
+        CKFFUnpackBump(data, sourcePitch, pixels);
     } else if (sourceFormat == texture.PixelFormat &&
                (sourceFormat == _32_ARGB8888 || sourceFormat == _32_ABGR8888 || sourceFormat == _16_V8U8 ||
                 sourceFormat == _32_V16U16)) {

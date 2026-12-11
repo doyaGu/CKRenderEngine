@@ -111,6 +111,8 @@ static const char *CKRenderSettingsSectionName(CKRenderSettingsSection section) 
         return "Debug.MeshLog";
     case CKRenderSettingsSection::SdlGpu:
         return "SdlGpu";
+    case CKRenderSettingsSection::OpenGL:
+        return "OpenGL";
     default:
         return "";
     }

@@ -35,6 +35,7 @@ endif ()
 # =============================================================================
 option(CKRE_BUILD_SHARED "Build shared library" ON)
 option(CKRE_BUILD_STATIC "Build static library" OFF)
+option(CKRE_BUILD_GL_RASTERIZER "Build OpenGL rasterizer plugin targets" ON)
 option(CKRE_BUILD_SDL_GPU_RASTERIZER "Build SDL_gpu rasterizer plugin targets" ON)
 # Graphics APIs of the platform. Shader formats and identities are portable;
 # their emitters, embedded shaders and API paths are built for these only.
@@ -345,6 +346,7 @@ if (CKRE_IS_TOP_LEVEL)
     message(STATUS "  Build Type:           ${CMAKE_BUILD_TYPE}")
     message(STATUS "  Build Shared:         ${CKRE_BUILD_SHARED}")
     message(STATUS "  Build Static:         ${CKRE_BUILD_STATIC}")
+    message(STATUS "  Build OpenGL Rasterizer: ${CKRE_BUILD_GL_RASTERIZER}")
     message(STATUS "  Build SDL_gpu Rasterizer:${CKRE_BUILD_SDL_GPU_RASTERIZER}")
     message(STATUS "  DirectX:              ${CKRE_ENABLE_DIRECTX}")
     message(STATUS "  Metal:                ${CKRE_ENABLE_METAL}")

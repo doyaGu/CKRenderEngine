@@ -347,7 +347,23 @@ endif ()
 
 # Compare every procedural scene with the frozen renderer baseline. Fonts use
 # native platform rasterization, so each platform has its own reference set.
-if (TARGET ckre_scene_capture AND TARGET CK2_3D AND CKRE_BUILD_SHARED)
+option(CKRE_TEST_GL_RUNTIME "Register OpenGL pixel tests on a desktop GL 3.3+ test host" ON)
+if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AND CKRE_TEST_GL_RUNTIME)
+    add_test(NAME scene_capture_opengl_golden
+        COMMAND "${CMAKE_COMMAND}"
+            -DTOOL=$<TARGET_FILE:ckre_scene_capture>
+            -DENGINE_DIR=$<TARGET_FILE_DIR:CK2_3D>
+            -DGOLDEN_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/golden
+            -DOUT_DIR=${CMAKE_BINARY_DIR}/scene_capture_opengl_golden
+            -DRASTERIZER=opengl
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_golden.cmake)
+    set_tests_properties(scene_capture_opengl_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set_tests_properties(scene_capture_opengl_golden PROPERTIES
+            ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
+    endif ()
+endif ()
+if (TARGET ckre_scene_capture AND TARGET CKSdlGpuRasterizer AND CKRE_BUILD_SHARED)
     add_test(NAME scene_capture_golden
         COMMAND "${CMAKE_COMMAND}"
             -DTOOL=$<TARGET_FILE:ckre_scene_capture>
@@ -456,6 +472,24 @@ ckre_add_dxbc_validation(FFNativeFragmentJitDxbcValidation ff_native_fragment_ji
 
 # Real-backend pixel gate: fixed-function semantics driven through the public
 # rasterizer interface on the SDL_gpu plugin (env-gated, see test_rasterizer3_pixels.cpp).
+if (TARGET CKGLRasterizerStatic AND TARGET SDL3::SDL3 AND CKRE_TEST_GL_RUNTIME)
+    ckre_add_recording_context_white_box_test(opengl_ffp_pixel_tests test_rasterizer3_pixels.cpp)
+    target_include_directories(opengl_ffp_pixel_tests PRIVATE
+        ../src/CKRasterizer/CKGLRasterizer/Native
+        ../src/CKRasterizer/CKGLRasterizer/Rasterizer)
+    target_compile_definitions(opengl_ffp_pixel_tests PRIVATE CKRE_PIXEL_OPENGL=1)
+    target_link_libraries(opengl_ffp_pixel_tests PRIVATE CKGLRasterizerStatic SDL3::SDL3)
+    set_tests_properties(opengl_ffp_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
+    foreach (pixel_case IN ITEMS samplers clipping readbacks interop)
+        add_test(NAME opengl_${pixel_case}_pixel_tests COMMAND opengl_ffp_pixel_tests --${pixel_case})
+        set_tests_properties(opengl_${pixel_case}_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
+    endforeach ()
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set_tests_properties(opengl_ffp_pixel_tests opengl_samplers_pixel_tests
+            opengl_clipping_pixel_tests opengl_readbacks_pixel_tests opengl_interop_pixel_tests
+            PROPERTIES ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
+    endif ()
+endif ()
 if (TARGET CKSdlGpuRasterizerStatic AND TARGET SDL3::SDL3)
     ckre_add_recording_context_white_box_test(sdl_gpu_ffp_pixel_tests test_rasterizer3_pixels.cpp)
     target_include_directories(sdl_gpu_ffp_pixel_tests PRIVATE
@@ -525,6 +559,7 @@ if (TARGET CK2_3DStatic)
         test_static_rasterizer_registration.cpp
     )
     target_compile_definitions(static_rasterizer_registration_tests PRIVATE
+        CKRE_EXPECT_GL=$<BOOL:$<TARGET_EXISTS:CKGLRasterizerStatic>>
         CKRE_EXPECT_SDL_GPU=$<BOOL:$<TARGET_EXISTS:CKSdlGpuRasterizerStatic>>)
 
 endif ()

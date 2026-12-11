@@ -2,14 +2,16 @@
 
 CKRenderEngine implements the Virtools rendering layer: the
 `CK2_3D` engine module, the public rasterizer library, a fixed-function
-compatibility layer and the `CKSdlGpuRasterizer`.
+compatibility layer and two desktop rasterizers.
 
 ## Architecture
 
-The implementation has three rasterizer modules with one dependency direction:
+Both GPU rasterizers share the fixed-function implementation.
 
 ```text
-CKSdlGpuRasterizer ─> CKFFPLib ─> CKRasterizerLib ─> CK2 / VxMath
+CKSdlGpuRasterizer ─┐
+                   ├─> CKFFPLib ─> CKRasterizerLib ─> CK2 / VxMath
+CKGLRasterizer ────┘
 
 CKNullRasterizer is implemented directly inside CKRasterizerLib.
 ```
@@ -23,8 +25,14 @@ CKNullRasterizer is implemented directly inside CKRasterizerLib.
 - **CKSdlGpuRasterizer** owns the complete concrete rasterizer context,
   including native resources, command submission, synchronization,
   presentation, shader packs and their offline build tools.
+- **[CKGLRasterizer](src/CKRasterizer/CKGLRasterizer/README.md)** owns a desktop
+  OpenGL context, GL objects, GLSL programs and asynchronous readbacks. SDL3
+  supplies the window, context and entry points.
 
-The rasterizer is SDL GPU on Direct3D 12, Vulkan and Metal; NULL remains an independent engine fallback. Applications select rasterizers by the stable names `sdlgpu` and `null`. Runtime settings live in `src/CK2_3D.ini`.
+Enable either or both with `CKRE_BUILD_SDL_GPU_RASTERIZER` and
+`CKRE_BUILD_GL_RASTERIZER`. With both disabled, NULL remains available.
+Applications and scene captures can select `sdlgpu`, `opengl` or `null`.
+Runtime settings live in `src/CK2_3D.ini`.
 
 Debug output, render counters, frame-cost sampling and log limits belong to each
 `CKContext`. `CKSetRenderSettingsFile` selects its settings before creating render
@@ -89,6 +97,11 @@ ctest --test-dir build --output-on-failure
 ```
 
 Requirements include CMake 3.25+, SDL3 3.4.22+, a C++ toolchain, and CK2/VxMath from sibling projects, installed packages, or a configured Virtools SDK fallback. The SDL version requirement includes the Metal fence completion and ownership fixes needed to reuse GPU upload buffers safely.
+
+OpenGL builds require Python 3.9+ to generate the GLSL 330 sources from
+CKFFPLib. No external shader compiler is needed. For OpenGL testing, run
+`ctest -j1 -R '^opengl_.*_pixel_tests$'` or use
+`ckre_scene_capture --rasterizer opengl` with a desktop GL driver.
 
 The SDL_gpu shader packs are checked in under
 `src/CKRasterizer/CKSdlGpuRasterizer/shaders/generated/`; builds only verify

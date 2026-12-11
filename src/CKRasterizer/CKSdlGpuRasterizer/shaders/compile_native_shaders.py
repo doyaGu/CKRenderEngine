@@ -35,7 +35,7 @@ CKFF_ROOT = HERE.parent.parent / "CKFFPLib"
 SHARED = CKFF_ROOT / "ShaderModel" / "shaders"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(CKFF_ROOT / "ShaderModel"))
-from shader_abi_codegen import (sampler_layouts, sync_sampler_layout, sync_sampler_shader_state,
+from shader_abi_codegen import (ATTRIBUTES, BLOCKS, VARYINGS, sampler_layouts, sync_sampler_layout, sync_sampler_shader_state,
                                 write_if_changed)
 import shader_pack
 SAMPLER_LAYOUT_DEF = CKFF_ROOT / "ShaderModel" / "CKFFSamplerLayout.def"
@@ -72,33 +72,6 @@ SHADERS += [(name + "_depth_clamp", source, clipping, compare_count, sampler_lay
             (source in ("vs_ff_3d", "vs_ff_positiont") and not clipping)]
 DXBC_SHADERS = [name for name, source, _, _, _ in SHADERS
                 if source in ("vs_ff_3d", "vs_ff_positiont") and not name.endswith("_depth_clamp")]
-BLOCKS = [
-    ("float4x4", "u_ffMatrices", 8),
-    ("float4x4", "u_vertexBlendMatrices", 4),
-    ("float4", "u_ffDrawParams", 20),
-    ("float4x4", "u_texMatrix", 8),
-    ("float4", "u_lights", 56),
-    ("float4", "u_bumpEnv", 16),
-    ("float4", "u_viewport", 1),
-    ("float4", "u_stageParams", 16),
-    ("float4", "u_borderColor", 8),
-    ("float4", "u_borderSampler", 16),
-    ("float4", "u_ffProgram", 5),
-    ("float4", "u_clipPlanes", 6),
-    ("float4", "u_clipParams", 1),
-    ("float4", "u_postParams", 1),
-]
-ATTRIBUTES = [
-    ("float4", "a_position"), ("float3", "a_normal"),
-    ("float3", "a_tangent"), ("float3", "a_bitangent"),
-    ("float4", "a_color0"), ("float4", "a_color1"),
-    ("uint4", "a_indices"), ("float3", "a_weight"),
-] + [("float4", f"a_texcoord{i}") for i in range(8)]
-VARYINGS = ["v_color0", "v_color1", "v_flatColor0", "v_flatColor1"] + [
-    f"v_texcoord{i}" for i in range(7)] + [
-        "v_texcoord7Fog", "v_fogPos", "v_lineOffset"]
-
-
 def varying_type(name: str) -> str:
     return "float2" if name == "v_lineOffset" else "float4"
 

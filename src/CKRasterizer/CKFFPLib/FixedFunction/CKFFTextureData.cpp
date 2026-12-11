@@ -1,7 +1,9 @@
-#include "CKSdlGpuTextureData.h"
+#include "CKFFTextureData.h"
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
 
-bool CKSdlGpuDecodeDXT(const VxImageDescEx &image, XArray<unsigned char> &pixels)
+bool CKFFDecodeDXT(const VxImageDescEx &image, XArray<unsigned char> &pixels)
 {
     const auto format = VxImageDesc2PixelFormat(image);
     if (!image.Image || image.Width <= 0 || image.Height <= 0 ||
@@ -65,4 +67,31 @@ bool CKSdlGpuDecodeDXT(const VxImageDescEx &image, XArray<unsigned char> &pixels
             }
     }
     return true;
+}
+
+
+void CKFFUnpackBump(const VxImageDescEx &data, ptrdiff_t sourcePitch, XArray<XBYTE> &pixels)
+{
+    const unsigned w = data.Width, h = data.Height, rowBytes = w * 4;
+    pixels.Resize(rowBytes * h);
+    const auto sourceFormat = VxImageDesc2PixelFormat(data);
+    const unsigned sourceBytes = sourceFormat == _16_L6V5U5 ? 2 : 4;
+    for (unsigned row = 0; row < h; ++row) for (unsigned col = 0; col < w; ++col) {
+        XDWORD packed = 0;
+        memcpy(&packed, data.Image + ptrdiff_t(row) * sourcePitch + col * sourceBytes, sourceBytes);
+        int u, v, l, scale;
+        if (sourceBytes == 2) {
+            u = int(packed & 31); v = int((packed >> 5) & 31);
+            if (u & 16) u -= 32;
+            if (v & 16) v -= 32;
+            l = int((packed >> 10) & 63) * 255 / 63; scale = 15;
+        } else {
+            u = int(static_cast<signed char>(packed)); v = int(static_cast<signed char>(packed >> 8));
+            l = (packed >> 16) & 255; scale = 127;
+        }
+        XBYTE *dst = pixels.Begin() + row * rowBytes + col * 4;
+        dst[0] = XBYTE(std::clamp(int((float(u) / scale * 0.5f + 0.5f) * 255 + 0.5f), 0, 255));
+        dst[1] = XBYTE(std::clamp(int((float(v) / scale * 0.5f + 0.5f) * 255 + 0.5f), 0, 255));
+        dst[2] = XBYTE(l); dst[3] = 255;
+    }
 }

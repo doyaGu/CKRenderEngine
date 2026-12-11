@@ -11,7 +11,7 @@
 #if CKRE_ENABLE_METAL
 #include "shaders/generated/msl_pack.h"
 #endif
-#include "CKSdlGpuTextureData.h"
+#include "CKFFTextureData.h"
 #include "CKSdlGpuWorker.h"
 #include "CKFFShaderInterface.h"
 #include "VxWindowFunctions.h"
@@ -744,7 +744,7 @@ int main()
         auto decode = [&](VX_PIXELFORMAT format, unsigned width = 4, unsigned height = 4) {
             VxPixelFormat2ImageDesc(format, image);
             image.Width = width; image.Height = height; image.TotalImageSize = sizeof(blocks); image.Image = blocks;
-            return CKSdlGpuDecodeDXT(image, pixels);
+            return CKFFDecodeDXT(image, pixels);
         };
         auto pixel = [&](unsigned index) { CKDWORD value = 0; std::memcpy(&value, pixels.Begin() + index * 4, 4); return value; };
         // BC1 endpoints blue < red: indices 0,1,2,3 include transparent black.
@@ -760,7 +760,7 @@ int main()
         check(decode(_DXT1, 5, 3) && pixels.Size() == 60 && pixel(4) == 0xff00ff00 &&
               pixel(14) == 0xff00ff00, "BC1 odd dimensions retain edge blocks");
         image.TotalImageSize = 15;
-        check(!CKSdlGpuDecodeDXT(image, pixels), "reject incomplete BC payload");
+        check(!CKFFDecodeDXT(image, pixels), "reject incomplete BC payload");
         std::memset(blocks, 0, sizeof(blocks));
         blocks[8] = 31; blocks[11] = 248;
         for (unsigned y = 0; y < 4; ++y) blocks[12 + y] = 0xff;

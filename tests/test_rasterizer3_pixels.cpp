@@ -8,9 +8,13 @@
 // SDL_gpu driver.
 
 #include "CKRasterizer.h"
+#ifdef CKRE_PIXEL_SDL_GPU
 #include "CKSdlGpuRasterizerContext.h"
 #include "CKSdlGpuRasterizer.h"
 #include "CKFFNativeFragmentJit.h"
+#else
+#include "CKGLRasterizerContext.h"
+#endif
 #include "TestTriangleMultiset.h"
 #include "TestFFImageDiff.h"
 
@@ -97,6 +101,7 @@ struct Backend {
 CKBOOL OpenBackend(Backend &b, int width, int height,
                    SDL_GPUDevice *externalDevice = NULL)
 {
+#ifdef CKRE_PIXEL_SDL_GPU
     b.Window = SDL_CreateWindow("rasterizer3-pixels", 640, 480, SDL_WINDOW_RESIZABLE);
     TestCheckf(b.Window != NULL, "SDL visible window creation failed: %s", SDL_GetError());
     if (!b.Window)
@@ -110,6 +115,21 @@ CKBOOL OpenBackend(Backend &b, int width, int height,
         return FALSE;
     }
     CKSdlGpuRasterizerGetInfo(&b.Info);
+#else
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#ifdef __APPLE__
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#else
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+#endif
+    b.Window = SDL_CreateWindow("OpenGL pixels", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    TestCheckf(b.Window != nullptr, "GL window creation failed: %s", SDL_GetError());
+    if (!b.Window) return FALSE;
+    CKGLRasterizerGetInfo(&b.Info);
+#endif
     TestCheck(b.Info.InterfaceRevision == CKRST_INTERFACE_REVISION,
               "plugin reports the current interface revision");
     TestCheck(b.Info.StartFct != NULL && b.Info.CloseFct != NULL, "plugin entry points");
@@ -982,6 +1002,7 @@ void CheckMatchingSamples(const char *mode, const Samples &samples, const Sample
     }
 }
 
+#ifdef CKRE_PIXEL_SDL_GPU
 void CheckFFJitCounts(const char *what, const CKSdlGpuRasterizerContext::FFJitCounts &counts,
                       const CKSdlGpuRasterizerContext::FFJitCounts &expected)
 {
@@ -1328,6 +1349,9 @@ void CheckPrewarmedFragmentPrograms(const Samples &precompiled)
            (unsigned)saved.Ready, (unsigned)saved.Programs, (unsigned)saved.Pipelines,
            (unsigned)saved.Precompiled);
 }
+#else
+void CheckCompiled(Backend &b, const char *, void (*check)(Backend &)) { check(b); }
+#endif
 
 // Ordered updates and copies must preserve the values sampled by earlier draws.
 void CheckOrderedTextureUpdates(Backend &b)
@@ -3647,6 +3671,7 @@ void CheckIndependentAttachmentClears(Backend &b)
 
 void CheckFilteredDepthComparison(Backend &b)
 {
+#ifdef CKRE_PIXEL_SDL_GPU
     CKSdlGpuRasterizerContext *backend =
         static_cast<CKSdlGpuRasterizerContext *>(b.Context);
     CKRasterizerContext *ctx = b.Context;
@@ -3710,6 +3735,30 @@ void CheckFilteredDepthComparison(Backend &b)
     CKDWORD submitted = 0;
     TestCheck(backend->Submit(CKRST_PRESENT_UNCHANGED, FALSE, &submitted) == CK_OK,
               "submit the PCF depth pattern");
+#else
+    auto *backend = static_cast<CKGLRasterizerContext *>(b.Context);
+    CKRasterizerContext *ctx = b.Context;
+    CKTextureDesc color;
+    VxPixelFormat2ImageDesc(_32_ARGB8888, color.Format);
+    color.Format.Width = color.Format.Height = 4;
+    color.Flags = CKRST_TEXTURE_RENDERTARGET;
+    CKDWORD colorTexture = 0;
+    TestCheck(ctx->CreateTexture(&color, &colorTexture) &&
+              ctx->SetTargetTexture(colorTexture, 4, 4, CKRST_CUBEFACE_XPOS) &&
+              ctx->Clear(CKRST_CTXCLEAR_COLOR, 0, 1.f, 0, 0, nullptr), "PCF color attachment");
+    CKTextureDesc depth;
+    VxPixelFormat2ImageDesc(_32_ARGB8888, depth.Format);
+    depth.Format.Width = depth.Format.Height = 4;
+    depth.Flags = CKRST_TEXTURE_DEPTHSTENCIL | CKRST_TEXTURE_RENDERTARGET;
+    CKDWORD depthTexture = 0;
+    CKRECT high = {0, 0, 4, 4}, low = {0, 0, 2, 4};
+    TestCheck(ctx->CreateTexture(&depth, &depthTexture) &&
+              ctx->SetTargetTexture(depthTexture, 4, 4, CKRST_CUBEFACE_XPOS) &&
+              ctx->Clear(CKRST_CTXCLEAR_DEPTH, 0, 0.75f, 0, 1, &high) &&
+              ctx->Clear(CKRST_CTXCLEAR_DEPTH, 0, 0.25f, 0, 1, &low) &&
+              ctx->BackToFront(FALSE) && ctx->SetTargetTexture(0, 0, 0, CKRST_CUBEFACE_XPOS),
+              "render the PCF depth pattern");
+#endif
 
     const CKDWORD approximationsBefore =
         ReadStats(ctx).Diagnostics[CKRST_DIAG_APPROX_COMPAREFUNC_FILTER];
@@ -3974,8 +4023,10 @@ void CheckFilteredDepthComparison(Backend &b)
               "filtered depth comparison emits no approximation diagnostic");
 
     TestCheck(ctx->SetTexture(0, 0), "unbind the PCF depth texture");
+#ifdef CKRE_PIXEL_SDL_GPU
     TestCheck(backend->DestroyObject(renderTarget, CKRST_OBJ_RENDERTARGET) == CK_OK,
               "destroy PCF render target");
+#endif
     TestCheck(ctx->DeleteObject(depthTexture, CKRST_OBJ_TEXTURE),
               "delete PCF depth texture");
     TestCheck(ctx->DeleteObject(colorTexture, CKRST_OBJ_TEXTURE),
@@ -4128,17 +4179,21 @@ void CheckOrderedReadbacks(Backend &b)
 
 void CheckReadbackShutdown(Backend &b)
 {
+#ifdef CKRE_PIXEL_SDL_GPU
     const auto depthPad = static_cast<CKSdlGpuRasterizerContext *>(b.Context)->GetDepthPadForTests();
     const bool hadDepthPad = !depthPad.expired();
+#endif
     ReadbackCapture capture;
     BeginFrame(b.Context, CKRST_CTXCLEAR_COLOR);
     TestCheck(DrawColorTriangle(b.Context, kCenterTriangle, kGreen), "draw before shutdown snapshot");
     TestCheck(b.Context->RequestReadback(NULL, VXBUFFER_BACKBUFFER, ReadbackCapture::Callback, &capture),
               "readback before shutdown");
     TestCheck(b.Context->BeginShutdown(), "shutdown with an unsubmitted readback");
+#ifdef CKRE_PIXEL_SDL_GPU
     TestCheck(depthPad.expired(), "shutdown releases cached depth textures before destroying their GPU device");
     if (hadDepthPad)
         printf("  cached depth texture released during shutdown: passed\n");
+#endif
     TestCheck(capture.Calls == 1 && !capture.Success, "shutdown cancels the consumer exactly once");
     TestCheck(b.Context->BeginShutdown() && capture.Calls == 1, "repeated shutdown does not repeat the callback");
 }
@@ -4329,6 +4384,7 @@ void CheckFirstFrame(Backend &b)
     TestCheck(PixelNear(first, 2, 2, 0, 0, 0), "the first frame's clear colour reads back");
 }
 
+#ifdef CKRE_PIXEL_SDL_GPU
 void CheckImportedBackBufferOwnership()
 {
     const char *driver = GetEnvValue("CKRE_SDL_GPU_DRIVER");
@@ -4714,6 +4770,7 @@ void CheckImportedBackBufferOwnership()
 
 // Render-target readback (spec 5.8): the bound 2D target texture is read in
 // texture pixels and in the D3D (top-down) layout on every backend.
+#endif
 void CheckRenderTargetReadback(Backend &b)
 {
     CKRasterizerContext *ctx = b.Context;
@@ -4923,6 +4980,7 @@ void CheckDithered16BitTarget(Backend &b)
               "delete RGB565 dither target");
 }
 
+#ifdef CKRE_PIXEL_SDL_GPU
 void CheckTypedPersistentBufferUpdates(Backend &b)
 {
     CKSdlGpuRasterizerContext *backend =
@@ -4978,6 +5036,7 @@ void CheckTypedPersistentBufferUpdates(Backend &b)
 #include "TestFFPositionTDepth.inl"
 #include "TestFFDepthPadScene.inl"
 #include "TestFFUnlitDepth.inl"
+#endif
 
 void CheckFullImageComparator()
 {
@@ -5002,12 +5061,15 @@ void CheckFullImageComparator()
 
 void BackendRendersFixedFunctionSemantics()
 {
+#ifdef CKRE_PIXEL_SDL_GPU
     const char *requestedBackend = GetEnvValue("CKRE_SDL_GPU_DRIVER");
     if (!requestedBackend) requestedBackend = CKRE_ENABLE_DIRECTX ? "direct3d12" : CKRE_ENABLE_METAL ? "metal" : "vulkan";
     printf("  backend: %s\n", requestedBackend);
+#endif
 
     TestCheckf(SDL_Init(SDL_INIT_VIDEO), "SDL video init failed: %s", SDL_GetError());
 
+#ifdef CKRE_PIXEL_SDL_GPU
     if (EnvFlagEnabled("CKRE_FF_DEPTH_PAD_ONLY")) {
         CheckDepthPadScene();
         SDL_Quit();
@@ -5057,6 +5119,12 @@ void BackendRendersFixedFunctionSemantics()
     // The contexts of the JIT checks below run on the same driver.
     const bool jit = opened &&
         static_cast<CKSdlGpuRasterizerContext *>(backend.Context)->IsFFJitEnabledForTests();
+#else
+    Backend backend;
+    Samples samples;
+    const bool opened = OpenBackend(backend, kWidth, kHeight);
+    TestCheckf(opened, "open GL backend: %s", SDL_GetError());
+#endif
     if (opened) {
         if (EnvFlagEnabled("CKRE_GPU_TEST_INTERACTIVE_START")) {
             SDL_SetWindowTitle(backend.Window, "rasterizer3-pixels - press Enter to start");
@@ -5077,12 +5145,22 @@ void BackendRendersFixedFunctionSemantics()
         }
         CheckDriverCaps(backend);
         CheckFirstFrame(backend);
+#ifdef CKRE_PIXEL_SDL_GPU
         CheckTypedPersistentBufferUpdates(backend);
+#endif
         RunPixelCases(backend.Context, "uber", samples);
+#ifdef CKRE_PIXEL_SDL_GPU
         CheckMatchingSamples("cold", samples, precompiled);
+#endif
+#ifdef CKRE_PIXEL_SDL_GPU
         CheckCompiledFragmentPrograms(backend, precompiled);
+#endif
+#ifdef CKRE_PIXEL_SDL_GPU
         CheckFFReplay(backend, replayCases, replayTextures, replayReference);
+#endif
+#ifdef CKRE_PIXEL_SDL_GPU
         CheckCompiledProgramDepthInvariance(backend);
+#endif
         CheckOrderedTextureUpdates(backend);
         CheckPaddedTextureUpload(backend);
         CheckOrderedBufferUpdates(backend);
@@ -5125,6 +5203,7 @@ void BackendRendersFixedFunctionSemantics()
         CheckReadbackShutdown(backend);
     }
     CloseBackend(backend);
+#ifdef CKRE_PIXEL_SDL_GPU
     if (jit)
         CheckPrewarmedFragmentPrograms(precompiled);
     if (jit)
@@ -5139,6 +5218,7 @@ void BackendRendersFixedFunctionSemantics()
         CheckUnlitJitDepth();
         CheckUnlitJitTransitions();
     }
+#endif
 
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
     printf("  coverage: pixelCases=%d tolerance=%d\n", (int)SAMPLE_COUNT, kTolerance);
@@ -5164,17 +5244,25 @@ void BackendWideSamplerLayouts()
     RunBackendPixelCheck(CheckCompiledWideSamplerLayouts);
 }
 
+#ifdef CKRE_PIXEL_SDL_GPU
 void CheckShaderDepthClipping(Backend &backend)
 {
     static_cast<CKSdlGpuRasterizerContext *>(backend.Context)->SetShaderDepthClampForTests();
     CheckClippingDisablesUserPlanes(backend);
 }
+#endif
 
 void BackendDepthClipping()
 {
     RunBackendPixelCheck(CheckClippingDisablesUserPlanes);
+#ifdef CKRE_PIXEL_SDL_GPU
     RunBackendPixelCheck(CheckShaderDepthClipping);
+#endif
 }
+
+#ifdef CKRE_PIXEL_OPENGL
+#include "TestGLInterop.inl"
+#endif
 
 void BackendOrderedReadbacks()
 {
@@ -5187,14 +5275,24 @@ int main(int argc, char **argv)
 {
     TestFramework tests;
     tests.Run("full-image comparator detects color, alpha and coverage differences", &CheckFullImageComparator);
+#ifdef CKRE_PIXEL_SDL_GPU
     tests.Run("JIT usage is bounded and decays after inactivity", &CheckFFJitUsage);
+#endif
     if (tests.ExitCode() != 0 || (argc > 1 && strcmp(argv[1], "--image-diff-only") == 0))
         return tests.ExitCode();
     const bool visible = argc > 1 && strcmp(argv[1], "--visible") == 0;
+#ifdef CKRE_PIXEL_SDL_GPU
     // Earlier runs must not decide what the cases compile, so they use no
     // compiled program manifest unless one is named.
     SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", "0", 0);
+#endif
 
+#ifdef CKRE_PIXEL_OPENGL
+    if (argc > 1 && strcmp(argv[1], "--interop") == 0) {
+        tests.Run("OpenGL host context and texture ownership", &BackendGLInterop);
+        return tests.ExitCode();
+    }
+#endif
     if (argc > 1 && strcmp(argv[1], "--samplers") == 0)
         tests.Run("wide sampler layouts render every cube and volume stage", &BackendWideSamplerLayouts);
     else if (argc > 1 && strcmp(argv[1], "--clipping") == 0)

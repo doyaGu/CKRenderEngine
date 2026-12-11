@@ -9,7 +9,6 @@ set(CKSDL_GPU_RASTERIZER_SOURCES
     Native/CKSdlGpuPipeline.cpp
     Native/CKSdlGpuResources.cpp
     Native/CKSdlGpuShaderPack.cpp
-    Native/CKSdlGpuTextureData.cpp
     Native/CKSdlGpuWorker.cpp
     Rasterizer/CKSdlGpuConfiguration.cpp
     Rasterizer/CKSdlGpuFFJitManifest.cpp
@@ -38,7 +37,6 @@ set(CKSDL_GPU_RASTERIZER_HEADERS
     Native/CKSdlGpuShaderJob.h
     Native/CKSdlGpuShaderPack.h
     Native/CKSdlGpuShaderStreams.h
-    Native/CKSdlGpuTextureData.h
     Native/CKSdlGpuUniformBatch.h
     Native/CKSdlGpuWorker.h
     Rasterizer/CKSdlGpuFFJitManifest.h
