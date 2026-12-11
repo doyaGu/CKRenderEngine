@@ -256,11 +256,15 @@ add_test(NAME RasterizerTraceAccounting
 # White-box conformance tests drive CKRasterizerContext through its public
 # methods, then inspect test-owned Context state or recording output.
 # They do not link the render engine.
-function(ckre_add_recording_context_white_box_test TARGET_NAME)
+function(ckre_add_recording_context_white_box_executable TARGET_NAME)
     add_executable(${TARGET_NAME} ${ARGN})
     ckre_configure_test_target(${TARGET_NAME})
     ckre_enable_recording_context_white_box(${TARGET_NAME})
     target_link_libraries(${TARGET_NAME} PRIVATE ckre_recording_support)
+endfunction()
+
+function(ckre_add_recording_context_white_box_test TARGET_NAME)
+    ckre_add_recording_context_white_box_executable(${TARGET_NAME} ${ARGN})
     ckre_register_test(${TARGET_NAME})
 endfunction()
 
@@ -499,7 +503,7 @@ if (TARGET CKGLRasterizerStatic AND TARGET SDL3::SDL3 AND CKRE_TEST_GL_RUNTIME)
     endif ()
 endif ()
 if (TARGET CKSdlGpuRasterizerStatic AND TARGET SDL3::SDL3)
-    ckre_add_recording_context_white_box_test(sdl_gpu_ffp_pixel_tests test_rasterizer3_pixels.cpp)
+    ckre_add_recording_context_white_box_executable(sdl_gpu_ffp_pixel_tests test_rasterizer3_pixels.cpp)
     target_include_directories(sdl_gpu_ffp_pixel_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/CKRasterizer/CKSdlGpuRasterizer/Native
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/CKRasterizer/CKSdlGpuRasterizer/Rasterizer
@@ -513,7 +517,12 @@ if (TARGET CKSdlGpuRasterizerStatic AND TARGET SDL3::SDL3)
         # minutes. Leave time for normal runner variation.
         set(ffp_pixel_timeout 2700)
     endif ()
-    set_tests_properties(sdl_gpu_ffp_pixel_tests PROPERTIES
+    # The resident-cache stress case creates over a thousand native PSOs. Run
+    # it in a fresh process so software Vulkan does not retain the core suite's
+    # allocations during the stress case.
+    add_test(NAME sdl_gpu_ffp_pixel_tests COMMAND sdl_gpu_ffp_pixel_tests --core)
+    add_test(NAME sdl_gpu_ffp_pipeline_cache_tests COMMAND sdl_gpu_ffp_pixel_tests --pipeline-cache)
+    set_tests_properties(sdl_gpu_ffp_pixel_tests sdl_gpu_ffp_pipeline_cache_tests PROPERTIES
         TIMEOUT ${ffp_pixel_timeout} RUN_SERIAL TRUE)
     foreach (pixel_case IN ITEMS sampler clipping readback)
         if (pixel_case STREQUAL "sampler")

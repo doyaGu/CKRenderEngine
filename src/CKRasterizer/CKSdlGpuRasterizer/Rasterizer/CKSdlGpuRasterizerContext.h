@@ -270,6 +270,7 @@ public:
         CKDWORD Slots = 0, Entries = 0, Ready = 0, Pending = 0, Failed = 0;
     };
     PipelineCacheCounts CountPipelineCacheForTests() const;
+    bool SetPipelineCacheLimitForTests(int limit);
 private:
     CKSdlGpuConfiguration m_Configuration;
     friend class CKSdlGpuPresentStage;
@@ -741,6 +742,8 @@ private:
     };
     // Global across JIT, fallback, public and helper programs. Weak owners
     // allow a deleted program's slots to be reused without keeping it alive.
+    static constexpr int DefaultPipelineCacheLimit = 1024;
+    int PipelineCacheLimit = DefaultPipelineCacheLimit;
     XClassArray<PipelineSlot> PipelineSlots;
     uint64_t PipelineClock = 0;
     XClassArray<std::shared_ptr<SDL_GPUGraphicsPipeline>> PendingPipelines;

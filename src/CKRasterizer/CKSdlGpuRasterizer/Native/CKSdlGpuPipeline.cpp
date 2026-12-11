@@ -73,8 +73,6 @@ namespace {
 // leaves half the budget available for the current run's draws.
 const uint64_t kPipelineJobLimit = 128;
 const uint64_t kPipelinePrewarmLimit = kPipelineJobLimit / 2;
-const int kPipelineCacheLimit = 1024;
-static_assert(kPipelineCacheLimit > kPipelineJobLimit, "pending jobs must leave room for synchronous PSOs");
 
 // Everything SDL needs to create a pipeline. It owns its shaders and arrays,
 // so it stays valid after the draw that described it.
@@ -340,7 +338,7 @@ CKSdlGpuPipelineEntry *CKSdlGpuRasterizerContext::ReservePipeline(
             oldest = entry->LastUse;
         }
     }
-    if (slot < 0 && PipelineSlots.Size() < kPipelineCacheLimit) {
+    if (slot < 0 && PipelineSlots.Size() < PipelineCacheLimit) {
         slot = PipelineSlots.Size();
         PipelineSlots.PushBack(PipelineSlot());
     }
@@ -359,6 +357,15 @@ CKSdlGpuPipelineEntry *CKSdlGpuRasterizerContext::ReservePipeline(
     // Grow by the live count, not tombstone occupancy after repeated eviction.
     program.Pipelines.InsertUnique(key, CKSdlGpuPipelineEntry());
     return program.Pipelines.FindPtr(key);
+}
+
+bool CKSdlGpuRasterizerContext::SetPipelineCacheLimitForTests(int limit)
+{
+    static_assert(DefaultPipelineCacheLimit > kPipelineJobLimit, "pending jobs must leave room for synchronous PSOs");
+    if (limit <= static_cast<int>(kPipelineJobLimit) || limit > DefaultPipelineCacheLimit || PipelineSlots.Size() > limit)
+        return false;
+    PipelineCacheLimit = limit;
+    return true;
 }
 
 CKSdlGpuRasterizerContext::PipelineCacheCounts
