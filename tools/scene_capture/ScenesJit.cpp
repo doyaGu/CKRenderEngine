@@ -484,7 +484,7 @@ const SceneDef g_ScenesJit[] = {
     {"composite_3d", "Moving camera, lit and prelit meshes, occlusion, transparent glass and 2D HUD", BuildComposite3D, MoveComposite3D, NULL, true, 2, 1.0f, NULL},
     {"lighting_dynamic", "Lit spheres with 0/1/8/3 moving directional, point and spot lights", BuildDynamicLighting, MoveDynamicLighting, NULL, true, 2, 1.0f, NULL},
     {"lighting_attenuation", "Lit spheres with 0/1/8/3 point lights and changing legacy attenuation/range", BuildAttenuationLighting, MoveAttenuationLighting, NULL, true, 2, 1.0f, NULL},
-    {"lighting_spotlight", "Matte spheres and tessellated ground with changing inner cone, exponent and light packing", BuildSpotlightCone, MoveSpotlightCone, NULL, true, 2, 1.0f, NULL, 1, ValidateSpotlightCone},
+    {"lighting_spotlight", "Matte spheres and tessellated ground with changing inner cone, exponent and light packing", BuildSpotlightCone, MoveSpotlightCone, NULL, true, 2, 1.0f, NULL, 1, ValidateSpotlightCone, true},
 #ifndef CKRE_SCENE_CAPTURE_VIRTOOLS_SDK
     {"tween_3d", "Six textured lit/prelit morphs with position/normal streams, fog and depth occlusion", BuildTweenScene, NULL, NULL, false, 2, 1.0f, NULL},
     {"clipping_3d", "Six dynamic user planes over lit/prelit ordinary, tweened and skinned meshes plus a clipped 2D overlay", BuildClipScene, NULL, NULL, false, 2, 1.0f, NULL},

@@ -125,7 +125,7 @@ failure.
 | 1 | Decide 2D render-target visibility semantics | Choose immediate visibility or the original DX8 one-render delay, then encode that policy in a renderer-level regression. This belongs to render-target management rather than shader IR. |
 | 1 | Decide `CopyToVideo` compatibility | Keep the working modern copy or emulate the original no-paste result for this callback sequence. Preserve the existing exact source-to-destination validation either way. |
 | 2 | Resolve exact cube boundary and filter residuals | Explain and, if compatible with the selected policy, remove the remaining one-to-sixteen-pixel face/texel differences without masks, epsilon guesses or relaxed thresholds. |
-| 2 | Close the spotlight reference split | Select the original hardware result or the bounded software/reference formula as the spotlight attenuation reference. The mismatch also occurs with JIT disabled, so it is not evidence of an IR translation defect. |
+| 2 | Recheck spotlight coverage on native Windows | Keep the [bounded spotlight attenuation](../../../tests/reference/README.md#spotlight) verified against the original DX8 rasterizer under Wine. Use the [native D3D8 probe](../../../tools/d3d8_spot_probe/README.md) to track hardware amplification and silhouette coverage separately. |
 | 3 | Measure the new cube sampling path | Add a focused benchmark for multi-mip, mixed min/mag and worst-case anisotropic cube filtering. The existing composite benchmark predates this path and cannot quantify its cost. |
 | 3 | Broaden device coverage | Run the complete scene and GPU suites on at least one non-NVIDIA device. Current evidence covers two APIs on one RTX 4090. |
 | 3 | Refresh manual acceptance | Use the prepared manual launcher for the latest runtime on Vulkan and D3D12; cover menu/UI, ordinary gameplay, pause/resume and a transition. No automated playthrough is required. |
@@ -134,8 +134,9 @@ failure.
 The first two items require original-DX8 captures of render-target visibility
 and texture copies before changing the renderer. Tests must record the observed
 image and frame in which each target update becomes visible.
-The cube and spotlight rows should be diagnosed against the strict original
-reference; they must not be hidden by looser scene tolerances.
+Keep the original strict comparison thresholds for cube and spotlight
+captures. The Wine spotlight fixtures leave the historical Windows results
+above unchanged.
 
 ## Change checklist
 

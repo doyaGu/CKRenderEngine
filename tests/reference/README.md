@@ -54,6 +54,48 @@ ctest --test-dir <build> -j1 --output-on-failure \
   -R '^(SceneCaptureSpritesTextReference|scene_capture_(opengl|sdlgpu)_sprites_text_dx8)$'
 ```
 
+## Spotlight
+
+`lighting_spotlight` uses a white spotlight, unit distance attenuation and
+a matte diffuse coefficient of 0.2. The inner cone factor saturates at one,
+so the maximum RGB channel value is 51/255. A second black light switches
+the modern shader to its packed light path without adding any light.
+The outer angle stays at 45°.
+
+| Frame | Inner angle | Exponent | Light upload | DX8 peak |
+| --- | --- | --- | --- | --- |
+| 1 | 0° | 1 | Inline | 51 |
+| 5 | 20° | 1 | Inline | 51 |
+| 30 | 0.6 rad | 1 | Packed | 51 |
+| 120 | 0.6 rad | 2 | Packed | 51 |
+
+The original x86 DLLs under Wine 11.0 on macOS rendered the shared scene
+with the same SDK revision as the sprite text capture. To reproduce it,
+start a fresh process for each frame number `N` and read the back buffer
+before the last swap.
+
+```text
+ckre_scene_capture.exe --native-window-handle --render-engine-dir <original-engines> --driver 0 --scene lighting_spotlight --size 640x480 --frames N --no-present-last --out <review-directory-N>
+```
+
+The [five-frame reference](frames/oracle/lighting_spotlight.png) is frame 5.
+The [120-frame run](frames/oracle/checkpoints) uses
+`lighting_spotlight.frame-N.png` for each checkpoint and
+`lighting_spotlight.png` for the final read of frame 120. For a focused
+`tests/scene_capture_jit.py` run, add `--scenes lighting_spotlight` and
+`--reference-dir tests/reference/frames/oracle/checkpoints`.
+Both rasterizers must match every pixel within 2/255, without a mask.
+
+```sh
+ctest --test-dir <build> -j1 --output-on-failure \
+  -R '^scene_capture_(opengl|sdlgpu)_lighting_spotlight_dx8$'
+```
+
+The [native Windows probe](../../tools/d3d8_spot_probe/README.md) records
+two separate driver-sensitive observations, inner-cone amplification with
+hardware vertex processing and triangle coverage at (311,188). Keep native
+Windows captures separate when investigating either difference.
+
 ## Comparing a build
 
 Build with `CKRE_BUILD_TOOLS=ON`, then run the scene-capture tool against a
