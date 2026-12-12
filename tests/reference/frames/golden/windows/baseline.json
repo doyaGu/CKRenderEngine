@@ -87,7 +87,10 @@
     },
     {
       "name": "material_channels",
-      "sha256": "78159d75c04b9702e8064b1940466cf65c91e407ffbfb08e26408e3e53ae3f05"
+      "sha256": "8df61c4db83800aff95694003c6db8add97afd3b9b69d1019650f44a1752b7e8",
+      "renderer_revision": "original CKDX8Rasterizer.dll",
+      "scene_revision": "c23eb436fc895ee6f999224890380841d600fab6",
+      "capture_run": "https://github.com/doyaGu/CKRenderEngine/blob/c23eb436fc895ee6f999224890380841d600fab6/tests/reference/frames/oracle/material_channels.png"
     },
     {
       "name": "material_modulate",

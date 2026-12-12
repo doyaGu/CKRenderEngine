@@ -5478,6 +5478,22 @@ int RCKMesh::RenderChannelsForGroup(RCKRenderContext *dev, RCK3dEntity *ent,
     CKRasterizerContext *rstContext = dev->m_RasterizerContext;
     CKRenderContextStateGuard ffpState(dev->m_RasterizerContext);
 
+    // Only the contiguous, successfully bound modulate stages belong to the
+    // base draw. Effect UV providers and deferred fallback channels do not.
+    int foldedStages = 0;
+    if (!group) {
+        for (int i = 0; i < m_ActiveTextureChannels.Size(); ++i) {
+            const int index = m_ActiveTextureChannels[i];
+            if (index < 0 || index >= m_MaterialChannels.Size())
+                break;
+            const VxMaterialChannel &folded = m_MaterialChannels[index];
+            const CKDWORD blend = STAGEBLEND(folded.m_SourceBlend, folded.m_DestBlend);
+            if (!CKMeshMonoPassStageBlend(blend) || !ffpState.HasBoundStageBlend(i + 1, blend))
+                break;
+            ++foldedStages;
+        }
+    }
+
     // Group passes use authored face indices, hence all streams retain source
     // indexing rather than the base group's compact vertex remap.
     VxDrawPrimitiveData sourceData;
@@ -5570,8 +5586,14 @@ int RCKMesh::RenderChannelsForGroup(RCKRenderContext *dev, RCK3dEntity *ent,
             result = 0;
             continue;
         }
-        // Folded mono channels have already contributed to the framebuffer.
-        // This pass supplies only the current channel's stage0 coordinates.
+        // DX8 modulates the additive source by the folded lightmaps, with
+        // only UV0 supplied. Restore the stages without replaying callbacks.
+        if (foldedStages && binding.TextureStagesWereReset() && mat->GetEffect() == VXEFFECT_NONE &&
+            channel.m_SourceBlend == VXBLEND_ONE && channel.m_DestBlend == VXBLEND_ONE &&
+            !ffpState.RestoreTextureStages(1, foldedStages)) {
+            result = 0;
+            continue;
+        }
         if (binding.AllowsRenderStateOverrides()) {
             dev->m_RasterizerContext->SetRenderState(VXRENDERSTATE_LIGHTING, useLighting);
             if (group) {

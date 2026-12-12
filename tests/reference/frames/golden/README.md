@@ -28,6 +28,13 @@ GPU implementations; see the [Direct3D filtering specification](https://microsof
 The WARP capture uses SDL 3.4.20. Its off, fragment and full JIT modes match at all
 six replay checkpoints; the complete suite also checks compiled-pipeline use.
 
+All three platforms pin `material_channels` to the original
+[DX8 frame](../oracle/material_channels.png) from `c23eb436`. The combined
+scene still enables both channels with the same UVs. The folded lightmap
+modulates the additive source even though that draw supplies only UV0.
+The old frames dropped the lightmap on this pass and made the glow too bright.
+The same 2/255 threshold and 99.5% pass requirement apply.
+
 The initial Windows and Linux references use renderer production sources from
 `99bb47aa26f44fd37221cda0039d201348a83d66`, unchanged by the test repairs. They
 check renderer regressions; original-rasterizer comparisons remain a separate

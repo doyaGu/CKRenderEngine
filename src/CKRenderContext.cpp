@@ -1524,11 +1524,16 @@ CKRenderContextStateGuard::CKRenderContextStateGuard(CKRasterizerContext *Rst)
     m_TransformValid[2] = m_Rst->GetTransformMatrix(VXMATRIX_PROJECTION, m_Projection);
 }
 
+CKBOOL CKRenderContextStateGuard::HasBoundStageBlend(int stage, CKDWORD blend) const {
+    return m_Rst && stage >= 0 && stage < CKRST_MAX_TEXTURE_STAGES &&
+        m_TextureValid[stage] && m_Textures[stage] && m_StageStateValid[stage][CKRST_TSS_STAGEBLEND] &&
+        m_StageStates[stage][CKRST_TSS_STAGEBLEND] == blend;
+}
+
 CKBOOL CKRenderContextStateGuard::Restore() {
     if (!m_Rst)
         return TRUE;
     CKRasterizerContext *rst = m_Rst;
-    m_Rst = NULL;
 
     CKBOOL restored = TRUE;
     if (m_TransformValid[0] && !rst->SetTransformMatrix(VXMATRIX_WORLD, m_World))
@@ -1544,7 +1549,19 @@ CKBOOL CKRenderContextStateGuard::Restore() {
             !rst->SetRenderState((VXRENDERSTATETYPE)state, m_RenderStates[state]))
             restored = FALSE;
     }
-    for (int stage = 0; stage < CKRST_MAX_TEXTURE_STAGES; ++stage) {
+    if (!RestoreTextureStages(0, CKRST_MAX_TEXTURE_STAGES))
+        restored = FALSE;
+    m_Rst = NULL;
+    return restored;
+}
+
+CKBOOL CKRenderContextStateGuard::RestoreTextureStages(int firstStage, int count) const {
+    if (!m_Rst || firstStage < 0 || firstStage >= CKRST_MAX_TEXTURE_STAGES ||
+        count < 0 || count > CKRST_MAX_TEXTURE_STAGES - firstStage)
+        return FALSE;
+    CKRasterizerContext *rst = m_Rst;
+    CKBOOL restored = TRUE;
+    for (int stage = firstStage; stage < firstStage + count; ++stage) {
         CKDWORD texture = 0;
         if (m_TextureValid[stage] &&
             (!rst->GetTexture(stage, &texture) || texture != m_Textures[stage]) &&

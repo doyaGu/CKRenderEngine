@@ -12,6 +12,7 @@ public:
         CKBOOL Hardware = FALSE;
         int Count = 0;
         CKDWORD Textures[4] = {};
+        CKDWORD UVStages = 0;
         VxVector Positions[12];
         Vx2DVector UVs[12];
     };
@@ -67,6 +68,7 @@ public:
     CKBOOL DrawPrimitive(VXPRIMITIVETYPE type,CKWORD *indices,int count,VxDrawPrimitiveData *data) override {
         EXPECT_EQ(VX_TRIANGLELIST,type); EXPECT_NE(nullptr,data); if (!data) return FALSE;
         Draw *draw = Begin(FALSE,count); if (!draw) return FALSE;
+        draw->UVStages = data->Flags & CKRST_DP_STAGESMASK;
         for (int i = 0; i < count && i < 12; ++i) {
             EXPECT_LT(indices[i],data->VertexCount);
             draw->Positions[i] = *reinterpret_cast<VxVector *>(static_cast<CKBYTE *>(data->PositionPtr) + data->PositionStride*indices[i]);
@@ -259,11 +261,78 @@ TEST_F(MeshMonoPassFallbackTest, SelectedMonoChannelRunsMaterialCallbackOnceBefo
     EXPECT_EQ(1,calls); ASSERT_EQ(1,State.DrawCount); EXPECT_EQ(A,State.Draws[0].Textures[1]);
 }
 
-TEST_F(MeshMonoPassFallbackTest, MixedMultipassChannelDoesNotReplayAlreadyFoldedMonoPrefix) {
+TEST_F(MeshMonoPassFallbackTest, AdditivePassSamplesFoldedLightmapWithoutAnExtraDraw) {
     MonoFallbackMesh mesh(Context); RCKMaterial base(Context), modulate(Context), additive(Context);
     RCKTexture a(Context), b(Context); Geometry(mesh, base);
-    Channel(mesh, modulate, a, A); const int second = Channel(mesh, additive, b, B);
+    const int first = Channel(mesh, modulate, a, A);
+    mesh.SetChannelSourceBlend(first, VXBLEND_ZERO); mesh.SetChannelDestBlend(first, VXBLEND_SRCCOLOR);
+    const int second = Channel(mesh, additive, b, B);
     mesh.SetChannelSourceBlend(second, VXBLEND_ONE); mesh.SetChannelDestBlend(second, VXBLEND_ONE);
+    int calls = 0;
+    modulate.SetCallback(ObserveChannelMaterial, &calls);
+    Draw(mesh); ASSERT_EQ(2, State.DrawCount);
+    EXPECT_EQ(1, calls);
+    EXPECT_EQ(A, State.Draws[0].Textures[1]);
+    EXPECT_EQ(B, State.Draws[1].Textures[0]);
+    EXPECT_EQ(A, State.Draws[1].Textures[1]);
+    EXPECT_EQ(CKRST_DP_STAGES0, State.Draws[1].UVStages);
+    EXPECT_EQ(0u, State.Textures[1]);
+}
+
+TEST_F(MeshMonoPassFallbackTest, AdditivePassKeepsOnlyTheAcceptedModulatePrefix) {
+    MonoFallbackMesh mesh(Context); RCKMaterial base(Context), first(Context), second(Context), glow(Context);
+    RCKTexture a(Context), b(Context), c(Context); Geometry(mesh, base);
+    Channel(mesh, first, a, A); Channel(mesh, second, b, B);
+    const int additive = Channel(mesh, glow, c, C);
+    mesh.SetChannelSourceBlend(additive, VXBLEND_ONE); mesh.SetChannelDestBlend(additive, VXBLEND_ONE);
+    State.RejectBindStage = 2;
+    Draw(mesh, TRUE); ASSERT_EQ(3, State.DrawCount);
+    EXPECT_EQ(1, State.FailedBinds);
+    EXPECT_EQ(A, State.Draws[0].Textures[1]);
+    EXPECT_EQ(B, State.Draws[1].Textures[0]);
+    EXPECT_EQ(C, State.Draws[2].Textures[0]);
+    EXPECT_EQ(A, State.Draws[2].Textures[1]);
+    EXPECT_EQ(0u, State.Draws[2].Textures[2]);
+}
+
+TEST_F(MeshMonoPassFallbackTest, AdditivePassRespectsCallbackOwnedStages) {
+    MonoFallbackMesh mesh(Context); RCKMaterial base(Context), modulate(Context), glow(Context);
+    RCKTexture a(Context), b(Context); Geometry(mesh, base);
+    Channel(mesh, modulate, a, A);
+    const int additive = Channel(mesh, glow, b, B);
+    mesh.SetChannelSourceBlend(additive, VXBLEND_ONE); mesh.SetChannelDestBlend(additive, VXBLEND_ONE);
+    glow.SetCallback([](CKRenderContext *, CKMaterial *, void *arg) -> int {
+        static_cast<MonoFallbackObserver *>(arg)->ResetTextureStages(1, 1);
+        return TRUE;
+    }, &State);
+    Draw(mesh); ASSERT_EQ(2, State.DrawCount);
+    EXPECT_EQ(A, State.Draws[0].Textures[1]);
+    EXPECT_EQ(0u, State.Draws[1].Textures[1]);
+}
+
+TEST_F(MeshMonoPassFallbackTest, AdditivePassRejectsIncompleteLightmapRestore) {
+    MonoFallbackMesh mesh(Context); RCKMaterial base(Context), modulate(Context), glow(Context);
+    RCKTexture a(Context), b(Context); Geometry(mesh, base);
+    Channel(mesh, modulate, a, A);
+    const int additive = Channel(mesh, glow, b, B);
+    mesh.SetChannelSourceBlend(additive, VXBLEND_ONE); mesh.SetChannelDestBlend(additive, VXBLEND_ONE);
+    glow.SetCallback([](CKRenderContext *, CKMaterial *, void *arg) -> int {
+        static_cast<MonoFallbackObserver *>(arg)->RejectBindStage = 1;
+        return FALSE;
+    }, &State);
+    ASSERT_EQ(1, mesh.CreateRenderGroups()); mesh.Cold();
+    EXPECT_EQ(0, mesh.DefaultRender(Device, nullptr));
+    EXPECT_EQ(1, State.FailedBinds);
+    ASSERT_EQ(1, State.DrawCount);
+    EXPECT_EQ(A, State.Draws[0].Textures[1]);
+    EXPECT_EQ(0u, State.Textures[1]);
+}
+
+TEST_F(MeshMonoPassFallbackTest, AlphaPassDoesNotReplayFoldedMonoPrefix) {
+    MonoFallbackMesh mesh(Context); RCKMaterial base(Context), modulate(Context), alpha(Context);
+    RCKTexture a(Context), b(Context); Geometry(mesh, base);
+    Channel(mesh, modulate, a, A); const int second = Channel(mesh, alpha, b, B);
+    mesh.SetChannelSourceBlend(second, VXBLEND_SRCALPHA); mesh.SetChannelDestBlend(second, VXBLEND_INVSRCALPHA);
     Draw(mesh); ASSERT_EQ(2, State.DrawCount);
     EXPECT_EQ(A, State.Draws[0].Textures[1]);
     EXPECT_EQ(B, State.Draws[1].Textures[0]);

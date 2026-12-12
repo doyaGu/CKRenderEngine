@@ -401,6 +401,9 @@ public:
     CKRenderContextStateGuard(const CKRenderContextStateGuard &) = delete;
     CKRenderContextStateGuard &operator=(const CKRenderContextStateGuard &) = delete;
 
+    // Partial restores leave the snapshot intact for later passes and final cleanup.
+    CKBOOL HasBoundStageBlend(int stage, CKDWORD blend) const;
+    CKBOOL RestoreTextureStages(int firstStage, int count) const;
     CKBOOL Restore();
     void Dismiss() { m_Rst = NULL; }
 

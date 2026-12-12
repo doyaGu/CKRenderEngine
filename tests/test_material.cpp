@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "CKContext.h"
 #include "CKDependencies.h"
@@ -340,7 +341,7 @@ void MultiTextureEffectPropagatesSecondaryUploadFailure() {
               "failed secondary texture upload must not leave the stage bound");
 }
 
-void MeshAdditionalPassDoesNotReplayFoldedMonoPassChannels() {
+void MeshAdditivePassRetainsFoldedLightmap() {
     MaterialTestWorld world;
     RCKMaterial base(world.context, "Base"), lightmap(world.context, "Lightmap"), glow(world.context, "Glow");
     RCKTexture baseTexture(world.context, "BaseTexture"), lightmapTexture(world.context, "LightmapTexture"), glowTexture(world.context, "GlowTexture");
@@ -375,7 +376,7 @@ void MeshAdditionalPassDoesNotReplayFoldedMonoPassChannels() {
     for (const auto &binding : world.rasterizer->Log.TextureBindings)
         if (binding.Stage == 1 && binding.Texture)
             ++lightmapDraws;
-    TestCheck(lightmapDraws == 1, "folded lightmap must not multiply the later additive pass again");
+    TestCheck(lightmapDraws == 2, "both base and additive draws must sample the folded lightmap");
     CKDWORD texture = 0xFFFFFFFFu;
     world.translated.Context->GetTexture(1, &texture);
     TestCheck(texture == 0, "mesh completion must retire its additional stages");
@@ -907,7 +908,7 @@ void ZWriteChangesInvalidateTransparencyClassification() {
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
     SetProcessorSpecific_FunctionsPtr();
     TestCheck(CKStartUp() == CK_OK, "CKStartUp failed");
     CKCLASSREGISTERCID(RCKRenderObject, CKCID_BEOBJECT);
@@ -919,6 +920,14 @@ int main() {
     CKBuildClassHierarchyTable();
 
     TestFramework tests;
+    tests.Run("Channel texture binding preserves texture flags",
+              &ChannelTextureBindingPreservesTextureFlags);
+    tests.Run("Mesh additive pass retains folded lightmap", &MeshAdditivePassRetainsFoldedLightmap);
+    if (argc == 2 && strcmp(argv[1], "--channels") == 0) {
+        const int exitCode = tests.ExitCode();
+        TestCheck(CKShutdown() == CK_OK, "CKShutdown failed");
+        return exitCode;
+    }
     tests.Run("Depth-writing alpha-test cutouts are not alpha transparent",
               &DepthWritingAlphaTestCutoutsAreNotAlphaTransparent);
     tests.Run("Texture slot bounds are checked",
@@ -929,9 +938,6 @@ int main() {
               &MaterialPreservesCallbackOwnedTextureStages);
     tests.Run("SetAsCurrent propagates texture upload failure",
               &SetAsCurrentPropagatesTextureUploadFailure);
-    tests.Run("Channel texture binding preserves texture flags",
-              &ChannelTextureBindingPreservesTextureFlags);
-    tests.Run("Mesh additional pass does not replay folded mono-pass channels", &MeshAdditionalPassDoesNotReplayFoldedMonoPassChannels);
     tests.Run("Mesh buffers are independent per context",
               &MeshBuffersAreIndependentPerContext);
     tests.Run("Mesh partial deletion retries only the failed buffer",

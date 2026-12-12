@@ -9,8 +9,10 @@ original `CKDX8Rasterizer.dll` is the visual oracle.
   `CKRasterizerCapsBaseline.generated.h`.
 - `frames/oracle/<scene>.png` contains procedural reference frames. These
   fixtures do not contain game assets.
-- `frames/golden/<platform>/<scene>.png` contains reviewed SDL GPU regression
-  frames and a `baseline.json` recording their source revisions and hashes.
+- `frames/golden/<platform>/<scene>.png` contains reviewed regression frames
+  and a `baseline.json` recording their source revisions and hashes. The
+  [golden frame notes](frames/golden/README.md) describe the shared DX8
+  reference for `material_channels`.
 
 Local captures, proprietary modules, machine details, process metadata and
 acceptance records are intentionally not versioned.
