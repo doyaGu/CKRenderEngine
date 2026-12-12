@@ -539,6 +539,7 @@ bool CaptureApp::CaptureScene(const SceneDef &scene, RgbaImage &out)
     sc.Height = m_Options.Height;
     sc.FrameCount = m_Options.Frames;
     sc.Verbose = m_Options.Verbose;
+    sc.CubeMipTrilinear = m_Options.CubeMipTrilinear;
 
     const bool profile = !m_Options.ProfileJson.empty();
     const Uint64 buildStart = profile ? SDL_GetPerformanceCounter() : 0;

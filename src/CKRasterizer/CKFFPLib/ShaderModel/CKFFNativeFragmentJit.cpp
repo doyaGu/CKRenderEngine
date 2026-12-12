@@ -786,7 +786,21 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     const CKJitValue offset = m_B.Mul(m_B.Sub(m_B.IntToFloat(tap), taps.Center), taps.Step);
     const CKJitValue color = Mips(sampler, m_B.Add(uv, offset), taps.Lod, taps.Filtered);
     const CKJitValue result = m_B.Div(m_B.EndLoop(m_B.Add(sum, color)), taps.Total);
-    return m_B.EndIf(result);
+    // Match the DX8 anisotropic material path in native_cube_sampling.hlsli.
+    // Only sampler state controls the branch around the implicit lookup.
+    const CKJitValue native = m_B.And(
+        m_B.And(m_B.Equal(m_B.Component(info, 1), m_B.Float(7)), m_B.Equal(m_B.Component(info, 2), m_B.Float(2))),
+        m_B.And(m_B.IntEqual(sampler.MipFilter, m_B.Int(7)),
+                m_B.And(m_B.Equal(sampler.MinMip, m_B.Float(0)), m_B.Equal(lodBias, m_B.Float(0)))));
+    m_B.If(native);
+    const CKJitValue nativeColor = m_B.Sample(slot, CKJIT_SAMPLER_CUBE, direction, lodBias);
+    const CKJitValue margins = m_B.Min(uv, m_B.Sub(m_B.Float2(1, 1), uv));
+    const CKJitValue edge = m_B.Mul(size, m_B.Min(m_B.Component(margins, 0), m_B.Component(margins, 1)));
+    const CKJitValue span = m_B.Mul(size, m_B.Max(m_B.Length(dx), m_B.Length(dy)));
+    const CKJitValue insideFace = m_B.Greater(edge, m_B.Add(m_B.Float(1), span));
+    m_B.Else({m_B.Select(insideFace, nativeColor, result)});
+    const CKJitValue filtered = m_B.EndIf(result);
+    return m_B.EndIf(filtered);
 }
 
 CKJitValue NativeFragmentCompiler::LevelCube(const ShaderSampler &sampler, CKJitValue uv,

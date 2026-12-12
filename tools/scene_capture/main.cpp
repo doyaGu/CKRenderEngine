@@ -84,6 +84,7 @@ void PrintUsage()
            "                            Escape or window close cancels the run (exit 130)\n"
            "  --native-window-handle    hand the Win32 HWND to the engine (original Virtools DLLs)\n"
            "  --hidden                  create a hidden window\n"
+           "  --cube-mip-trilinear      replay the trilinear final phase of the frozen cube_mip_dynamic frames\n"
            "  --no-present-last         do not present the last frame before reading it back\n"
            "  --settings-ini FILE       CK2_3D.ini to load instead of the engine's own (our engine only)\n"
            "  --compare REFDIR          compare captured PNGs with REFDIR/<scene>.png\n"
@@ -157,6 +158,7 @@ bool ParseArgs(int argc, char **argv, Args &args)
                 return false;
             }
         }
+        else if (a == "--cube-mip-trilinear") args.Capture.CubeMipTrilinear = true;
         else if (a == "--export-sprite-text") args.Capture.ExportSpriteText = true;
         else if (a == "--sprite-text-input") {
             if (!value(args.Capture.SpriteTextInput) || args.Capture.SpriteTextInput.empty()) return false;

@@ -96,6 +96,62 @@ two separate driver-sensitive observations, inner-cone amplification with
 hardware vertex processing and triangle coverage at (311,188). Keep native
 Windows captures separate when investigating either difference.
 
+## Cube maps
+
+The [static sphere](frames/oracle/cube_face_filter.png) shows six solid
+faces at frame 5. The [dynamic captures](frames/oracle/checkpoints) use the
+same x86 DLLs, Wine 11.0 and SDK revision as the spotlight captures. A small
+Win32 harness compiled `ScenesRtt.cpp` and `SceneUtil.cpp` from `c0e16bf7`
+with the SDK headers. Each image came from a fresh 640×480 run through frame
+N, read with `DumpToMemory` before the final swap. The unsuffixed files in
+`checkpoints` contain frame 120. The solid and checker spheres use identical
+geometry and motion.
+
+The original D3D8 trace shows that the material's anisotropic minification
+state block writes `D3DTSS_MAXANISOTROPY = 2` after the application's request
+for 8. The material now applies this setting to cube textures. A caller can
+still set the sampler limit after binding. Each uploaded power-of-two 32-bit
+color face uses the original integer mip reduction, including 127 for the
+first black/white checker average.
+
+Use the following focused checks in a build with both rasterizers.
+
+```sh
+bin/material_tests --cube
+bin/ff_native_fragment_jit_tests --cube
+ctest -j1 --output-on-failure -R '^((opengl|sdl_gpu)_cube_pixel_tests|scene_capture_(opengl|sdlgpu)_cube_mip_dynamic)$'
+```
+
+For the separate strict DX8 comparison, select `cube_filter_dynamic` or
+`cube_mip_dynamic` and run one backend at a time.
+
+```sh
+bin/ckre_scene_capture --render-engine-dir <engines> --rasterizer opengl \
+  --scene cube_mip_dynamic --size 640x480 --frames 120 --capture-frames 1,5,30,60,90,120 \
+  --out <review-directory> --compare <engine-source>/tests/reference/frames/oracle/checkpoints \
+  --require-all --threshold 2 --min-pass 1
+```
+
+The table counts pixels exceeding 2/255 on macOS. No pixels are masked.
+These two moving scenes still fail strict comparison. The static sphere
+matches the DX8 frame exactly on both backends.
+
+| Frame | Solid faces, both backends | Checker, OpenGL | Checker, SDL_GPU Metal |
+| --- | ---: | ---: | ---: |
+| 1 | 1 | 612 | 683 |
+| 5 | 0 | 2340 | 1932 |
+| 30 | 1 | 597 | 663 |
+| 60 | 1 | 1316 | 959 |
+| 90 | 561 | 2793 | 2793 |
+| 120 | 681 | 2984 | 2985 |
+
+At frame 1 the solid sphere selects a different face at (266,189). Frames
+30 and 60 each differ at one silhouette pixel. The Wine driver mixes face
+colors at 560 pixels in frame 90 and 681 in frame 120. The renderer keeps
+each footprint on its selected face. The checker also exposes differences
+in texel and mip selection. Preserve these captures separately from native
+Windows measurements.
+
 ## Comparing a build
 
 Build with `CKRE_BUILD_TOOLS=ON`, then run the scene-capture tool against a

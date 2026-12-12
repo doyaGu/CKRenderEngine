@@ -28,6 +28,7 @@ struct CaptureOptions {
     bool NativeWindowHandle = false;
     bool HiddenWindow = false;
     bool Verbose = false;
+    bool CubeMipTrilinear = false;
     std::string SettingsIni;     // CKRE_SETTINGS_FILE override for our engine
     std::string ProfileJson;     // optional per-scene CPU wall-time report
     int ProfileWarmup = 1;       // excludes first-render shader/pipeline creation

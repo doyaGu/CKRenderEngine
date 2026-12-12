@@ -126,6 +126,21 @@ static int CKMaterialConfiguredTextureCount(CKMaterial *material) {
     return CKMaterialConfiguredStageCount(material);
 }
 
+static CKBOOL SetMaterialFilters(CKRasterizerContext *rst, int stage, CKTexture *texture,
+                                 CKDWORD mag, CKDWORD min) {
+    if (!rst->SetTextureStageState(stage, CKRST_TSS_MAGFILTER, mag) ||
+        !rst->SetTextureStageState(stage, CKRST_TSS_MINFILTER, min))
+        return FALSE;
+
+    // CKDX8Rasterizer's anisotropic material state blocks set MAXANISOTROPY
+    // to two when applied, even after a different limit was set before the
+    // draw. Leave explicit rasterizer samplers and subsequent overrides alone.
+    if ((min == VXTEXTUREFILTER_ANISOTROPIC || mag == VXTEXTUREFILTER_ANISOTROPIC) &&
+        texture && texture->IsCubeMap())
+        return rst->SetTextureStageState(stage, CKRST_TSS_MAXANISOTROPY, 2);
+    return TRUE;
+}
+
 static VX_EFFECTTEXGEN ReadTexGenParameter(CKParameter *parameter) {
     if (!parameter)
         return VXEFFECT_TGNONE;
@@ -1692,11 +1707,7 @@ CKBOOL RCKMaterial::SetAsCurrent(CKRenderContext *context, CKBOOL Lit, int Textu
             }
             textureOwnsAlphaTest = (textureResult == 2);
 
-            if (!rst->SetTextureStageState(TextureStage, CKRST_TSS_MAGFILTER, m_TextureMagMode)) {
-                dev->ResetTextureStage(TextureStage);
-                return FALSE;
-            }
-            if (!rst->SetTextureStageState(TextureStage, CKRST_TSS_MINFILTER, m_TextureMinMode)) {
+            if (!SetMaterialFilters(rst, TextureStage, tex, m_TextureMagMode, m_TextureMinMode)) {
                 dev->ResetTextureStage(TextureStage);
                 return FALSE;
             }
@@ -1824,11 +1835,7 @@ CKBOOL RCKMaterial::BindTextureSlotToStage(CKRenderContext *context, int Texture
         return FALSE;
     }
 
-    if (!rst->SetTextureStageState(TextureStage, CKRST_TSS_MAGFILTER, m_TextureMagMode)) {
-        dev->ResetTextureStage(TextureStage);
-        return FALSE;
-    }
-    if (!rst->SetTextureStageState(TextureStage, CKRST_TSS_MINFILTER, m_TextureMinMode)) {
+    if (!SetMaterialFilters(rst, TextureStage, tex, m_TextureMagMode, m_TextureMinMode)) {
         dev->ResetTextureStage(TextureStage);
         return FALSE;
     }
@@ -2033,9 +2040,7 @@ CKDWORD RCKMaterial::BumpMapEnvEffect(RCKRenderContext *dev) {
         return CKMaterialEffectStageFailed(dev, 0);
     if (!rst->SetTextureStageState(0, CKRST_TSS_BORDERCOLOR, m_TextureBorderColor))
         return CKMaterialEffectStageFailed(dev, 0);
-    if (!rst->SetTextureStageState(0, CKRST_TSS_MAGFILTER, m_TextureMagMode))
-        return CKMaterialEffectStageFailed(dev, 0);
-    if (!rst->SetTextureStageState(0, CKRST_TSS_MINFILTER, m_TextureMinMode))
+    if (!SetMaterialFilters(rst, 0, m_Textures[0], m_TextureMagMode, m_TextureMinMode))
         return CKMaterialEffectStageFailed(dev, 0);
     if (!rst->SetTextureStageState(0, CKRST_TSS_ADDRESS, m_TextureAddressMode))
         return CKMaterialEffectStageFailed(dev, 0);
@@ -2112,9 +2117,7 @@ CKDWORD RCKMaterial::BumpMapEnvEffect(RCKRenderContext *dev) {
         }
         if (!rst->SetTextureStageState(envStage, CKRST_TSS_BORDERCOLOR, m_TextureBorderColor))
             return CKMaterialEffectStageFailed(dev, envStage);
-        if (!rst->SetTextureStageState(envStage, CKRST_TSS_MAGFILTER, m_TextureMagMode))
-            return CKMaterialEffectStageFailed(dev, envStage);
-        if (!rst->SetTextureStageState(envStage, CKRST_TSS_MINFILTER, m_TextureMinMode))
+        if (!SetMaterialFilters(rst, envStage, m_Textures[2], m_TextureMagMode, m_TextureMinMode))
             return CKMaterialEffectStageFailed(dev, envStage);
         if (!rst->SetTextureStageState(envStage, CKRST_TSS_ADDRESS, m_TextureAddressMode))
             return CKMaterialEffectStageFailed(dev, envStage);
@@ -2191,9 +2194,7 @@ CKDWORD RCKMaterial::DP3Effect(RCKRenderContext *dev, int stage) {
             return CKMaterialEffectStageFailed(dev, currentStage);
         if (!rst->SetTextureStageState(currentStage, CKRST_TSS_TEXCOORDINDEX, (CKDWORD)stage))
             return CKMaterialEffectStageFailed(dev, currentStage);
-        if (!rst->SetTextureStageState(currentStage, CKRST_TSS_MAGFILTER, m_TextureMagMode))
-            return CKMaterialEffectStageFailed(dev, currentStage);
-        if (!rst->SetTextureStageState(currentStage, CKRST_TSS_MINFILTER, m_TextureMinMode))
+        if (!SetMaterialFilters(rst, currentStage, m_Textures[currentStage == stage ? 1 : 0], m_TextureMagMode, m_TextureMinMode))
             return CKMaterialEffectStageFailed(dev, currentStage);
         if (!rst->SetTextureStageState(currentStage, CKRST_TSS_ADDRESS, m_TextureAddressMode))
             return CKMaterialEffectStageFailed(dev, currentStage);
@@ -2314,9 +2315,7 @@ CKDWORD RCKMaterial::BlendTexturesEffect(RCKRenderContext *dev, int stage) {
             return CKMaterialEffectStageFailed(dev, currentStage);
         if (!rst->SetTextureStageState(currentStage, CKRST_TSS_AARG2, CKRST_TA_CURRENT))
             return CKMaterialEffectStageFailed(dev, currentStage);
-        if (!rst->SetTextureStageState(currentStage, CKRST_TSS_MAGFILTER, m_TextureMagMode))
-            return CKMaterialEffectStageFailed(dev, currentStage);
-        if (!rst->SetTextureStageState(currentStage, CKRST_TSS_MINFILTER, m_TextureMinMode))
+        if (!SetMaterialFilters(rst, currentStage, m_Textures[i + 1], m_TextureMagMode, m_TextureMinMode))
             return CKMaterialEffectStageFailed(dev, currentStage);
         if (!rst->SetTextureStageState(currentStage, CKRST_TSS_ADDRESS, m_TextureAddressMode))
             return CKMaterialEffectStageFailed(dev, currentStage);

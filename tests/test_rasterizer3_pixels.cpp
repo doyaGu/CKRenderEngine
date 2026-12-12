@@ -3264,6 +3264,98 @@ void CheckMipLodBias(Backend &b)
     printf("  sampler LOD bias and minimum mip select and reset explicit levels: passed\n");
 }
 
+void CheckCubeBoundaries(Backend &b)
+{
+    auto *ctx = b.Context;
+    CKTextureDesc desc;
+    VxPixelFormat2ImageDesc(_32_ARGB8888, desc.Format);
+    desc.Format.Width = desc.Format.Height = 4;
+    desc.Format.BytesPerLine = 16;
+    desc.Flags = CKRST_TEXTURE_RGB | CKRST_TEXTURE_CUBEMAP;
+    desc.MipMapCount = CKRST_MIPMAP_GENERATE;
+    CKDWORD texture = 0;
+    TestCheck(ctx->CreateTexture(&desc, &texture), "create cube with automatic mips");
+    // The checker averages to 127.5. The DX8 upload truncates each channel
+    // independently. Green identifies the face even at the last mip.
+    for (int face = 0; face < 6; ++face) {
+        CKDWORD texels[16];
+        for (int i = 0; i < 16; ++i)
+            texels[i] = 0xff000000u | ((face + 1) * 32u << 8) |
+                (((i ^ (i >> 2)) & 1) ? 0xff0000u : 0xffu);
+        VxImageDescEx image = desc.Format;
+        image.Image = reinterpret_cast<CKBYTE *>(texels);
+        TestCheck(ctx->LoadTexture(texture, image, 0, CKRST_CUBEFACE(face), nullptr),
+                  "upload checker cube face");
+    }
+    SetDiffuseState(ctx);
+    ctx->SetTexture(texture, 0);
+    ctx->SetTextureStageState(0, CKRST_TSS_ARG1, CKRST_TA_TEXTURE);
+    ctx->SetTextureStageState(0, CKRST_TSS_TEXTURETRANSFORMFLAGS, CKRST_TTF_COUNT3);
+    ctx->SetTextureStageState(0, CKRST_TSS_MAGFILTER, VXTEXTUREFILTER_LINEAR);
+    ctx->SetTextureStageState(0, CKRST_TSS_MAXANISOTROPY, 2);
+    struct Probe { float x, y, z; int face; };
+    // The selected axis wins ties in Z, Y, X order. Also test both sides
+    // of the seam within the outermost texel.
+    constexpr float inside = 1.f - 1.f / 1024.f;
+    const Probe probes[] = {
+        {1, inside, 0, 0}, {-1, 0, inside, 1}, {1, 1, 0, 2}, {-1, -1, 0, 3},
+        {1, 1, 1, 4}, {-1, -1, -1, 5}, {0, 1, -inside, 2}, {0, inside, -1, 5},
+    };
+    Pixels pixels;
+    for (const auto &p : probes) {
+        float coords[3][4] = {};
+        // The canonical vertex stream supplies two texture coordinates.
+        // Use the stage transform for the third reflection component.
+        VxMatrix matrix;
+        matrix.SetIdentity();
+        matrix[3][2] = p.z;
+        ctx->SetTransformMatrix(VXMATRIX_TEXTURE0, matrix);
+        for (auto &v : coords) { v[0] = p.x; v[1] = p.y; }
+        for (unsigned level : {0u, 1u, 2u}) {
+            ctx->SetTextureStageState(0, CKRST_TSS_MINFILTER, level == 2 ?
+                VXTEXTUREFILTER_ANISOTROPIC : VXTEXTUREFILTER_LINEARMIPLINEAR);
+            ctx->SetTextureStageState(0, CKRST_TSS_MAXMIPMLEVEL, level);
+            RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+                TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords),
+                          "draw cube seam");
+            }, pixels);
+            CKBYTE bgra[4];
+            GetPixel(pixels, kWidth / 2, kHeight / 2, bgra);
+            TestCheckf(bgra[1] == (p.face + 1) * 32,
+                       "cube seam selected or blended another face: face %d mip %u green %u",
+                       p.face, level, unsigned(bgra[1]));
+            if (level)
+                TestCheckf(bgra[0] == 127 && bgra[2] == 127,
+                           "cube mip %u expected truncated DX8 average 127, got %u/%u",
+                           level, unsigned(bgra[2]), unsigned(bgra[0]));
+        }
+    }
+    // Overwrite one checker texel in +X. The reduced 1x1 level must be
+    // regenerated from the patched base without modifying any other face.
+    CKDWORD replacement = 0xffff2000;
+    VxImageDescEx patch = desc.Format;
+    patch.Width = patch.Height = 1;
+    patch.BytesPerLine = 4;
+    patch.Image = reinterpret_cast<CKBYTE *>(&replacement);
+    CKRECT rect = {0, 0, 1, 1};
+    TestCheck(ctx->LoadTexture(texture, patch, 0, CKRST_CUBEFACE_XPOS, &rect), "patch one cube texel");
+    ctx->SetTransformMatrix(VXMATRIX_TEXTURE0, VxMatrix::Identity());
+    for (float side : {1.0f, -1.0f}) {
+        float coords[3][4] = {};
+        for (auto &v : coords) v[0] = side;
+        RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+            TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords), "draw patched cube");
+        }, pixels);
+        CKBYTE bgra[4];
+        GetPixel(pixels, kWidth / 2, kHeight / 2, bgra);
+        TestCheckf(bgra[2] == (side > 0 ? 143 : 127) && bgra[0] == (side > 0 ? 111 : 127),
+                   "patched cube mip expected independent face averages, got %u/%u",
+                   unsigned(bgra[2]), unsigned(bgra[0]));
+    }
+    ctx->ResetTextureStages(0, 1);
+    TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE), "delete checker cube");
+}
+
 void CheckLayeredMinimumMip(Backend &b)
 {
     auto *ctx = b.Context;
@@ -3391,10 +3483,12 @@ void CheckAnisotropyLimit(Backend &b)
     printf("  requested anisotropy levels select distinct mip footprints: passed\n");
 }
 
+template<bool IncludeVolume>
 void CheckLayeredAnisotropyLimit(Backend &b)
 {
     auto *ctx = b.Context;
     for (bool volume : {false, true}) {
+        if (volume && !IncludeVolume) break;
         CKTextureDesc desc;
         VxPixelFormat2ImageDesc(_32_ARGB8888, desc.Format);
         desc.Format.Width = desc.Format.Height = 64;
@@ -3492,7 +3586,7 @@ void CheckLayeredAnisotropyLimit(Backend &b)
         TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE),
                   "delete layered anisotropy mip chain");
     }
-    printf("  cube and volume anisotropy levels and minimum mip: passed\n");
+    printf("  %s anisotropy levels and minimum mip: passed\n", IncludeVolume ? "cube and volume" : "cube");
 }
 
 void CheckMemoryCopyPixelIdentity(Backend &b)
@@ -5198,7 +5292,7 @@ void BackendRendersFixedFunctionSemantics([[maybe_unused]] bool includePipelineC
         CheckCompiled(backend, "mip LOD bias", CheckMipLodBias);
         CheckCompiled(backend, "layered minimum mip", CheckLayeredMinimumMip);
         CheckCompiled(backend, "anisotropy limit", CheckAnisotropyLimit);
-        CheckCompiled(backend, "layered anisotropy limit", CheckLayeredAnisotropyLimit);
+        CheckCompiled(backend, "layered anisotropy limit", CheckLayeredAnisotropyLimit<true>);
         CheckMemoryCopyPixelIdentity(backend);
         CheckScaledTextureCopies(backend);
         CheckIndependentAttachmentClears(backend);
@@ -5317,10 +5411,6 @@ void BackendOrderedReadbacks()
 int main(int argc, char **argv)
 {
     TestFramework tests;
-    tests.Run("full-image comparator detects color, alpha and coverage differences", &CheckFullImageComparator);
-#ifdef CKRE_PIXEL_SDL_GPU
-    tests.Run("JIT usage is bounded and decays after inactivity", &CheckFFJitUsage);
-#endif
     const char *selection = "";
 #ifdef CKRE_PIXEL_OPENGL
     showGLWindow = EnvFlagEnabled("CKRE_GPU_TEST_HOLD");
@@ -5333,6 +5423,12 @@ int main(int argc, char **argv)
         } else {
             selection = argv[i];
         }
+    }
+    if (strcmp(selection, "--cube") != 0) {
+        tests.Run("full-image comparator detects color, alpha and coverage differences", &CheckFullImageComparator);
+#ifdef CKRE_PIXEL_SDL_GPU
+        tests.Run("JIT usage is bounded and decays after inactivity", &CheckFFJitUsage);
+#endif
     }
     if (tests.ExitCode() != 0 || strcmp(selection, "--image-diff-only") == 0)
         return tests.ExitCode();
@@ -5363,7 +5459,14 @@ int main(int argc, char **argv)
         return tests.ExitCode();
     }
 #endif
-    if (strcmp(selection, "--samplers") == 0)
+    if (strcmp(selection, "--cube") == 0)
+        tests.Run("cube seams, mip texels and anisotropy", [] {
+            RunBackendPixelCheck([](Backend &backend) {
+                CheckCubeBoundaries(backend);
+                CheckLayeredAnisotropyLimit<false>(backend);
+            });
+        });
+    else if (strcmp(selection, "--samplers") == 0)
         tests.Run("wide sampler layouts render every cube and volume stage", &BackendWideSamplerLayouts);
     else if (strcmp(selection, "--clipping") == 0)
         tests.Run("clipping controls canonical depth and user planes", &BackendDepthClipping);

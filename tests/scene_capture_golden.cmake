@@ -23,7 +23,9 @@ if (NOT DEFINED RASTERIZER)
     set(RASTERIZER sdlgpu)
 endif ()
 set(_capture "${TOOL}" --render-engine-dir "${ENGINE_DIR}"
-    --rasterizer "${RASTERIZER}" --scene all --size 640x480 --frames 5 --capture-frames 5 --out "${OUT_DIR}")
+    # The original cube_mip_dynamic snapshots used trilinear filtering at
+    # frame 90. The separate cube tests exercise the actual anisotropic phase.
+    --cube-mip-trilinear --rasterizer "${RASTERIZER}" --scene all --size 640x480 --frames 5 --capture-frames 5 --out "${OUT_DIR}")
 if (RASTERIZER STREQUAL "opengl")
     list(APPEND _capture --hidden)
 endif ()

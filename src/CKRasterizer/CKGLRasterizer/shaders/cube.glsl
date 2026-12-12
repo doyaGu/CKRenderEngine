@@ -1,8 +1,8 @@
 // Cube filtering stays on the selected face, including samples on a seam.
-// The GL sampler is point filtered. Handle minification, magnification and
-// mip filtering independently so mixed filters use the CK transition at LOD 0.
+// Use the original direction for hardware LOD inside the face. At a seam
+// reconstruct the footprint from explicit texel centers on that face.
 uniform vec4 cubeFilter[16]; // min, mag, mip filter, highest available mip
-uniform vec4 cubeLod[16];    // bias, minimum mip, reserved, reserved
+uniform vec4 cubeLod[16];    // bias, minimum mip, native interior, reserved
 
 vec2 minorAxes(vec3 v, bool x, bool y, float s) {
     return x ? vec2(-s*v.z, -v.y) : (y ? vec2(v.x, s*v.z) : vec2(s*v.x, -v.y));
@@ -81,5 +81,12 @@ vec4 sampleCube(samplerCube tex, vec3 p, vec3 dx, vec3 dy, int limit, int slot) 
             value = mix(value, faceLevel(tex, at, low+1.0, mode != 1.0, x, y, s), fract(lod));
         sum += value;
     }
-    return sum / float(count);
+    vec4 faceColor = sum / float(count);
+    if (cubeLod[slot].z != 0.0) {
+        // Keep the implicit lookup uniform across the derivative quad.
+        vec4 nativeColor = texture(tex, p);
+        float edge = min(min(uv.x, uv.y), min(1.0-uv.x, 1.0-uv.y)) * width;
+        return edge > 1.0 + longest ? nativeColor : faceColor;
+    }
+    return faceColor;
 }

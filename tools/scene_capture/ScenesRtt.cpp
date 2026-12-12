@@ -18,6 +18,7 @@ struct RttState {
     CK3dEntity *Spinner = NULL;
     CKMaterial *Mirror = NULL;
     bool Cube = false;
+    bool TrilinearReplay = false;
 };
 RttState g_Rtt;
 
@@ -148,6 +149,7 @@ bool BuildCubeMipDynamic(SceneContext &sc)
 {
     if (!BuildCubeFilterDynamic(sc))
         return false;
+    g_Rtt.TrilinearReplay = sc.CubeMipTrilinear;
     // Fine checks disappear in distant mips; the border stays the face color.
     for (int face = 0; face < 6; ++face) {
         CKBYTE *pixels = g_Rtt.Target->LockSurfacePtr(face);
@@ -166,14 +168,18 @@ void MoveCubeFilter(SceneContext &sc)
 {
     // Each checkpoint exercises a distinct sampler state, including both
     // mixed min/mag directions. Motion is deterministic between checkpoints.
-    const int phase = sc.FrameIndex < 4 ? 0 : sc.FrameIndex < 29 ? 1 : sc.FrameIndex < 59 ? 2 : sc.FrameIndex < 89 ? 3 : 4;
+    const int phase = sc.FrameIndex < 4 ? 0 : sc.FrameIndex < 29 ? 1 : sc.FrameIndex < 59 ? 2 :
+        (sc.FrameIndex < 89 || g_Rtt.TrilinearReplay) ? 3 : 4;
     const VXTEXTURE_FILTERMODE minFilters[] = {VXTEXTUREFILTER_MIPNEAREST, VXTEXTUREFILTER_LINEARMIPLINEAR,
         VXTEXTUREFILTER_MIPNEAREST, VXTEXTUREFILTER_LINEARMIPLINEAR, VXTEXTUREFILTER_ANISOTROPIC};
     const VXTEXTURE_FILTERMODE magFilters[] = {VXTEXTUREFILTER_NEAREST, VXTEXTUREFILTER_NEAREST,
         VXTEXTUREFILTER_LINEAR, VXTEXTUREFILTER_LINEAR, VXTEXTUREFILTER_LINEAR};
     g_Rtt.Mirror->SetTextureMinMode(minFilters[phase]);
     g_Rtt.Mirror->SetTextureMagMode(magFilters[phase]);
-    sc.RenderContext->SetTextureStageState(CKRST_TSS_MAXANISOTROPY, phase == 4 ? 8 : 1);
+    if (!sc.RenderContext->SetTextureStageState(CKRST_TSS_MAXANISOTROPY, phase == 4 ? 8 : 1)) {
+        sc.Error = "cube filtering: could not set the requested anisotropy";
+        return;
+    }
     const float angle = float(sc.FrameIndex) * 0.027f;
     const float distance = 12.0f + 5.0f * std::sin(angle);
     const VxVector target(100, 0, 0);
@@ -186,8 +192,36 @@ void MoveCubeFilter(SceneContext &sc)
     matrix[3][0] = 100.0f;
     g_Rtt.Spinner->SetWorldMatrix(matrix);
     if (sc.FrameIndex == 0 || sc.FrameIndex == 4 || sc.FrameIndex == 29 || sc.FrameIndex == 59 || sc.FrameIndex == 89)
-        printf("cube_filter: phase=%d min=%d mag=%d anisotropy=%d mips=%d\n", phase,
+        printf("cube_filter: phase=%d min=%d mag=%d requestedAnisotropy=%d mips=%d\n", phase,
                int(minFilters[phase]), int(magFilters[phase]), phase == 4 ? 8 : 1, g_Rtt.Target->GetMipmapCount());
+}
+
+bool ValidateCubeMipFilter(SceneContext &sc, const RgbaImage &image)
+{
+#ifdef CKRE_SCENE_CAPTURE_VIRTOOLS_SDK
+    // Retain raw driver output for comparison, including cross-face samples.
+    return true;
+#else
+    // Each face alternates its primary or secondary color with black.
+    // Filtering on that face may only scale the active channels together.
+    unsigned faces = 0;
+    for (size_t i = 0; i < image.Pixels.size(); i += 4) {
+        const unsigned r = image.Pixels[i], g = image.Pixels[i + 1], b = image.Pixels[i + 2];
+        if ((r == 32 && g == 48 && b == 64) || !(r | g | b)) continue;
+        const unsigned value = r | g | b;
+        const unsigned mask = (r ? 1u : 0u) | (g ? 2u : 0u) | (b ? 4u : 0u);
+        if (mask == 7 || (r && r != value) || (g && g != value) || (b && b != value)) {
+            sc.Error = "cube_mip_dynamic: filtering mixed colors from adjacent faces";
+            return false;
+        }
+        faces |= 1u << mask;
+    }
+    if (faces != 0x7e) {
+        sc.Error = "cube_mip_dynamic: expected all six face colors";
+        return false;
+    }
+    return true;
+#endif
 }
 
 bool ValidateCubeFaceFilter(SceneContext &sc, const RgbaImage &image)
@@ -409,7 +443,7 @@ const SceneDef g_ScenesRtt[] = {
     {"rtt_cube", "TextureRender into six cube faces sampled with reflection texgen", BuildRttCube, RttPreFrame, NULL, true, 8, 0.95f, NULL},
     {"cube_face_filter", "Six solid cube faces reflected by a 3D sphere with face-local linear filtering", BuildCubeFaceFilter, NULL, NULL, true, 2, 1.0f, NULL, 0, ValidateCubeFaceFilter},
     {"cube_filter_dynamic", "Moving reflective sphere with mip and min/mag/anisotropic filter transitions", BuildCubeFilterDynamic, MoveCubeFilter, NULL, true, 2, 1.0f, NULL, 90, ValidateCubeFaceFilter, true},
-    {"cube_mip_dynamic", "Moving reflective sphere with fine checks, mip transitions and changing filters", BuildCubeMipDynamic, MoveCubeFilter, NULL, true, 2, 1.0f, NULL, 90},
+    {"cube_mip_dynamic", "Moving reflective sphere with fine checks, mip transitions and changing filters", BuildCubeMipDynamic, MoveCubeFilter, NULL, true, 2, 1.0f, NULL, 90, ValidateCubeMipFilter, true},
     {"dump_copy", "DumpToMemory of a region, CopyToVideo into another region next frame", BuildDumpCopy, NULL, DumpCopyPostFrame, true, 4, 0.98f, NULL, 2, ValidateDumpCopy},
 };
 const int g_ScenesRttCount = (int)(sizeof(g_ScenesRtt) / sizeof(g_ScenesRtt[0]));

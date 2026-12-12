@@ -654,6 +654,16 @@ struct Reference {
             gradients[a][i] = ((i==0 ? su:sv)*Derivative(c[i==0 ? u:v], a) - projected[i]*(Derivative(c[axis],a)*sign))/major*0.5f;
         const int packed = Truncate(info.w), mipFilter = packed & 15;
         const float minMip = float((packed >> 12) & 31);
+        if (info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0) {
+            const float margin = std::fmin(std::fmin(uv[0], 1 - uv[0]), std::fmin(uv[1], 1 - uv[1]));
+            const float span = std::fmax(Length(gradients[0][0], gradients[0][1]),
+                                         Length(gradients[1][0], gradients[1][1]));
+            if (margin * texture.Size[0] > 1 + span * texture.Size[0]) {
+                float rgba[4];
+                TexelHash(CKJIT_OP_SAMPLE, (uint32_t)slot, CKJIT_SAMPLER_CUBE).Add(c, 3).Add(&bias, 1).Color(rgba);
+                return {rgba[0], rgba[1], rgba[2], rgba[3]};
+            }
+        }
         float lod = std::fmax(CalcLod(texture,c,3)+bias,minMip);
         const int filter = Truncate(lod>0 ? info.y:info.z);
         int taps=1;
@@ -2534,6 +2544,38 @@ void TestInterface() {
               "layouts without native shaders are refused");
 }
 
+void TestCubeFiltering() {
+    CKFFFragmentProgram program;
+    SetSelectArg1(program, 0, CKRST_TA_TEXTURE);
+    program.SetStage(0, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE, CKFF_SAMPLER_CUBE);
+    program.Set(CKFF_FRAGMENT_PROGRAM_LAST_ACTIVE_TEXTURE_STAGE, 0);
+    for (CKFFSamplerLayout layout : kLayouts) {
+        const auto slot = StageSlot(program, 0, layout, 0);
+        Fragment fragment = {};
+        fragment.Textures[slot] = {{128, 128, 1}, 8};
+        fragment.Uniforms[ROW_STAGE_PARAMS][2] = 1;
+        float *info = fragment.Uniforms[ROW_SAMPLER_INFO + slot];
+        info[1] = VXTEXTUREFILTER_ANISOTROPIC;
+        info[2] = VXTEXTUREFILTER_LINEAR;
+        for (int minimum : {0, 1}) {
+            info[3] = float(CKFFPackNativeSamplerLod(7, 2, minimum, 8));
+            CKJitFragmentShader shader;
+            TestCheck(Compile(DrawKey(program, fragment), layout, shader), "compile cube material");
+            // Cross a tie in both directions on each pair of faces.
+            for (int axis = 0; axis < 3; ++axis) {
+                for (float minor : {-1.01f, -1.f, -0.99f, 0.f, 0.99f, 1.f, 1.01f}) {
+                    float *coord = fragment.Registers[REG_TEXCOORD0];
+                    coord[axis] = 1;
+                    coord[(axis + 1) % 3] = minor;
+                    coord[(axis + 2) % 3] = 0;
+                    const Outcome expected = Reference{fragment, layout}.Evaluate(program.Lanes());
+                    TestCheck(SameOutcome(expected, Execute(shader, fragment)), "cube seam and interior sample");
+                }
+            }
+        }
+    }
+}
+
 void TestSpecialization() {
     // Diffuse pass-through reads no uniforms; only antialiased lines discard.
     CKFFNativeFragmentKey passThrough;
@@ -2738,9 +2780,14 @@ int main(int argc, char **argv) {
     unsigned int control;
     _controlfp_s(&control, _PC_24, _MCW_PC);
 #endif
+    TestFramework framework;
+    if (argc == 2 && std::strcmp(argv[1], "--cube") == 0) {
+        framework.Run("cube filtering", TestCubeFiltering);
+        return framework.ExitCode();
+    }
     if (argc > 1)
         g_ShaderDirectory = argv[1];
-    TestFramework framework;
+    framework.Run("cube filtering", TestCubeFiltering);
     framework.Run("interface", TestInterface);
     framework.Run("specialization", TestSpecialization);
     framework.Run("matches the uber shaders", TestMatchesUberShaders);

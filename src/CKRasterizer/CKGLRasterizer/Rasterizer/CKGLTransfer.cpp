@@ -122,7 +122,7 @@ CKBOOL CKGLRasterizerContext::CopyToTexture(CKDWORD handle, const VxRect *src, c
     Access access(*this);
     auto it = textures.find(handle);
     if (!access || it == textures.end() || !PrepareFrameTarget()) return FALSE;
-    const auto &texture = it->second;
+    auto &texture = it->second;
     if (m_BackBufferTexture && texture.name == native.color) {
         Diag(CKRST_DIAG_INVALID_TARGET);
         return FALSE;

@@ -52,17 +52,22 @@ sampler's filter metadata at runtime. With one mip and equal isotropic filters,
 it keeps the selected face's major direction component and clamps the other
 components to the outermost texel centers. This prevents seamless sampling
 from mixing neighboring faces without changing the selected mip or filter.
-Multiple mips, unequal min/mag filters and anisotropy use explicit face-local
-texel taps. The original direction supplies LOD and projected derivatives;
-addressing cannot change the selected face or the footprint. Up to 16 taps
-along the longer projected gradient approximate the anisotropic footprint.
+For mixed filters and mip chains the original direction supplies LOD and
+projected derivatives. The DX8 anisotropic minification and linear
+magnification combination can use the hardware kernel inside a face when
+the minimum mip and bias are zero. The lookup runs uniformly across the
+derivative quad. Selection uses the distance to the nearest edge in base
+texels and reserves one texel plus the longest projected gradient. Near the
+edge, up to 16 explicit taps stay on the selected face. OpenGL also uses
+the native interior LOD for eligible isotropic mip chains.
 Point/linear texel filters and nearest/linear mip filters use the same plan in
 precompiled HLSL and JIT. The actual cube face orientation is applied before
 texel selection, including its sign flips; reversing coordinates after taking
 floor would change nearest-filter ties.
 
 Sampler metadata's existing W word stores mip filter in bits 0-3, maximum
-anisotropy in bits 4-11, and, for cube resources only, minimum mip in bits 12-16.
+anisotropy in bits 4-11, and, for cube resources only, minimum mip in bits
+12-16 and the mip count minus one in bits 17-21.
 The other resource types retain their previous encoding. Uniform layout and
 shader keys are unchanged; these values remain runtime dependencies. This
 defines the implemented sampling rule, not bit-exact compatibility with every

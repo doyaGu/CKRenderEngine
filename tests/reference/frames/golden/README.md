@@ -22,6 +22,14 @@ Every frame has its own SHA-256 and source revisions. Each captured image must
 match one whole reviewed frame at the same threshold. The manifest covers every
 registered scene and every reference PNG exactly once.
 
+The frozen `cube_mip_dynamic` frames were captured when material binding
+cleared the anisotropy limit. Frame 90 therefore used trilinear filtering.
+`scene_capture_golden` uses `--cube-mip-trilinear` to replay that input.
+The option affects only the final filter phase of the checker sphere.
+Default captures, the separate six-checkpoint cube tests and the JIT replay
+exercise anisotropic filtering. The [DX8 comparison](../../README.md#cube-maps)
+records the remaining differences.
+
 Windows includes a WARP reference for `cube_mip_dynamic`, alongside the NVIDIA
 reference. Native cube anisotropic filtering and LOD estimates can differ across
 GPU implementations; see the [Direct3D filtering specification](https://microsoft.github.io/DirectX-Specs/d3d/archive/D3D11_3_FunctionalSpec.htm).

@@ -92,17 +92,29 @@ void CKGLRasterizerContext::ApplyTextures(Program &program, const CKFFTextureBin
         }
         auto desc = slot.Sampler;
         if (active && t.target == GL_TEXTURE_CUBE_MAP) {
+            // Only use native filtering when the sampler represents the entire
+            // requested footprint. Keep exact point taps for shader overrides.
+            const bool nativeFootprint = t.levels > 1 && !(t.width & (t.width - 1)) &&
+                !desc.MinMipLevel && !desc.MipLodBias && desc.MipFilter != CKRST_FILTER_NONE &&
+                ((desc.MinFilter == CKRST_FILTER_ANISOTROPIC && desc.MagFilter == CKRST_FILTER_LINEAR &&
+                  desc.MipFilter == CKRST_FILTER_ANISOTROPIC && taps > 1 && taps <= anisotropy) ||
+                 (desc.MinFilter != CKRST_FILTER_ANISOTROPIC && desc.MagFilter != CKRST_FILTER_ANISOTROPIC));
             Program::CubeState state{desc.MinFilter, desc.MagFilter, desc.MipFilter,
-                                     t.levels, desc.MipLodBias, desc.MinMipLevel};
+                                     t.levels, desc.MipLodBias, desc.MinMipLevel, nativeFootprint};
             if (program.cubes[i] != state) {
                 gl.Uniform4f(program.cubeFilter[i], state.min, state.mag, state.mip, state.levels - 1);
-                gl.Uniform4f(program.cubeLod[i], state.bias, state.first, 0, 0);
+                gl.Uniform4f(program.cubeLod[i], state.bias, state.first, state.nativeFootprint, 0);
                 program.cubes[i] = state;
             }
-            desc.MinFilter = desc.MagFilter = CKRST_FILTER_NEAREST;
-            desc.MipFilter = CKRST_FILTER_LINEAR;
-            desc.MipLodBias = 0;
-            desc.MinMipLevel = 0;
+            if (nativeFootprint) {
+                desc.AddressU = desc.AddressV = desc.AddressW = CKRST_ADDRESS_CLAMP;
+                desc.ShaderAnisotropy = 0;
+            } else {
+                desc.MinFilter = desc.MagFilter = CKRST_FILTER_NEAREST;
+                desc.MipFilter = CKRST_FILTER_LINEAR;
+                desc.MipLodBias = 0;
+                desc.MinMipLevel = 0;
+            }
         }
         // A host texture may leave MAX_LEVEL at its GL default of 1000.
         // Sampling a single-level import must not require a full mip chain.
@@ -196,6 +208,7 @@ bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc, const CKGLTe
         int layers = std::max(1, t.depth >> level);
         for (int face = 0; face < (cube ? 6 : 1); ++face) {
             GLenum side = FaceTarget(t.target, face);
+    bool generated = false;
             if (external) {
                 auto query = [&](GLenum field) {
                     GLint value = 0;
@@ -225,9 +238,11 @@ bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc, const CKGLTe
     return true;
 }
 
-void CKGLRasterizerContext::GenerateMips(const Texture &t)
+void CKGLRasterizerContext::GenerateMips(Texture &t)
 {
     if (!t.generate || t.levels <= 1) return;
+    // GPU writes and copies invalidate the CPU upload history.
+    t.cubeBases.clear();
     gl.ActiveTexture(GL_TEXTURE0);
     bound.textures[0] = 0;
     gl.BindTexture(t.target, t.name);
@@ -244,7 +259,7 @@ CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &i
         Diag(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return FALSE;
     }
-    const Texture &t = it->second;
+    Texture &t = it->second;
     if (m_BackBufferTexture && t.name == native.color) {
         Diag(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
@@ -259,6 +274,7 @@ CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &i
     const auto src = VxImageDesc2PixelFormat(image);
     const auto dst = VxImageDesc2PixelFormat(m_PublicResources.FindTexture(handle)->Format);
     GLenum side = FaceTarget(t.target, face);
+    bool generated = false;
     gl.ActiveTexture(GL_TEXTURE0);
     gl.BindTexture(t.target, t.name);
     bound.textures[0] = 0;
@@ -308,8 +324,27 @@ CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &i
         if (side == GL_TEXTURE_3D)
             gl.TexSubImage3D(side, mip, r.left, r.top, face, w, h, 1, format, type, pixels.Begin());
         else gl.TexSubImage2D(side, mip, r.left, r.top, w, h, format, type, pixels.Begin());
+        if (t.target == GL_TEXTURE_CUBE_MAP && t.generate && t.levels > 1 && !t.borrowed &&
+            (dst == _32_ARGB8888 || dst == _32_ABGR8888) && !(width & (width - 1))) {
+            // Keep the base for later patches. Never rebuild a GPU-written
+            // face from a partial upload without a complete CPU copy.
+            if (t.cubeBases.empty()) t.cubeBases.resize(6);
+            auto &base = t.cubeBases[face];
+            if (w == width && h == height)
+                base.Swap(pixels);
+            else if (base.Size())
+                for (int y = 0; y < h; ++y)
+                    std::memcpy(base.Begin() + ((y + r.top) * width + r.left) * 4,
+                                pixels.Begin() + y * w * 4, w * 4);
+            if (base.Size())
+                generated = CKFFGenerateCubeMips(base, width, t.levels,
+                    [&](int level, int extent, const XArray<CKBYTE> &data) {
+                        gl.TexSubImage2D(side, level, 0, 0, extent, extent, format, type, data.Begin());
+                        return true;
+                    });
+        }
     }
-    GenerateMips(t);
+    if (!generated) GenerateMips(t);
     if (!Check("upload texture")) return FALSE;
     ++m_FrameTextureUploads;
     return TRUE;

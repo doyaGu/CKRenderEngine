@@ -122,6 +122,7 @@ private:
         GLenum target = GL_TEXTURE_2D, format = GL_RGBA8;
         int width = 0, height = 0, depth = 1, levels = 1;
         bool borrowed = false, generate = false;
+        std::vector<XArray<CKBYTE>> cubeBases;
     };
     struct Surface {
         GLuint fbo = 0, color = 0, depth = 0, multisample = 0, resolve = 0;
@@ -139,9 +140,11 @@ private:
             int levels;
             float bias;
             CKDWORD first;
+            bool nativeFootprint;
             bool operator!=(const CubeState &other) const {
                 return min != other.min || mag != other.mag || mip != other.mip ||
-                       levels != other.levels || bias != other.bias || first != other.first;
+                       levels != other.levels || bias != other.bias || first != other.first ||
+                       nativeFootprint != other.nativeFootprint;
             }
         } cubes[16] = {};
         unsigned blocks = 0, samplerMask = 0;
@@ -218,7 +221,7 @@ private:
     void CancelReadbacks();
     bool ReadRegion(const CKRECT *requested, CKRECT &region);
     bool StoreTexture(const CKTextureDesc *desc, const CKGLTextureImportData *external, CKDWORD *out);
-    void GenerateMips(const Texture &texture);
+    void GenerateMips(Texture &texture);
     CKDWORD Allocate();
     CKERROR CreateBuffer(const CKBufferDesc *desc, CKDWORD *handle);
     CKERROR UpdateBuffer(const CKBufferUpdateDesc *update);

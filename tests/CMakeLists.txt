@@ -371,6 +371,16 @@ function(ckre_add_dx8_scene_tests backend)
             --compare ${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/oracle/checkpoints
             --require-all --threshold 2 --min-pass 1)
     set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
+
+    # The platform snapshots predate the anisotropic material fix. Exercise
+    # the actual mixed-filter transition independently of trilinear replay.
+    set(name scene_capture_${backend}_cube_mip_dynamic)
+    add_test(NAME ${name}
+        COMMAND ckre_scene_capture --hidden --scene cube_mip_dynamic --size 640x480
+            --frames 120 --capture-frames 1,5,30,60,90,120
+            --render-engine-dir $<TARGET_FILE_DIR:CK2_3D> --rasterizer ${backend}
+            --out ${CMAKE_BINARY_DIR}/${name})
+    set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
 endfunction()
 
 # Compare every procedural scene with the frozen renderer baseline. Fonts use
@@ -397,14 +407,15 @@ if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AN
     set_tests_properties(scene_capture_opengl_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(scene_capture_opengl_golden scene_capture_opengl_driver
-            scene_capture_opengl_sprites_text_dx8 scene_capture_opengl_lighting_spotlight_dx8 PROPERTIES
+            scene_capture_opengl_sprites_text_dx8 scene_capture_opengl_lighting_spotlight_dx8
+            scene_capture_opengl_cube_mip_dynamic PROPERTIES
             ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
     endif ()
 endif ()
 if (TARGET ckre_scene_capture AND TARGET CKSdlGpuRasterizer AND CKRE_BUILD_SHARED)
     ckre_add_dx8_scene_tests(sdlgpu)
     set_tests_properties(scene_capture_sdlgpu_sprites_text_dx8 scene_capture_sdlgpu_lighting_spotlight_dx8
-        PROPERTIES ENVIRONMENT "CKRE_SDL_GPU_FF_JIT_CACHE=0")
+        scene_capture_sdlgpu_cube_mip_dynamic PROPERTIES ENVIRONMENT "CKRE_SDL_GPU_FF_JIT_CACHE=0")
     add_test(NAME scene_capture_golden
         COMMAND "${CMAKE_COMMAND}"
             -DTOOL=$<TARGET_FILE:ckre_scene_capture>
@@ -522,12 +533,12 @@ if (TARGET CKGLRasterizerStatic AND TARGET SDL3::SDL3 AND CKRE_TEST_GL_RUNTIME)
     target_link_libraries(opengl_ffp_pixel_tests PRIVATE CKGLRasterizerStatic SDL3::SDL3)
     set_tests_properties(opengl_ffp_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
     add_test(NAME opengl_program_cache_tests COMMAND opengl_ffp_pixel_tests --program-cache)
-    foreach (pixel_case IN ITEMS samplers clipping readbacks buffers interop)
+    foreach (pixel_case IN ITEMS samplers cube clipping readbacks buffers interop)
         add_test(NAME opengl_${pixel_case}_pixel_tests COMMAND opengl_ffp_pixel_tests --${pixel_case})
         set_tests_properties(opengl_${pixel_case}_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
     endforeach ()
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set_tests_properties(opengl_ffp_pixel_tests opengl_samplers_pixel_tests
+        set_tests_properties(opengl_ffp_pixel_tests opengl_samplers_pixel_tests opengl_cube_pixel_tests
             opengl_clipping_pixel_tests opengl_readbacks_pixel_tests opengl_buffers_pixel_tests opengl_interop_pixel_tests
             PROPERTIES ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
     endif ()
@@ -554,13 +565,13 @@ if (TARGET CKSdlGpuRasterizerStatic AND TARGET SDL3::SDL3)
     add_test(NAME sdl_gpu_ffp_pipeline_cache_tests COMMAND sdl_gpu_ffp_pixel_tests --pipeline-cache)
     set_tests_properties(sdl_gpu_ffp_pixel_tests sdl_gpu_ffp_pipeline_cache_tests PROPERTIES
         TIMEOUT ${ffp_pixel_timeout} RUN_SERIAL TRUE)
-    foreach (pixel_case IN ITEMS sampler clipping readback)
+    foreach (pixel_case IN ITEMS sampler cube clipping readback)
         if (pixel_case STREQUAL "sampler")
             set(pixel_argument samplers)
         elseif (pixel_case STREQUAL "readback")
             set(pixel_argument readbacks)
         else ()
-            set(pixel_argument clipping)
+            set(pixel_argument ${pixel_case})
         endif ()
         add_test(NAME sdl_gpu_${pixel_case}_pixel_tests
             COMMAND sdl_gpu_ffp_pixel_tests --${pixel_argument})

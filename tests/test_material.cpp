@@ -291,6 +291,42 @@ void SetAsCurrentPropagatesTextureUploadFailure() {
     CheckResetTextureStage(*world.translated.Context, 7);
 }
 
+void CubeMaterialAppliesDX8Anisotropy() {
+    MaterialTestWorld world;
+    RCKMaterial mirror(world.context, "CubeMirror");
+    RCKTexture cube(world.context, "Cube");
+    cube.SetCubeMap(TRUE);
+    for (int face = 0; face < 6; ++face) {
+        TestCheck(cube.Create(2, 2, 32, face), "create cube face");
+        FillTextureSlot(cube, face, 0xff000000u + face);
+    }
+    mirror.SetTexture0(&cube);
+    mirror.SetEffect(VXEFFECT_TEXGEN);
+    CKDWORD mode = VXEFFECT_TGCUBEMAP_REFLECT;
+    TestCheck(mirror.GetEffectParameter() != nullptr, "cube reflection parameter");
+    TestCheck(mirror.GetEffectParameter()->SetValue(&mode, sizeof(mode)) == CK_OK, "set reflection mode");
+    mirror.SetTextureMinMode(VXTEXTUREFILTER_ANISOTROPIC);
+    mirror.SetTextureMagMode(VXTEXTUREFILTER_LINEAR);
+    CKRenderContext *rc = world.renderContext;
+    for (CKDWORD limit : {8u, 1u, 4u}) {
+        TestCheck(rc->SetTextureStageState(CKRST_TSS_MAXANISOTROPY, limit, 0), "set cube tap limit");
+        TestCheck(mirror.SetAsCurrent(rc, TRUE, 0), "apply cube reflection");
+        TestCheck(rc->GetTextureStageState(CKRST_TSS_MAXANISOTROPY, 0) == 2,
+                  "DX8 anisotropic material state must override the earlier tap limit");
+        TestCheck(rc->SetTextureStageState(CKRST_TSS_MAXANISOTROPY, limit, 0) &&
+                      rc->GetTextureStageState(CKRST_TSS_MAXANISOTROPY, 0) == limit,
+                  "an explicit sampler override after material binding remains authoritative");
+    }
+    TestCheck(mirror.BindTextureSlotToStage(rc, 0, 1) &&
+                  rc->GetTextureStageState(CKRST_TSS_MAXANISOTROPY, 1) == 2,
+              "a secondary cube stage applies the same anisotropic state");
+    mirror.SetTextureMinMode(VXTEXTUREFILTER_LINEARMIPLINEAR);
+    TestCheck(mirror.SetAsCurrent(rc, TRUE, 0) &&
+                  rc->GetTextureStageState(CKRST_TSS_MAXANISOTROPY, 0) <= 1,
+              "switching back to trilinear clears the anisotropic state");
+    CheckResetTextureStage(*world.translated.Context, 1);
+}
+
 void ChannelTextureBindingPreservesTextureFlags() {
     MaterialTestWorld world;
     RCKMaterial material(world.context, "CubeChannelMaterial");
@@ -920,10 +956,18 @@ int main(int argc, char **argv) {
     CKBuildClassHierarchyTable();
 
     TestFramework tests;
-    tests.Run("Channel texture binding preserves texture flags",
-              &ChannelTextureBindingPreservesTextureFlags);
-    tests.Run("Mesh additive pass retains folded lightmap", &MeshAdditivePassRetainsFoldedLightmap);
-    if (argc == 2 && strcmp(argv[1], "--channels") == 0) {
+    const bool cubeOnly = argc == 2 && strcmp(argv[1], "--cube") == 0;
+    const bool channelsOnly = argc == 2 && strcmp(argv[1], "--channels") == 0;
+    if (!channelsOnly) {
+        tests.Run("Cube material applies DX8 anisotropy", &CubeMaterialAppliesDX8Anisotropy);
+        tests.Run("Cubemap TexGen preserves three coordinates", &CubeTexGenPreservesThreeCoordinates);
+        tests.Run("Cube reflection uses referential world rotation", &CubeReflectionUsesReferentialWorldRotation);
+    }
+    if (!cubeOnly) {
+        tests.Run("Channel texture binding preserves texture flags", &ChannelTextureBindingPreservesTextureFlags);
+        tests.Run("Mesh additive pass retains folded lightmap", &MeshAdditivePassRetainsFoldedLightmap);
+    }
+    if (cubeOnly || channelsOnly) {
         const int exitCode = tests.ExitCode();
         TestCheck(CKShutdown() == CK_OK, "CKShutdown failed");
         return exitCode;
@@ -960,9 +1004,6 @@ int main(int argc, char **argv) {
               &CustomEffectCallbackRunsWhenMaterialIsCurrent);
     tests.Run("Custom effect texture matrix survives material setup",
               &CustomEffectTextureMatrixSurvivesMaterialSetup);
-    tests.Run("Cubemap TexGen preserves three coordinates",
-              &CubeTexGenPreservesThreeCoordinates);
-    tests.Run("Cube reflection uses referential world rotation", &CubeReflectionUsesReferentialWorldRotation);
     tests.Run("ZWrite changes invalidate transparency classification",
               &ZWriteChangesInvalidateTransparencyClassification);
 

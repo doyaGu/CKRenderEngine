@@ -18,6 +18,7 @@ struct SceneContext {
     CKCamera *MainCamera = NULL; // set by Build(); restored after RTT passes
     CKSpriteText *Caption = NULL; // borrowed by the optional sprites_text surface transfer
     bool Verbose = false;
+    bool CubeMipTrilinear = false;
     std::string Error; // callback failures must fail capture, even if Render succeeds
 };
 

@@ -648,6 +648,17 @@ CKERROR CKSdlGpuRasterizerContext::UploadTexturePixels(CKSdlGpuTexture &texture,
 
 CKERROR CKSdlGpuRasterizerContext::GenerateUploadMips(CKSdlGpuTexture &texture, unsigned layer)
 {
+    const auto &info = texture.Info;
+    if (info.type == SDL_GPU_TEXTURETYPE_CUBE && !(info.width & (info.width - 1)) &&
+        (texture.PixelFormat == _32_ARGB8888 || texture.PixelFormat == _32_ABGR8888)) {
+        CKERROR error = CK_OK;
+        CKFFGenerateCubeMips(texture.BasePixels[(int)layer], int(info.width), int(info.num_levels),
+            [&](int mip, int extent, const XArray<CKBYTE> &data) {
+                error = UploadTexturePixels(texture, mip, layer, 0, 0, extent, extent, data);
+                return error == CK_OK;
+            });
+        return error;
+    }
     const bool volume = texture.Info.type == SDL_GPU_TEXTURETYPE_3D;
     if (volume) {
         // A volume mip averages adjacent depth slices. Wait until all source

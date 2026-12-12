@@ -124,7 +124,7 @@ failure.
 | --- | --- | --- |
 | 1 | Decide 2D render-target visibility semantics | Choose immediate visibility or the original DX8 one-render delay, then encode that policy in a renderer-level regression. This belongs to render-target management rather than shader IR. |
 | 1 | Decide `CopyToVideo` compatibility | Keep the working modern copy or emulate the original no-paste result for this callback sequence. Preserve the existing exact source-to-destination validation either way. |
-| 2 | Resolve exact cube boundary and filter residuals | Explain and, if compatible with the selected policy, remove the remaining one-to-sixteen-pixel face/texel differences without masks, epsilon guesses or relaxed thresholds. |
+| 2 | Recheck native DX8 cube filtering | Repeat the original Windows comparisons after the [cube material and mip fixes](../../../tests/reference/README.md#cube-maps). Track face selection, silhouette coverage and filter residuals separately from Wine's cross-face blending. |
 | 2 | Recheck spotlight coverage on native Windows | Keep the [bounded spotlight attenuation](../../../tests/reference/README.md#spotlight) verified against the original DX8 rasterizer under Wine. Use the [native D3D8 probe](../../../tools/d3d8_spot_probe/README.md) to track hardware amplification and silhouette coverage separately. |
 | 3 | Measure the new cube sampling path | Add a focused benchmark for multi-mip, mixed min/mag and worst-case anisotropic cube filtering. The existing composite benchmark predates this path and cannot quantify its cost. |
 | 3 | Broaden device coverage | Run the complete scene and GPU suites on at least one non-NVIDIA device. Current evidence covers two APIs on one RTX 4090. |

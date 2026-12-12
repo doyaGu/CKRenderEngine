@@ -95,5 +95,14 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         if (blend) color = lerp(color, ckCubeLevel(image, state, at, upper, filter != 1, x, y, sign), frac(lod));
         sum += color;
     }
-    return sum / float(taps);
+    float4 faceColor = sum / float(taps);
+    // Use the device's anisotropic kernel only for footprints wholly inside
+    // this face. Evaluate implicit derivatives before the per-pixel selection.
+    if (info.y == 7.0 && info.z == 2.0 && mipFilter == 7 && minMip == 0.0 && bias == 0.0) {
+        float4 nativeColor = image.SampleBias(state, direction, bias);
+        float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * float(width);
+        float span = max(length(dx), length(dy)) * float(width);
+        return edge > 1.0 + span ? nativeColor : faceColor;
+    }
+    return faceColor;
 }
