@@ -529,7 +529,9 @@ if (TARGET CKGLRasterizerStatic AND TARGET SDL3::SDL3 AND CKRE_TEST_GL_RUNTIME)
     target_include_directories(opengl_ffp_pixel_tests PRIVATE
         ../src/CKRasterizer/CKGLRasterizer/Native
         ../src/CKRasterizer/CKGLRasterizer/Rasterizer)
-    target_compile_definitions(opengl_ffp_pixel_tests PRIVATE CKRE_PIXEL_OPENGL=1)
+    target_compile_definitions(opengl_ffp_pixel_tests PRIVATE
+        CKRE_PIXEL_OPENGL=1
+        $<$<PLATFORM_ID:Windows>:NOMINMAX>)
     target_link_libraries(opengl_ffp_pixel_tests PRIVATE CKGLRasterizerStatic SDL3::SDL3)
     set_tests_properties(opengl_ffp_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
     add_test(NAME opengl_program_cache_tests COMMAND opengl_ffp_pixel_tests --program-cache)
