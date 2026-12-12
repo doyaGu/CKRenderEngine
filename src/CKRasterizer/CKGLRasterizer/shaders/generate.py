@@ -220,6 +220,8 @@ def main():
     if args.validate:
         validate(args.validate, programs)
     lines = ["// Generated GLSL 330. Edit the shared shader model or generate.py.", "namespace CKGLShaders {"]
+    names = ", ".join(f'"{field}"' for _, field in ATTRIBUTES)
+    lines.append("constexpr const char *Attributes[] = {" + names + "};")
     for name, source in programs.items():
         # MSVC limits the size of an individual raw string literal.
         chunks = [source[i:i+8000] for i in range(0, len(source), 8000)]

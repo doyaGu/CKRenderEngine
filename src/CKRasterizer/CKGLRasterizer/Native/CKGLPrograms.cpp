@@ -1,13 +1,14 @@
 #include "CKGLRasterizerContext.h"
 #include "CKBuiltinShaderIdentity.h"
 #include "CKGLShaders.h"
+#include "CKGLProgramCache.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
 namespace {
-std::string CacheKey(const std::string &driver, const std::string &vertex, const std::string &fragment)
+uint64_t CacheKey(const std::string &driver, const std::string &vertex, const std::string &fragment)
 {
     uint64_t hash = 14695981039346656037ull;
     const auto abi = std::to_string(CKFF_SHADER_ABI_VERSION) + "/" +
@@ -17,42 +18,45 @@ std::string CacheKey(const std::string &driver, const std::string &vertex, const
             hash = (hash ^ byte) * 1099511628211ull;
         hash *= 1099511628211ull;
     }
-    return std::to_string(hash) + ".bin";
+    return hash;
 }
 
-bool LoadBinary(CKGLFunctions &gl, GLuint program, const std::string &path)
+bool LoadBinary(CKGLFunctions &gl, GLuint program, const std::string &path, uint64_t key,
+                const std::vector<GLint> &formats)
 {
+    using namespace CKGLProgramCache;
     SDL_PathInfo info{};
-    if (!SDL_GetPathInfo(path.c_str(), &info) || info.size <= sizeof(GLenum) ||
-        info.size > 64 * 1024 * 1024) return false;
-    size_t size;
-    void *data = SDL_LoadFile(path.c_str(), &size);
-    if (!data) return false;
+    if (!SDL_GetPathInfo(path.c_str(), &info) || info.type != SDL_PATHTYPE_FILE ||
+        info.size <= sizeof(Header) || info.size > MaxBytes + sizeof(Header)) return false;
+    auto *file = SDL_IOFromFile(path.c_str(), "rb");
+    if (!file) return false;
+    std::vector<unsigned char> data(size_t(info.size));
+    const auto count = SDL_ReadIO(file, data.data(), data.size());
+    SDL_CloseIO(file);
+    Header header;
+    if (count != data.size() || !Validate(data, key, header) ||
+        std::find(formats.begin(), formats.end(), GLint(header.format)) == formats.end()) return false;
+    gl.ProgramBinary(program, header.format, data.data() + sizeof(Header), GLsizei(header.length));
     GLint success = GL_FALSE;
-    if (size == info.size) {
-        GLenum format;
-        std::memcpy(&format, data, sizeof(format));
-        gl.ProgramBinary(program, format, static_cast<char *>(data) + sizeof(format),
-                         GLsizei(size - sizeof(format)));
-        gl.GetProgramiv(program, GL_LINK_STATUS, &success);
-        if (gl.GetError() != GL_NO_ERROR) success = GL_FALSE;
-    }
-    SDL_free(data);
-    return success != GL_FALSE;
+    gl.GetProgramiv(program, GL_LINK_STATUS, &success);
+    return gl.GetError() == GL_NO_ERROR && success == GL_TRUE;
 }
 
-void StoreBinary(CKGLFunctions &gl, GLuint program, const std::string &path)
+void StoreBinary(CKGLFunctions &gl, GLuint program, const std::string &path, uint64_t key)
 {
-    GLint length = 0;
-    gl.GetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &length);
-    if (length <= 0 || length > 64 * 1024 * 1024) return;
-    GLenum format;
-    std::vector<unsigned char> data(sizeof(format) + length);
-    gl.GetProgramBinary(program, length, &length, &format, data.data() + sizeof(format));
-    if (length <= 0) return;
-    std::memcpy(data.data(), &format, sizeof(format));
+    using namespace CKGLProgramCache;
+    GLint capacity = 0;
+    gl.GetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &capacity);
+    if (capacity <= 0 || size_t(capacity) > MaxBytes) return;
+    GLenum format = 0;
+    GLsizei length = 0;
+    std::vector<unsigned char> data(sizeof(Header) + capacity);
+    gl.GetProgramBinary(program, capacity, &length, &format, data.data() + sizeof(Header));
+    if (gl.GetError() != GL_NO_ERROR || length <= 0 || length > capacity) return;
+    data.resize(sizeof(Header) + length);
+    Seal(data, key, format);
     const std::string temp = path + "." + std::to_string(SDL_GetPerformanceCounter());
-    if (!SDL_SaveFile(temp.c_str(), data.data(), sizeof(format) + length) ||
+    if (!SDL_SaveFile(temp.c_str(), data.data(), data.size()) ||
         !SDL_RenamePath(temp.c_str(), path.c_str()))
         SDL_RemovePath(temp.c_str());
 }
@@ -89,10 +93,22 @@ void CKGLRasterizerContext::BindProgram(GLuint program)
 bool CKGLRasterizerContext::Link(Program &program, const std::string &vertex, const std::string &fragment)
 {
     const Uint64 start = SDL_GetTicksNS();
-    const std::string path = binaries ? cacheDirectory + "/" + CacheKey(fingerprint, vertex, fragment) : "";
-    const GLuint name = gl.CreateProgram();
+    const uint64_t key = binaries ? CacheKey(fingerprint, vertex, fragment) : 0;
+    const auto path = binaries ? cacheDirectory + "/" + std::to_string(key) + ".bin" : "";
+    GLuint name = gl.CreateProgram();
     if (!name) return false;
-    const bool cached = binaries && LoadBinary(gl, name, path);
+    bool cached = binaries && LoadBinary(gl, name, path, key, binaryFormats);
+    Program candidate;
+    if (cached && !ConfigureProgram(candidate, name)) {
+        // A linked binary may still expose an incompatible shader interface.
+        gl.DeleteProgram(name);
+        if (lost) return false;
+        name = gl.CreateProgram();
+        if (!name) return false;
+        candidate = {};
+        SDL_ClearError();
+        cached = false;
+    }
     if (!cached) {
         if (!Compile(gl, name, GL_VERTEX_SHADER, vertex) ||
             !Compile(gl, name, GL_FRAGMENT_SHADER, fragment)) {
@@ -110,7 +126,28 @@ bool CKGLRasterizerContext::Link(Program &program, const std::string &vertex, co
             SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GLSL link failed: %s", log);
             return SDL_SetError("GLSL link: %s", log);
         }
+        if (!ConfigureProgram(candidate, name)) {
+            gl.DeleteProgram(name);
+            return false;
+        }
+        if (binaries) StoreBinary(gl, name, path, key);
     }
+    program = candidate;
+    if (debug) SDL_Log("OpenGL program %s in %.2f ms", cached ? "loaded" : "compiled",
+                       double(SDL_GetTicksNS() - start) / 1e6);
+    return true;
+}
+
+bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
+{
+    for (unsigned i = 0; i < std::size(CKGLShaders::Attributes); ++i) {
+        const auto *attribute = CKGLShaders::Attributes[i];
+        const GLint location = gl.GetAttribLocation(name, attribute);
+        if (location >= 0 && unsigned(location) != i)
+            return SDL_SetError("Invalid GLSL attribute location for %s (%d)", attribute, location);
+    }
+    GLint activeBlocks = 0;
+    gl.GetProgramiv(name, GL_ACTIVE_UNIFORM_BLOCKS, &activeBlocks);
     for (unsigned i = 0; i < CKRST_BLOCK_COUNT; ++i) {
         const auto block = gl.GetUniformBlockIndex(name, ("Block" + std::to_string(i)).c_str());
         if (block == GL_INVALID_INDEX) continue;
@@ -118,12 +155,13 @@ bool CKGLRasterizerContext::Link(Program &program, const std::string &vertex, co
         GLint size = 0;
         gl.GetActiveUniformBlockiv(name, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
         if (unsigned(size) != desc.Count * (desc.Mat4 ? 64u : 16u)) {
-            gl.DeleteProgram(name);
             return SDL_SetError("Invalid GLSL uniform layout for %s (%d bytes)", desc.Name, size);
         }
         gl.UniformBlockBinding(name, block, i);
         program.blocks |= 1u << i;
+        --activeBlocks;
     }
+    if (activeBlocks) return SDL_SetError("Unexpected GLSL uniform blocks");
     BindProgram(name);
     for (int i = 0; i < 16; ++i) {
         program.cubeFilter[i] = gl.GetUniformLocation(name, ("cubeFilter[" + std::to_string(i) + "]").c_str());
@@ -136,10 +174,11 @@ bool CKGLRasterizerContext::Link(Program &program, const std::string &vertex, co
         }
     }
     program.quantize = gl.GetUniformLocation(name, "quantize");
+    if (!Check("configure program")) {
+        BindProgram(0);
+        return false;
+    }
     program.name = name;
-    if (binaries && !cached) StoreBinary(gl, name, path);
-    if (debug) SDL_Log("OpenGL program %s in %.2f ms", cached ? "loaded" : "compiled",
-                       double(SDL_GetTicksNS() - start) / 1e6);
     return true;
 }
 
@@ -169,7 +208,9 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
 
 bool CKGLRasterizerContext::BindConstants(const Program &program, const CKFFConstantSet &constants)
 {
-    auto &stream = PageForDraw().constants;
+    auto *page = PageForDraw();
+    if (!page) return false;
+    auto &stream = page->constants;
     // Reserve enough for one complete set before binding its first range.
     // Replacing storage in the middle of a draw would invalidate earlier ranges.
     const size_t reserve = CKRST_BLOCK_COUNT * (1024 + size_t(alignment));

@@ -27,6 +27,10 @@ public:
     ~CKGLRasterizerContext() override;
 
     CKFixedFunctionPipeline *GetFFPipelineForTests() { return &m_FFP; }
+    void SetSyncForTests(PFNGLFENCESYNCPROC fence, PFNGLCLIENTWAITSYNCPROC wait) {
+        if (fence) gl.FenceSync = fence;
+        if (wait) gl.ClientWaitSync = wait;
+    }
     void SetMakeCurrentForTests(decltype(&SDL_GL_MakeCurrent) fn) { makeCurrent = fn; }
 
     // --- Lifecycle ---
@@ -142,6 +146,12 @@ private:
         } cubes[16] = {};
         unsigned blocks = 0, samplerMask = 0;
     };
+    struct VertexArray {
+        GLuint name = 0, vertexBuffer = 0, indexBuffer = 0;
+        size_t offset = 0;
+        CKVertexElementDesc elements[20] = {};
+        CKVertexLayoutDesc layout = {};
+    };
     struct Stream {
         GLuint name = 0;
         size_t capacity = 0, used = 0;
@@ -187,7 +197,12 @@ private:
     bool Check(const char *operation);
     void Diag(CKRST_DIAGNOSTIC kind) { ++m_Stats.Diagnostics[kind]; }
     bool CreateSurface(Surface &surface, int width, int height, int samples,
-                       const Texture *texture = nullptr, int layer = 0);
+                       const Texture *texture = nullptr, int layer = 0, bool backBuffer = false);
+    bool ConfigureWindowTargets(int width, int height, CKDWORD backBuffer);
+    bool ProbeSamples(int maximum);
+    bool SupportsSamples(CKDWORD count) const {
+        return count <= 1 || (CKFFSupportedMSAASamples(count, 16) && (sampleMask & count));
+    }
     void DeleteSurface(Surface &surface);
     void Attach(GLenum attachment, const Texture &texture, int layer);
     void Resolve(Surface &surface);
@@ -227,6 +242,7 @@ private:
     void ApplyTextures(Program &program, const CKFFTextureBindingSet &textures);
     GLuint Sampler(const CKSamplerDesc &desc);
     Program *SelectProgram(bool positionT, bool clip, const CKFFTextureBindingSet &textures);
+    bool ConfigureProgram(Program &program, GLuint name);
     bool Link(Program &program, const std::string &vertex, const std::string &fragment);
     bool BindConstants(const Program &program, const CKFFConstantSet &constants);
     void BindProgram(GLuint program);
@@ -240,9 +256,12 @@ private:
     unsigned accessDepth = 0;
     bool borrowed = false, debug = false, binaries = false, lost = false;
     bool labels = false, s3tc = false, robust = false;
+    CKDWORD sampleMask = 0;
+    int maxTarget = 0;
     int interval = -1, alignment = 1, maxCube = 0, maxVolume = 0, anisotropy = 1;
     CKRasterizerDeviceCaps caps;
     std::string fingerprint, cacheDirectory;
+    std::vector<GLint> binaryFormats;
     std::map<unsigned, Program> programs;
     Program post, dither;
     GLint postParams = -1;
@@ -252,12 +271,13 @@ private:
     GLuint emptyVAO = 0, defaults = 0;
     Texture padding[3];
     GLuint neutralSampler = 0;
-    std::map<CKDWORD, GLuint> vaos;
+    std::map<CKDWORD, VertexArray> vaos;
     std::vector<std::pair<CKSamplerDesc, GLuint>> samplers;
     Bindings bound;
     Page pages[3];
     CKQWORD submitted = 0, completed = 0;
-    Page &PageForDraw();
+    bool WaitForPage(Page &page, bool block);
+    Page *PageForDraw();
     CKDWORD nextHandle = 0;
     std::map<CKDWORD, Texture> textures;
     std::map<CKDWORD, GLuint> buffers;

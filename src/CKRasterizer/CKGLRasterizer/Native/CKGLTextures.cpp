@@ -155,7 +155,8 @@ bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc, const CKGLTe
     if (t.width <= 0 || t.height <= 0 || t.width > limit || t.height > limit ||
         t.depth <= 0 || t.depth > limit || (cube && (volume || t.width != t.height)) ||
         (depth && (cube || volume || t.generate)) || (!depth && pixel == UNKNOWN_PF) ||
-        !CKFFSupportedMSAASamples(samples, caps.MaxMSAASamples) ||
+        (!volume && data.Depth != 1) || (render && (t.width > maxTarget || t.height > maxTarget)) ||
+        !SupportsSamples(samples) || (data.Flags & CKRST_TEXTURE_MSAA_MASK) != CKRSTTextureMSAAFlag(samples) ||
         (samples > 1 && (external || cube || volume || !render || depth))) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return false;
@@ -244,6 +245,10 @@ CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &i
         return FALSE;
     }
     const Texture &t = it->second;
+    if (m_BackBufferTexture && t.name == native.color) {
+        Diag(CKRST_DIAG_INVALID_TARGET);
+        return FALSE;
+    }
     if (!image.Image || mip < 0 || mip >= t.levels || (mip && t.generate)) return FALSE;
     const int width = std::max(1, t.width >> mip), height = std::max(1, t.height >> mip);
     const int w = image.Width, h = image.Height;

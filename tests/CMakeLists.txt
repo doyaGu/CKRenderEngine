@@ -492,13 +492,14 @@ if (TARGET CKGLRasterizerStatic AND TARGET SDL3::SDL3 AND CKRE_TEST_GL_RUNTIME)
     target_compile_definitions(opengl_ffp_pixel_tests PRIVATE CKRE_PIXEL_OPENGL=1)
     target_link_libraries(opengl_ffp_pixel_tests PRIVATE CKGLRasterizerStatic SDL3::SDL3)
     set_tests_properties(opengl_ffp_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
-    foreach (pixel_case IN ITEMS samplers clipping readbacks interop)
+    add_test(NAME opengl_program_cache_tests COMMAND opengl_ffp_pixel_tests --program-cache)
+    foreach (pixel_case IN ITEMS samplers clipping readbacks buffers interop)
         add_test(NAME opengl_${pixel_case}_pixel_tests COMMAND opengl_ffp_pixel_tests --${pixel_case})
         set_tests_properties(opengl_${pixel_case}_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
     endforeach ()
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(opengl_ffp_pixel_tests opengl_samplers_pixel_tests
-            opengl_clipping_pixel_tests opengl_readbacks_pixel_tests opengl_interop_pixel_tests
+            opengl_clipping_pixel_tests opengl_readbacks_pixel_tests opengl_buffers_pixel_tests opengl_interop_pixel_tests
             PROPERTIES ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
     endif ()
 endif ()

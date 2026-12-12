@@ -52,6 +52,17 @@ CKERROR CKGLRasterizerContext::DestroyObject(CKDWORD handle, CKRST_OBJECTTYPE ty
     } else {
         auto it = buffers.find(handle);
         if (it == buffers.end()) return CKERR_INVALIDPARAMETER;
+        // Unbound VAOs retain deleted buffers. Drop their pointers before a
+        // driver can reuse the same numeric name for unrelated storage.
+        for (auto vao = vaos.begin(); vao != vaos.end();) {
+            const auto &state = vao->second;
+            if (state.vertexBuffer == it->second || state.indexBuffer == it->second) {
+                gl.DeleteVertexArrays(1, &state.name);
+                vao = vaos.erase(vao);
+            } else {
+                ++vao;
+            }
+        }
         gl.DeleteBuffers(1, &it->second);
         buffers.erase(it);
     }
@@ -198,8 +209,9 @@ CKBOOL CKGLRasterizerContext::UnlockVertexBuffer(CKDWORD VB)
         return FALSE;
     }
     CKBufferUpdateDesc update;
-    if (m_BufferUses.PrepareUpdate(
-            GetCompletedSubmitId(), CKRST_BUFFER_VERTEX, VB,
+    const auto retired = GetCompletedSubmitId();
+    if (lost || m_BufferUses.PrepareUpdate(
+            retired, CKRST_BUFFER_VERTEX, VB,
             buffer->Desc.m_MaxVertexCount * buffer->NativeStride,
             source, update) != CK_OK) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
@@ -247,8 +259,9 @@ CKBOOL CKGLRasterizerContext::UnlockIndexBuffer(CKDWORD IB)
         return FALSE;
     }
     CKBufferUpdateDesc update;
-    if (m_BufferUses.PrepareUpdate(
-            GetCompletedSubmitId(), CKRST_BUFFER_INDEX, IB,
+    const auto retired = GetCompletedSubmitId();
+    if (lost || m_BufferUses.PrepareUpdate(
+            retired, CKRST_BUFFER_INDEX, IB,
             buffer->Desc.m_MaxIndexCount * 2, source, update) != CK_OK) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;

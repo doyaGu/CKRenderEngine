@@ -306,35 +306,41 @@ void CKGLRasterizerContext::ApplyPipeline(const CKFFPipelineState &pipeline)
     bound.validPipeline = true;
 }
 
+bool CKGLRasterizerContext::WaitForPage(Page &page, bool block)
+{
+    if (!page.fence) return true;
+    // Poll for retirement. Only block when reusing the oldest of three pages.
+    GLenum status;
+    do {
+        status = gl.ClientWaitSync(page.fence, block ? GL_SYNC_FLUSH_COMMANDS_BIT : 0, block ? 1000000 : 0);
+    } while (block && status == GL_TIMEOUT_EXPIRED);
+    if (status == GL_TIMEOUT_EXPIRED) return true;
+    if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED) {
+        lost = true;
+        return SDL_SetError("OpenGL frame fence wait failed (0x%x)", status);
+    }
+    completed = std::max(completed, page.submission);
+    gl.DeleteSync(page.fence);
+    page.fence = nullptr;
+    return true;
+}
+
 CKQWORD CKGLRasterizerContext::GetCompletedSubmitId()
 {
-    for (auto &page : pages) {
-        if (!page.fence) continue;
-        const GLenum status = gl.ClientWaitSync(page.fence, 0, 0);
-        if (status == GL_ALREADY_SIGNALED || status == GL_CONDITION_SATISFIED) {
-            completed = std::max(completed, page.submission);
-            gl.DeleteSync(page.fence);
-            page.fence = nullptr;
-        }
-    }
+    for (auto &page : pages)
+        if (!WaitForPage(page, false)) break;
     return completed;
 }
 
-CKGLRasterizerContext::Page &CKGLRasterizerContext::PageForDraw()
+CKGLRasterizerContext::Page *CKGLRasterizerContext::PageForDraw()
 {
     auto &page = pages[submitted % std::size(pages)];
     if (page.submission) {
-        if (page.fence) {
-            // Bound the queue. Only the oldest of three pages can need a wait.
-            while (gl.ClientWaitSync(page.fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000) == GL_TIMEOUT_EXPIRED) {}
-            gl.DeleteSync(page.fence);
-            page.fence = nullptr;
-        }
-        completed = std::max(completed, page.submission);
+        if (!WaitForPage(page, true)) return nullptr;
         page.submission = 0;
         page.constants.used = page.vertices.used = page.indices.used = 0;
     }
-    return page;
+    return &page;
 }
 
 size_t CKGLRasterizerContext::Upload(Stream &stream, const void *data, size_t size, size_t align)
@@ -354,60 +360,79 @@ size_t CKGLRasterizerContext::Upload(Stream &stream, const void *data, size_t si
 
 bool CKGLRasterizerContext::PrepareGeometry(const CKFFDraw &draw, size_t &indexOffset)
 {
-    auto &page = PageForDraw();
-    GLuint &vao = vaos[draw.VertexFormat];
-    const bool create = !vao;
-    if (create) gl.GenVertexArrays(1, &vao);
-    if (bound.vao != vao) {
-        gl.BindVertexArray(vao);
-        bound.vao = vao;
-    }
-    CKVertexElementDesc elements[20];
-    CKVertexLayoutDesc layout{};
-    if (!CKFFVertexLayout::BuildLayout(draw.VertexFormat, elements, std::size(elements), layout)) return false;
-    size_t offset = 0;
-    if (draw.Vertices) {
-        if (draw.VertexStride != layout.Stride) return false;
-        offset = Upload(page.vertices, draw.Vertices, size_t(draw.VertexCount) * layout.Stride, 4);
-    } else {
-        const auto it = buffers.find(draw.VertexBuffer);
-        if (it == buffers.end()) return false;
-        gl.BindBuffer(GL_ARRAY_BUFFER, it->second);
-    }
-    unsigned mask = 0;
-    for (unsigned i = 0; i < layout.ElementCount; ++i) {
-        const auto &e = elements[i];
-        unsigned loc = e.Attrib;
-        if (loc >= CKRST_ATTRIB_INDICES) loc -= 2;
-        if (loc >= 16) return false;
-        mask |= 1u << loc;
-        if (create) gl.EnableVertexAttribArray(loc);
-        const auto ptr = reinterpret_cast<const void *>(offset + e.Offset);
-        if (e.AsInt)
-            gl.VertexAttribIPointer(loc, e.Count, AttributeType(e.Type), layout.Stride, ptr);
-        else
-            gl.VertexAttribPointer(loc, e.Count, AttributeType(e.Type), e.Normalized, layout.Stride, ptr);
-    }
+    auto *page = PageForDraw();
+    if (!page) return false;
+    auto &vao = vaos[draw.VertexFormat];
+    const bool create = !vao.name;
     if (create) {
+        if (!CKFFVertexLayout::BuildLayout(draw.VertexFormat, vao.elements, std::size(vao.elements), vao.layout))
+            return false;
+        gl.GenVertexArrays(1, &vao.name);
+        if (!vao.name) return false;
+    }
+    if (bound.vao != vao.name) {
+        gl.BindVertexArray(vao.name);
+        bound.vao = vao.name;
+    }
+    const auto &layout = vao.layout;
+    if (create) {
+        unsigned mask = 0;
+        for (unsigned i = 0; i < layout.ElementCount; ++i) {
+            unsigned loc = vao.elements[i].Attrib;
+            if (loc >= CKRST_ATTRIB_INDICES) loc -= 2;
+            if (loc >= 16) return false;
+            mask |= 1u << loc;
+        }
         gl.BindBuffer(GL_ARRAY_BUFFER, defaults);
         for (unsigned i = 0; i < 16; ++i) {
+            gl.EnableVertexAttribArray(i);
             if (mask & (1u << i)) continue;
             const auto ptr = reinterpret_cast<const void *>(uintptr_t(i * 16));
-            gl.EnableVertexAttribArray(i);
             gl.VertexAttribDivisor(i, 1);
             if (i == 6) gl.VertexAttribIPointer(i, 4, GL_UNSIGNED_INT, 0, ptr);
             else gl.VertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, 0, ptr);
         }
     }
+    size_t offset = 0;
+    GLuint vertexBuffer;
+    if (draw.Vertices) {
+        if (draw.VertexStride != layout.Stride) return false;
+        offset = Upload(page->vertices, draw.Vertices, size_t(draw.VertexCount) * layout.Stride, 4);
+        vertexBuffer = page->vertices.name;
+    } else {
+        const auto it = buffers.find(draw.VertexBuffer);
+        if (it == buffers.end()) return false;
+        vertexBuffer = it->second;
+    }
+    if (vao.vertexBuffer != vertexBuffer || vao.offset != offset) {
+        if (!draw.Vertices) gl.BindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+        for (unsigned i = 0; i < layout.ElementCount; ++i) {
+            const auto &e = vao.elements[i];
+            unsigned loc = e.Attrib;
+            if (loc >= CKRST_ATTRIB_INDICES) loc -= 2;
+            const auto ptr = reinterpret_cast<const void *>(offset + e.Offset);
+            if (e.AsInt)
+                gl.VertexAttribIPointer(loc, e.Count, AttributeType(e.Type), layout.Stride, ptr);
+            else
+                gl.VertexAttribPointer(loc, e.Count, AttributeType(e.Type), e.Normalized, layout.Stride, ptr);
+        }
+        vao.vertexBuffer = vertexBuffer;
+        vao.offset = offset;
+    }
     const unsigned bytes = draw.Index32 ? 4 : 2;
+    GLuint indexBuffer = 0;
     if (draw.Indices) {
-        indexOffset = Upload(page.indices, draw.Indices, size_t(draw.IndexCount) * bytes, bytes);
-        gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, page.indices.name);
+        indexOffset = Upload(page->indices, draw.Indices, size_t(draw.IndexCount) * bytes, bytes);
+        indexBuffer = page->indices.name;
     } else if (draw.IndexBuffer) {
         const auto it = buffers.find(draw.IndexBuffer);
         if (it == buffers.end()) return false;
         indexOffset = size_t(draw.StartIndex) * bytes;
-        gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, it->second);
+        indexBuffer = it->second;
+    }
+    if (indexBuffer && indexBuffer != vao.indexBuffer) {
+        gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+        vao.indexBuffer = indexBuffer;
     }
     return true;
 }

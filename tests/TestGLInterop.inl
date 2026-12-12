@@ -1,4 +1,28 @@
 // Included by the OpenGL variant of the shared rasterizer pixel fixture.
+void CheckGLProgramCache()
+{
+    using namespace CKGLProgramCache;
+    Header header{};
+    std::vector<unsigned char> data(sizeof(Header) + 16, 0x5a);
+    Seal(data, 123, 7);
+    TestCheck(Validate(data, 123, header) && header.length == 16 && header.format == 7, "valid binary");
+    TestCheck(!Validate(data, 124, header), "binary moved to another shader key");
+    for (size_t i = 0; i < data.size(); ++i) {
+        data[i] ^= 1;
+        TestCheck(!Validate(data, 123, header), "damaged header or payload");
+        data[i] ^= 1;
+    }
+    data.push_back(0);
+    TestCheck(!Validate(data, 123, header), "trailing data");
+    data.resize(data.size() - 2);
+    TestCheck(!Validate(data, 123, header), "truncated payload");
+    data.resize(4);
+    TestCheck(!Validate(data, 123, header), "legacy format");
+}
+
+GLsync APIENTRY FailFrameFence(GLenum, GLbitfield) { return nullptr; }
+GLenum APIENTRY FailFrameWait(GLsync, GLbitfield, GLuint64) { return GL_WAIT_FAILED; }
+
 void CheckGLInterop(Backend &b)
 {
     SDL_GLContext owner = SDL_GL_CreateContext(b.Window);
@@ -73,6 +97,9 @@ void CheckGLInterop(Backend &b)
     auto import = [&] { return CKGLImportTexture(ctx, &desc, owner, name, GL_TEXTURE_2D, &handle); };
     TestCheck(!CKGLImportTexture(b.Context, &desc, owner, name, GL_TEXTURE_2D, &handle), "reject another context");
     verify();
+    desc.Depth = 2;
+    TestCheck(!import() && !handle, "reject an array described as a 2D texture");
+    desc.Depth = 1;
     desc.Format.Width = 32;
     TestCheck(!import() && !handle, "reject incorrect size");
     desc.Format.Width = 64;
@@ -87,8 +114,31 @@ void CheckGLInterop(Backend &b)
     TestCheck(import() && handle && ctx->SetBackBufferTexture(handle), "bind host texture");
     verify();
     TestCheck(!ctx->DeleteObject(handle, CKRST_OBJ_TEXTURE), "protect bound backbuffer");
+    CKDWORD alias = 0;
+    TestCheck(CKGLImportTexture(ctx, &desc, owner, name, GL_TEXTURE_2D, &alias) && alias != handle,
+              "second handle to the same host storage");
+    TestCheck(!ctx->SetTargetTexture(alias, 0, 0, CKRST_CUBEFACE_XPOS) &&
+              !ctx->CopyToTexture(alias, nullptr, nullptr, CKRST_CUBEFACE_XPOS),
+              "another handle cannot overwrite the bound backbuffer");
+    TestCheck(ctx->DeleteObject(alias, CKRST_OBJ_TEXTURE), "release the alias");
+    CKRasterizerCapsDesc caps;
+    CKRasterizerNativeCapsDesc driverCaps;
+    TestCheck(ctx->GetCaps(&caps) && b.Driver->GetNativeCaps(&driverCaps) &&
+              caps.MaxMSAASamples == driverCaps.MaxMSAASamples &&
+              (caps.Features & CKRST_CAPS_STENCIL_WRITE_MASK) &&
+              bool(caps.Features & CKRST_CAPS_MSAA) == (caps.MaxMSAASamples > 1) &&
+              bool(driverCaps.Features & CKRST_CAPS_MSAA) == (caps.MaxMSAASamples > 1),
+              "published caps agree with GL context capabilities");
+    CKRasterizerOptions options;
+    options.RenderScale = 0.75f;
+    options.MSAASamples = caps.MaxMSAASamples;
+    TestCheck(ctx->SetOptions(&options), "highest probed MSAA count");
+    options.MSAASamples = 3;
+    TestCheck(!ctx->SetOptions(&options), "invalid sample count preserves the supported settings");
     SetDiffuseState(ctx);
     BeginFrame(ctx, CKRST_CTXCLEAR_COLOR);
+    TestCheck(!ctx->Resize(0, 0, 16, 16, 0) && !ctx->SetBackBufferTexture(0),
+              "active frame prevents replacement of presentation surfaces");
     TestCheck(DrawColorTriangle(ctx, kCenterTriangle, kGreen), "draw to host texture");
     EndFrame(ctx);
     verify();
@@ -96,7 +146,46 @@ void CheckGLInterop(Backend &b)
     ReadBackbuffer(ctx, pixels);
     ExpectCenter(pixels, 0, 255, 0, "external backbuffer reflects the draw");
     verify();
-    TestCheck(ctx->Resize(0, 0, 64, 64, 0), "reset at the original resolution");
+    SetDiffuseState(b.Context);
+    BeginFrame(b.Context, CKRST_CTXCLEAR_COLOR);
+    TestCheck(DrawColorTriangle(b.Context, kCenterTriangle, kBlue), "draw on the independent device");
+    EndFrame(b.Context);
+    ReadBackbuffer(b.Context, pixels);
+    ExpectCenter(pixels, 0, 0, 255, "independent device has its own presentation surface");
+    verify();
+    ReadBackbuffer(ctx, pixels);
+    ExpectCenter(pixels, 0, 255, 0, "the borrowed device retained the original frame");
+    verify();
+    TestCheck(ctx->Resize(8, 9, 0, 0, VX_RESIZE_NOSIZE), "move without resizing");
+    auto moved = ReadContextDesc(ctx);
+    TestCheck(moved.PosX == 8 && moved.PosY == 9 && moved.Width == 64 && moved.Height == 64 &&
+              !ctx->DeleteObject(handle, CKRST_OBJ_TEXTURE), "a move preserves the custom backbuffer");
+    TestCheck(!ctx->Resize(3, 5, 32, 32, ~0u) && !ctx->Resize(0, 0, INT_MAX, 64, 0),
+              "reject unknown flags and oversized targets");
+    ReadBackbuffer(ctx, pixels);
+    ExpectCenter(pixels, 0, 255, 0, "failed resize retains existing pixels");
+
+    CKTextureDesc small = desc;
+    small.Format.Width = small.Format.Height = 8;
+    CKDWORD temporary = 0;
+    TestCheck(ctx->CreateTexture(&small, &temporary) &&
+              !ctx->SetBackBufferTexture(temporary) &&
+              ctx->SetTargetTexture(temporary, 0, 0, CKRST_CUBEFACE_XPOS), "temporary RTT selection");
+    TestCheck(!ctx->BeginOverlayPhase(), "reject native overlay on an RTT");
+    TestCheck(ctx->Clear(CKRST_CTXCLEAR_COLOR, 0x400000ff, 1.f, 0, 0, nullptr) &&
+              ctx->BackToFront(FALSE), "render a temporary RTT");
+    ReadBackbuffer(ctx, pixels);
+    ExpectCenter(pixels, 0, 255, 0, "custom backbuffer survives a temporary RTT");
+    TestCheck(ctx->Resize(0, 0, 64, 64, VX_RESIZE_NOMOVE), "reset while a temporary RTT is bound");
+    auto reset = ReadContextDesc(ctx);
+    TestCheck(reset.PosX == 8 && reset.PosY == 9, "reset honors NOMOVE");
+    ReadBackbuffer(ctx, pixels);
+    TestCheck(pixels.Width == 8 && pixels.Height == 8, "temporary target survives a window reset");
+    TestCheck(ctx->SetTargetTexture(0, 0, 0, CKRST_CUBEFACE_XPOS) &&
+              ctx->DeleteObject(temporary, CKRST_OBJ_TEXTURE), "release temporary target");
+    ReadBackbuffer(ctx, pixels);
+    TestCheck(pixels.Width == 64 && pixels.Height == 64, "reset restores the native target");
+    verify();
     TestCheck(ctx->DeleteObject(handle, CKRST_OBJ_TEXTURE) && gl.IsTexture(name),
               "same-size reset detaches the imported backbuffer");
     TestCheck(import() && ctx->SetBackBufferTexture(handle), "reattach after reset");
@@ -119,6 +208,20 @@ void CheckGLInterop(Backend &b)
     TestCheck(ctx->BeginShutdown() && ctx->BeginShutdown(), "idempotent shutdown with pending host reads");
     for (const auto &snapshot : pending)
         TestCheck(snapshot.Calls == 1 && !snapshot.Success, "cancel each host read exactly once");
+    for (int failure = 0; failure < 2; ++failure) {
+        TestCheck(create(), "recreate after shutdown or failed sync");
+        ReadbackCapture capture;
+        BeginFrame(ctx, CKRST_CTXCLEAR_COLOR);
+        TestCheck(ctx->RequestReadback(nullptr, VXBUFFER_BACKBUFFER, ReadbackCapture::Callback, &capture) &&
+                  ctx->EndScene(), "queue readback before losing the frame fence");
+        static_cast<CKGLRasterizerContext *>(ctx)->SetSyncForTests(
+            failure ? nullptr : FailFrameFence, failure ? FailFrameWait : nullptr);
+        TestCheck(!ctx->BackToFront(FALSE) && ctx->GetDeviceStatus() != CK_OK && !ctx->BeginScene(),
+                  "failed fence never retires in-flight streaming storage");
+        TestCheck(ctx->BeginShutdown() && capture.Calls == 1 && !capture.Success,
+                  "failed device cancels pending work once");
+        verify();
+    }
     TestCheck(b.Driver->DestroyContext(ctx), "destroy borrowed context");
     verify();
     SDL_ClearProperty(props, CKGL_CONTEXT_PROPERTY);

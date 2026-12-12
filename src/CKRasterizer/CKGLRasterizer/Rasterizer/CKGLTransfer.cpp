@@ -123,6 +123,10 @@ CKBOOL CKGLRasterizerContext::CopyToTexture(CKDWORD handle, const VxRect *src, c
     auto it = textures.find(handle);
     if (!access || it == textures.end() || !PrepareFrameTarget()) return FALSE;
     const auto &texture = it->second;
+    if (m_BackBufferTexture && texture.name == native.color) {
+        Diag(CKRST_DIAG_INVALID_TARGET);
+        return FALSE;
+    }
     int layers = texture.target == GL_TEXTURE_CUBE_MAP ? 6 : texture.depth;
     if (unsigned(face) >= unsigned(layers) || texture.format == GL_DEPTH_COMPONENT24) return FALSE;
     const auto logical = LogicalTargetRect();

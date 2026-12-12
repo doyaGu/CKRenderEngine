@@ -14,6 +14,7 @@
 #include "CKFFNativeFragmentJit.h"
 #else
 #include "CKGLRasterizerContext.h"
+#include "CKGLProgramCache.h"
 #endif
 #include "TestTriangleMultiset.h"
 #include "TestFFImageDiff.h"
@@ -5342,6 +5343,21 @@ int main(int argc, char **argv)
 #endif
 
 #ifdef CKRE_PIXEL_OPENGL
+    if (strcmp(selection, "--program-cache") == 0) {
+        tests.Run("OpenGL program binary cache validation", &CheckGLProgramCache);
+        return tests.ExitCode();
+    }
+    if (strcmp(selection, "--buffers") == 0) {
+        tests.Run("OpenGL persistent and streamed buffer switching", [] {
+            RunBackendPixelCheck([](Backend &backend) {
+                CheckOrderedBufferUpdates(backend);
+                CheckVertexBufferWrapPixels(backend);
+                CheckVertexBufferPointSizePixels(backend);
+                CheckVertexBufferPointFilledStripsAndFans(backend);
+            });
+        });
+        return tests.ExitCode();
+    }
     if (strcmp(selection, "--interop") == 0) {
         tests.Run("OpenGL host context and texture ownership", &BackendGLInterop);
         return tests.ExitCode();

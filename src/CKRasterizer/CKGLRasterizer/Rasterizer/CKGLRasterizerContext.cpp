@@ -98,6 +98,11 @@ bool CKGLRasterizerContext::InitDevice()
     gl.GetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &maxCube);
     gl.GetIntegerv(GL_MAX_3D_TEXTURE_SIZE, &maxVolume);
     gl.GetIntegerv(GL_MAX_SAMPLES, &samples);
+    GLint viewportLimits[2] = {};
+    gl.GetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxTarget);
+    gl.GetIntegerv(GL_MAX_VIEWPORT_DIMS, viewportLimits);
+    maxTarget = std::min({maxTexture, maxTarget, viewportLimits[0], viewportLimits[1]});
+    if (maxTarget <= 0) return SDL_SetError("No usable OpenGL framebuffer size");
     gl.GetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &alignment);
     anisotropy = 1;
     if (SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") ||
@@ -116,20 +121,26 @@ bool CKGLRasterizerContext::InitDevice()
         gl.GetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
     binaries = formats > 0 && settings.GetBool("ProgramCache",
         CKRenderSettingsParseBool(SDL_getenv("CKRE_GL_PROGRAM_CACHE"), true));
+    binaryFormats.clear();
     if (binaries) {
+        binaryFormats.resize(formats);
+        gl.GetIntegerv(GL_PROGRAM_BINARY_FORMATS, binaryFormats.data());
         const auto path = CKRenderUserFile(&CKGLShaders::Screen, "CKGLCache");
         cacheDirectory = path.IsEmpty() ? "" : path.CStr();
         binaries = !cacheDirectory.empty() && SDL_CreateDirectory(cacheDirectory.c_str());
     }
-    if (debug)
-        SDL_Log("OpenGL limits: 2D=%d cube=%d volume=%d MSAA=%d anisotropy=%d DXT=%s labels=%d programCache=%d",
-                maxTexture, maxCube, maxVolume, samples, anisotropy, s3tc ? "S3TC" : "CPU", labels, binaries);
     caps.ShaderFormat = CKRST_SHADER_FORMAT_GLSL;
     caps.ShaderProfile = CKRST_SHADER_PROFILE_GLSL;
     caps.HomogeneousDepth = caps.OriginBottomLeft = caps.RequiresIntermediateTarget = TRUE;
     caps.MaxTextureSize = maxTexture;
     caps.MaxTextureBindings = CKFF_TEXTURE_SLOT_COUNT;
-    caps.MaxMSAASamples = std::max(1, std::min(samples, 16));
+    if (!ProbeSamples(samples)) return false;
+    if (debug)
+        SDL_Log("OpenGL limits: 2D=%d cube=%d volume=%d target=%d MSAA=%u mask=0x%x anisotropy=%d DXT=%s labels=%d programCache=%d",
+                maxTexture, maxCube, maxVolume, maxTarget, unsigned(caps.MaxMSAASamples), unsigned(sampleMask),
+                anisotropy, s3tc ? "S3TC" : "CPU", labels, binaries);
+    if (!SupportsSamples(m_Options.MSAASamples))
+        return SDL_SetError("Unsupported OpenGL sample count %u", unsigned(m_Options.MSAASamples));
     caps.MaxPasses = CKRST_MAX_PASSES;
     caps.Features = CKRST_DEVCAPS_VERTEX_SHADER | CKRST_DEVCAPS_PIXEL_SHADER | CKRST_DEVCAPS_PASSES |
         CKRST_DEVCAPS_FRAMEBUFFER | CKRST_DEVCAPS_TRANSIENT_BUFFERS | CKRST_DEVCAPS_SCISSOR |
@@ -246,7 +257,8 @@ CKBOOL CKGLRasterizerContext::GetCaps(CKRasterizerCapsDesc *out) const
 {
     if (!m_Created || !out || !CKFFGetContextCaps(caps, m_Driver, out)) return FALSE;
     out->MaxAnisotropy = anisotropy;
-    out->Features |= CKRST_CAPS_TEXTURE_DXT | CKRST_CAPS_BORDER_COLOR;
+    out->Features |= CKRST_CAPS_TEXTURE_DXT | CKRST_CAPS_BORDER_COLOR | CKRST_CAPS_STENCIL_WRITE_MASK;
+    if (caps.MaxMSAASamples <= 1) out->Features &= ~CKRST_CAPS_MSAA;
     return TRUE;
 }
 
@@ -283,7 +295,7 @@ void CKGLRasterizerContext::DestroyDevice()
     neutralSampler = 0;
     for (auto &[id, buffer] : buffers) gl.DeleteBuffers(1, &buffer);
     buffers.clear();
-    for (auto &[id, vao] : vaos) gl.DeleteVertexArrays(1, &vao);
+    for (auto &[id, vao] : vaos) gl.DeleteVertexArrays(1, &vao.name);
     vaos.clear();
     for (auto &entry : samplers) gl.DeleteSamplers(1, &entry.second);
     samplers.clear();

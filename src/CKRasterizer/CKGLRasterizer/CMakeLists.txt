@@ -23,7 +23,7 @@ set(CKGL_RASTERIZER_SOURCES
     Rasterizer/CKGLTransfer.cpp
 )
 set(CKGL_RASTERIZER_HEADERS CKGLRasterizer.h Native/CKGLFunctions.h
-    Native/CKGLState.h Rasterizer/CKGLRasterizerContext.h)
+    Native/CKGLState.h Native/CKGLProgramCache.h Rasterizer/CKGLRasterizerContext.h)
 
 if (CKRE_INSTALL)
     install(FILES CKGLRasterizer.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/CKGLRasterizer)

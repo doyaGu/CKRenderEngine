@@ -22,7 +22,9 @@ void CKGLRasterizerDriver::Publish(const CKRasterizerDeviceCaps &caps, unsigned 
 {
     CKFFUpdateDriverCaps(caps, m_NativeCaps);
     m_NativeCaps.MaxAnisotropy = anisotropy;
-    m_NativeCaps.Features |= CKRST_CAPS_TEXTURE_DXT | CKRST_CAPS_BORDER_COLOR;
+    m_NativeCaps.Features |= CKRST_CAPS_TEXTURE_DXT | CKRST_CAPS_BORDER_COLOR | CKRST_CAPS_POINT_SIZE;
+    m_NativeCaps.MaxPointSize = 8192.0f;
+    if (caps.MaxMSAASamples > 1) m_NativeCaps.Features |= CKRST_CAPS_MSAA;
     m_CapsFinal = TRUE;
 }
 

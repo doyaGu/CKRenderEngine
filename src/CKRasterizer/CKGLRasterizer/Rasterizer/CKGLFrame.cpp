@@ -2,6 +2,43 @@
 #include "CKGLShaders.h"
 #include <algorithm>
 
+bool CKGLRasterizerContext::ProbeSamples(int maximum)
+{
+    // GL_MAX_SAMPLES is an upper bound. A 3.3 driver may round a request
+    // up to the next supported count, differently for color and depth.
+    sampleMask = 0;
+    caps.MaxMSAASamples = 1;
+    GLuint buffer = 0;
+    gl.GenRenderbuffers(1, &buffer);
+    if (!buffer) return SDL_SetError("Could not allocate OpenGL MSAA probe");
+    gl.BindRenderbuffer(GL_RENDERBUFFER, buffer);
+    for (int requested : {2, 4, 8, 16}) {
+        if (requested > maximum) break;
+        bool supported = true;
+        for (GLenum format : {GL_RGBA8, GL_DEPTH24_STENCIL8}) {
+            GLint actual = 0;
+            gl.RenderbufferStorageMultisample(GL_RENDERBUFFER, requested, format, 1, 1);
+            gl.GetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &actual);
+            const GLenum error = gl.GetError();
+            if (error == GL_CONTEXT_LOST || error == GL_OUT_OF_MEMORY) {
+                lost = error == GL_CONTEXT_LOST;
+                gl.DeleteRenderbuffers(1, &buffer);
+                return SDL_SetError("OpenGL MSAA probe failed (0x%x)", error);
+            }
+            if (error != GL_NO_ERROR || actual != requested) {
+                supported = false;
+                break;
+            }
+        }
+        if (supported) {
+            sampleMask |= requested;
+            caps.MaxMSAASamples = requested;
+        }
+    }
+    gl.DeleteRenderbuffers(1, &buffer);
+    return Check("probe MSAA");
+}
+
 void CKGLRasterizerContext::Attach(GLenum attachment, const Texture &t, int layer)
 {
     if (t.target == GL_TEXTURE_3D)
@@ -22,8 +59,10 @@ void CKGLRasterizerContext::DeleteSurface(Surface &s)
 }
 
 bool CKGLRasterizerContext::CreateSurface(Surface &surface, int width, int height, int samples,
-                                           const Texture *texture, int layer)
+                                           const Texture *texture, int layer, bool backBuffer)
 {
+    if (width <= 0 || height <= 0 || width > maxTarget || height > maxTarget ||
+        !SupportsSamples(samples)) return false;
     Surface s;
     s.width = width;
     s.height = height;
@@ -73,7 +112,7 @@ bool CKGLRasterizerContext::CreateSurface(Surface &surface, int width, int heigh
         DeleteSurface(s);
         return SDL_SetError("Incomplete OpenGL framebuffer (%dx%d, %dx)", width, height, samples);
     }
-    if (s.owned || texture == (m_BackBufferTexture ? &textures.at(m_BackBufferTexture) : nullptr)) {
+    if (s.owned || backBuffer) {
         // Virtual window alpha stays opaque, including under a partial clear.
         gl.Disable(GL_SCISSOR_TEST);
         gl.ColorMaski(0, s.owned, s.owned, s.owned, GL_TRUE);
@@ -127,25 +166,46 @@ void CKGLRasterizerContext::UpdateTargetExtents()
     bound.validPipeline = false;
 }
 
+bool CKGLRasterizerContext::ConfigureWindowTargets(int width, int height, CKDWORD backBuffer)
+{
+    if (width <= 0 || height <= 0 || width > maxTarget || height > maxTarget ||
+        !SupportsSamples(m_Options.MSAASamples)) return false;
+    const int w = CKFFScaledDimension(width, m_Options.RenderScale, maxTarget);
+    const int h = CKFFScaledDimension(height, m_Options.RenderScale, maxTarget);
+    const int samples = std::max(1, int(m_Options.MSAASamples));
+    const bool separate = samples > 1 || m_Options.FXAA || m_Options.Sharpness > 0 ||
+                          w != width || h != height;
+    const auto *external = backBuffer ? &textures.at(backBuffer) : nullptr;
+    const bool replaceNative = native.width != width || native.height != height ||
+        (external ? native.color != external->name : !native.owned);
+    const bool replaceScene = separate && (scene.width != w || scene.height != h || scene.samples != samples);
+
+    // Allocate both candidates before replacing a working presentation path.
+    Surface nextScene, nextNative;
+    if (replaceScene && !CreateSurface(nextScene, w, h, samples)) return false;
+    if (replaceNative && !CreateSurface(nextNative, width, height, 1, external, 0, true)) {
+        if (replaceScene) DeleteSurface(nextScene);
+        return false;
+    }
+    if (replaceScene || (!separate && scene.fbo)) {
+        DeleteSurface(scene);
+        scene = nextScene;
+    }
+    if (replaceNative) {
+        DeleteSurface(native);
+        native = nextNative;
+        m_FrameState.NativePresented = FALSE;
+    }
+    m_BackBufferTexture = backBuffer;
+    frameOptions = m_Options;
+    m_FrameState.TargetDecided = TRUE;
+    return true;
+}
+
 bool CKGLRasterizerContext::PrepareFrameTarget()
 {
     if (target || m_FrameState.TargetDecided) return true;
-    if (!CKFFSupportedMSAASamples(m_Options.MSAASamples, caps.MaxMSAASamples) ||
-        m_Width > caps.MaxTextureSize || m_Height > caps.MaxTextureSize) return false;
-    const int w = CKFFScaledDimension(m_Width, m_Options.RenderScale, caps.MaxTextureSize);
-    const int h = CKFFScaledDimension(m_Height, m_Options.RenderScale, caps.MaxTextureSize);
-    const int samples = std::max(1, int(m_Options.MSAASamples));
-    const bool separate = samples > 1 || m_Options.FXAA || m_Options.Sharpness > 0 ||
-                          w != int(m_Width) || h != int(m_Height);
-    if (separate && (scene.width != w || scene.height != h || scene.samples != samples) &&
-        !CreateSurface(scene, w, h, samples)) return false;
-    if (!separate && scene.fbo) DeleteSurface(scene);
-    const auto *external = m_BackBufferTexture ? &textures.at(m_BackBufferTexture) : nullptr;
-    if ((native.width != int(m_Width) || native.height != int(m_Height) ||
-         (external ? native.color != external->name : !native.owned)) &&
-        !CreateSurface(native, m_Width, m_Height, 1, external)) return false;
-    frameOptions = m_Options;
-    m_FrameState.TargetDecided = TRUE;
+    if (!ConfigureWindowTargets(m_Width, m_Height, m_BackBufferTexture)) return false;
     UpdateTargetExtents();
     return true;
 }
@@ -175,29 +235,34 @@ bool CKGLRasterizerContext::EnsureDrawPass()
     return true;
 }
 
-CKBOOL CKGLRasterizerContext::Resize(int x, int y, int width, int height, CKDWORD)
+CKBOOL CKGLRasterizerContext::Resize(int x, int y, int width, int height, CKDWORD flags)
 {
     Access access(*this);
-    if (!access || width <= 0 || height <= 0 || unsigned(width) > caps.MaxTextureSize ||
-        unsigned(height) > caps.MaxTextureSize || m_FrameState.Phase != CKFF_FRAME_IDLE) return FALSE;
+    if (!access || m_FrameState.Open || m_FrameState.Phase != CKFF_FRAME_IDLE ||
+        !ResolveResize(x, y, width, height, flags)) return FALSE;
+    const bool reset = width != int(m_Width) || height != int(m_Height) ||
+                       (m_BackBufferTexture && !(flags & VX_RESIZE_NOSIZE));
+    if (reset && !ConfigureWindowTargets(width, height, 0)) return FALSE;
     m_PosX = x;
     m_PosY = y;
-    if (width == int(m_Width) && height == int(m_Height) && !m_BackBufferTexture) return TRUE;
+    if (!reset) return TRUE;
     m_Width = width;
     m_Height = height;
-    m_BackBufferTexture = 0;
-    m_FrameState.Reset();
+    m_FrameState.NativePresented = FALSE;
     CKViewportData viewport = m_FFP.GetViewport();
     viewport.ViewX = viewport.ViewY = 0;
     viewport.ViewWidth = width;
     viewport.ViewHeight = height;
     m_FFP.SetViewport(viewport);
-    return PrepareFrameTarget();
+    UpdateTargetExtents();
+    return TRUE;
 }
 
 CKBOOL CKGLRasterizerContext::SetOptions(const CKRasterizerOptions *options)
 {
-    if (!options || !CKFFSupportedMSAASamples(options->MSAASamples, m_Created ? caps.MaxMSAASamples : 16))
+    if (context && !Ready()) return FALSE;
+    if (!options || !(m_Created ? SupportsSamples(options->MSAASamples) :
+                      CKFFSupportedMSAASamples(options->MSAASamples, 16)))
         return FALSE;
     SetContextOptions(*options);
     if (m_Created) {
@@ -211,43 +276,56 @@ CKBOOL CKGLRasterizerContext::SetOptions(const CKRasterizerOptions *options)
 CKBOOL CKGLRasterizerContext::SetBackBufferTexture(CKDWORD handle)
 {
     Access access(*this);
-    if (!access || m_FrameState.Open || target) return FALSE;
+    if (!access) return FALSE;
+    if (m_FrameState.Open || m_FrameState.Phase != CKFF_FRAME_IDLE) {
+        Diag(CKRST_DIAG_INVALID_TARGET);
+        return FALSE;
+    }
     if (m_BackBufferTexture == handle) return TRUE;
     if (handle) {
         const auto *desc = m_PublicResources.FindTexture(handle);
         if (!desc || !(desc->Flags & CKRST_TEXTURE_RENDERTARGET) ||
-            desc->Flags & (CKRST_TEXTURE_DEPTHSTENCIL | CKRST_TEXTURE_CUBEMAP | CKRST_TEXTURE_VOLUMEMAP) ||
-            desc->MipMapCount != 1 || CKRSTTextureMSAASamples(desc->Flags) > 1 ||
-            desc->Format.Width != int(m_Width) || desc->Format.Height != int(m_Height)) return FALSE;
+            (desc->Flags & (CKRST_TEXTURE_DEPTHSTENCIL | CKRST_TEXTURE_CUBEMAP | CKRST_TEXTURE_VOLUMEMAP)) ||
+            desc->Depth > 1 || desc->MipMapCount != 1 || CKRSTTextureMSAASamples(desc->Flags) > 1 ||
+            desc->Format.Width != int(m_Width) || desc->Format.Height != int(m_Height) ||
+            (target && target->color == textures.at(handle).name)) {
+            Diag(CKRST_DIAG_INVALID_TARGET);
+            return FALSE;
+        }
     }
-    CKDWORD previous = m_BackBufferTexture;
-    m_BackBufferTexture = handle;
-    m_FrameState.TargetDecided = FALSE;
-    if (PrepareFrameTarget()) return TRUE;
-    m_BackBufferTexture = previous;
-    return FALSE;
+    if (!ConfigureWindowTargets(m_Width, m_Height, handle)) {
+        Diag(CKRST_DIAG_INVALID_TARGET);
+        return FALSE;
+    }
+    UpdateTargetExtents();
+    return TRUE;
 }
 
 CKBOOL CKGLRasterizerContext::SetTargetTexture(CKDWORD handle, int width, int height, CKRST_CUBEFACE face)
 {
     Access access(*this);
-    if (!access || m_FrameState.Phase != CKFF_FRAME_IDLE ||
-        (handle && handle == m_BackBufferTexture)) return FALSE;
+    if (!access) return FALSE;
+    const auto invalid = [&]() -> CKBOOL {
+        Diag(CKRST_DIAG_INVALID_TARGET);
+        return FALSE;
+    };
+    if (m_FrameState.Phase != CKFF_FRAME_IDLE) return invalid();
     CKFFRenderTargetState next;
     Surface *surface = nullptr;
     if (handle) {
         const auto *desc = m_PublicResources.FindTexture(handle);
-        if (!desc) return FALSE;
+        if (!desc || (m_BackBufferTexture && textures.at(handle).name == native.color)) return invalid();
         bool volume = desc->Flags & CKRST_TEXTURE_VOLUMEMAP;
         if ((volume && unsigned(face) >= desc->Depth) ||
             !next.Set(handle, *desc, width, height, volume ? CKRST_CUBEFACE_XPOS : face)) {
-            Diag(CKRST_DIAG_INVALID_TARGET);
-            return FALSE;
+            return invalid();
         }
         next.Face = face;
         surface = &targets[{handle, int(face)}];
         if (!surface->fbo && !CreateSurface(*surface, next.Width, next.Height,
-            CKRSTTextureMSAASamples(desc->Flags), &textures.at(handle), face)) return FALSE;
+            CKRSTTextureMSAASamples(desc->Flags), &textures.at(handle), face)) return invalid();
+    } else if (!m_FrameState.TargetDecided && !ConfigureWindowTargets(m_Width, m_Height, m_BackBufferTexture)) {
+        return invalid();
     }
     if (target) {
         Resolve(*target);
@@ -256,7 +334,6 @@ CKBOOL CKGLRasterizerContext::SetTargetTexture(CKDWORD handle, int width, int he
     target = surface;
     m_TargetState = next;
     m_FrameState.PassOpen = FALSE;
-    if (!PrepareFrameTarget()) return FALSE;
     UpdateTargetExtents();
     return TRUE;
 }
@@ -332,7 +409,12 @@ bool CKGLRasterizerContext::Composite()
 
 CKBOOL CKGLRasterizerContext::BeginOverlayPhase()
 {
-    if (target || m_FrameState.Phase != CKFF_FRAME_IDLE || !Enter()) return FALSE;
+    if (!Ready()) return FALSE;
+    if (target) {
+        Diag(CKRST_DIAG_OVERLAY_ON_TARGET);
+        return FALSE;
+    }
+    if (m_FrameState.Phase != CKFF_FRAME_IDLE || !Enter()) return FALSE;
     if (!PrepareFrameTarget() || !Composite()) { Leave(); return FALSE; }
     m_FrameState.Phase = CKFF_FRAME_OVERLAY;
     BindTarget();
@@ -341,12 +423,19 @@ CKBOOL CKGLRasterizerContext::BeginOverlayPhase()
 
 void CKGLRasterizerContext::FinishFrame()
 {
-    auto &page = PageForDraw();
-    page.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-    page.submission = ++submitted;
+    auto *page = PageForDraw();
+    if (!page) return;
+    page->fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!page->fence) {
+        lost = true;
+        SDL_SetError("OpenGL frame fence creation failed");
+        return;
+    }
+    page->submission = ++submitted;
     gl.Flush();
     m_BufferUses.MarkSubmitted(submitted);
     m_BufferUses.Retire(GetCompletedSubmitId());
+    if (lost) return;
     bound.validBlocks = 0;
     m_FrameState.FinishFrame();
     m_FFP.SetFrameNumber(++m_FrameNumber);
