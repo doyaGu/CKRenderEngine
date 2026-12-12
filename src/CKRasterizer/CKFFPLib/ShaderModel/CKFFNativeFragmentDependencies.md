@@ -66,13 +66,23 @@ are zero.
 
 With a mip chain and the material's limit of two samples, the shader
 reconstructs the direction at the center of the 2×2 pixel quad from first
-derivatives. If that direction stays inside the current face, both gradients
-are projected there. A tie or a change of face keeps the pixel's own
-projection because adjacent faces can exchange their U and V axes.
-The sample midpoint remains at the pixel's original UV.
+derivatives. Both gradients use the center projection when the center
+lies inside the current face. A tie or a degenerate center keeps the
+pixel's projection. The sample midpoint always stays at the pixel's UV.
+
+For power-of-two mip chains, the Metal single-cube programs also use
+the center projection when the quad crosses a face boundary. The first
+endpoint of the major axis determines the orientation of the offset.
+An X/Y transition between that endpoint and the center exchanges U and V.
+The other face pairs keep their axis order. The two diagonals start at
+the top left and top right respectively. Other programs and non-power-of-two
+cubes keep the pixel projection across a face change.
 
 The longest projected gradient among the two axes and normalized diagonals
-determines the tap direction. For a major diameter L and perpendicular
+determines the tap direction. On the Metal path described above, the
+diagonal scale is approximated by 11/16. A four-texel diagonal in an
+Apple M5 Pro seam probe moved each tap about 0.97 texel at 2× anisotropy.
+Other paths use 1/√2. For a major diameter L and perpendicular
 diameter S in texels, the ratio is R = clamp(L / max(S, 1), 1, 2).
 Each tap moves (R − 1) / 4 of the major gradient from the midpoint.
 At 1.5× this puts each center 3/16 texel away for a one-texel minor axis.

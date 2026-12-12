@@ -1,5 +1,13 @@
 // Resolve a face per anisotropic tap. Bilinear and mip filtering within
 // that tap stay on its face, even on hardware with seamless cube sampling.
+float ckCubeFace(float3 v, out bool x, out bool y)
+{
+    float3 a = abs(v);
+    x = a.x > a.y && a.x > a.z;
+    y = !x && a.y > a.z;
+    return x ? v.x : (y ? v.y : v.z);
+}
+
 float2 ckCubeMinor(float3 v, bool x, bool y, float sign)
 {
     return x ? float2(-sign * v.z, -v.y) : (y ? float2(v.x, sign * v.z) : float2(sign * v.x, -v.y));
@@ -43,11 +51,10 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     uint packed = uint(info.w);
     uint levels = ((packed >> CKFF_NATIVE_SAMPLER_MIP_COUNT_SHIFT) &
                    CKFF_NATIVE_SAMPLER_MIP_COUNT_MASK) + 1;
+    bool x, y;
+    float signedMajor = ckCubeFace(direction, x, y);
     float3 axes = abs(direction);
-    bool x = axes.x > axes.y && axes.x > axes.z;
-    bool y = !x && axes.y > axes.z;
     float major = max(max(max(axes.x, axes.y), axes.z), 1.0e-20);
-    float signedMajor = x ? direction.x : (y ? direction.y : direction.z);
     float sign = signedMajor < 0.0 ? -1.0 : 1.0;
     if (levels == 1 && info.y == info.z && info.y != 7.0) {
         // The cheap single-level path cannot change the selected filter/mip.
@@ -84,24 +91,42 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     float pixelSpan = max(length(dx), length(dy));
     if (twoTap) {
         // Use the quad center for the footprint, never for the lookup.
-        // Across a face change the two coordinate frames can swap axes.
-        // In that case keep this pixel's own projected derivatives.
         float2 offset = 0.5 - fmod(floor(gl_FragCoord.xy), 2.0);
         float3 center = direction + dx3 * offset.x + dy3 * offset.y;
-        float m = (x ? center.x : (y ? center.y : center.z)) * sign;
-        float2 st = ckCubeMinor(center, x, y, sign);
+        bool qx = x, qy = y;
+        float qs = sign;
+        bool sharedFace = false;
+#if defined(CKFF_CUBE_COMPACT) || defined(CKFF_CUBE_NO_DISCARD)
+        // Match the native Apple footprint for power-of-two mip chains
+        // in the Metal single-cube variants, even across a face boundary.
+        sharedFace = (width & (width - 1u)) == 0u;
+        if (sharedFace) {
+            qs = ckCubeFace(center, qx, qy) < 0.0 ? -1.0 : 1.0;
+            dxMajor = (qx ? dx3.x : (qy ? dx3.y : dx3.z)) * qs;
+            dyMajor = (qx ? dy3.x : (qy ? dy3.y : dy3.z)) * qs;
+        }
+#endif
+        float m = (qx ? center.x : (qy ? center.y : center.z)) * qs;
+        float2 st = ckCubeMinor(center, qx, qy, qs);
         if (m > 1.0e-20 && all(abs(st) < m)) {
             st /= m;
-            dx = (ckCubeMinor(dx3, x, y, sign) - st * dxMajor) / m * 0.5;
-            dy = (ckCubeMinor(dy3, x, y, sign) - st * dyMajor) / m * 0.5;
+            dx = (ckCubeMinor(dx3, qx, qy, qs) - st * dxMajor) / m * 0.5;
+            dy = (ckCubeMinor(dy3, qx, qy, qs) - st * dyMajor) / m * 0.5;
+        } else {
+            // At a tie or a degenerate center keep the pixel projection.
+            sharedFace = false;
         }
         // DX8 material anisotropy. Check both diagonal directions of the
         // pixel quad as well as its axes. As anisotropy rises from 1 to 2,
         // move each center from the midpoint to a quarter of the major
         // gradient. The minor diameter includes the one-texel lower bound.
-        float2 dp = (dx + dy) * 0.70710678;
-        float2 dm = (dx - dy) * 0.70710678;
-        if (max(length(dp), length(dm)) > max(length(dx), length(dy))) {
+        // Apple diagonal seam probes put the taps at about 97% of the
+        // Euclidean distance. 11/16 approximates that projection scale.
+        float diagonal = sharedFace ? 11.0 / 16.0 : 0.70710678;
+        float2 dp = (dx + dy) * diagonal;
+        float2 dm = (dx - dy) * diagonal;
+        bool rotate = max(length(dp), length(dm)) > max(length(dx), length(dy));
+        if (rotate) {
             dx = dp;
             dy = dm;
         }
@@ -111,6 +136,15 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         if (longest > minor) {
             taps = 2;
             step = (lx > ly ? dx : dy) * (0.5 * (longest / minor - 1.0));
+            if (sharedFace) {
+                // Orient the offset from the first lane of the chosen
+                // axis. The descending diagonal starts at the top right.
+                float3 slope = rotate ? (lx > ly ? dx3 + dy3 : dy3 - dx3)
+                                      : (lx > ly ? dx3 : dy3);
+                bool sx, sy;
+                ckCubeFace(center - slope * 0.5, sx, sy);
+                if ((sx && qy) || (sy && qx)) step = step.yx;
+            }
         }
         // Keep the sampler's anisotropic LOD through the edge transition.
     } else if (filter == 7 && lod > 0.0) {
@@ -152,10 +186,7 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         // local tangent into a different face.
         if (twoTap && span < 0.5 && any(abs(at - 0.5) > 0.5)) {
             float3 ray = ckCubeDirection(at, x, y, sign);
-            float3 a = abs(ray);
-            tx = a.x > a.y && a.x > a.z;
-            ty = !tx && a.y > a.z;
-            float m = tx ? ray.x : (ty ? ray.y : ray.z);
+            float m = ckCubeFace(ray, tx, ty);
             ts = m < 0.0 ? -1.0 : 1.0;
             at = ckCubeMinor(ray, tx, ty, ts) / abs(m) * 0.5 + 0.5;
         }

@@ -143,10 +143,11 @@ exactly. Both moving scenes still fail the strict comparison.
 | 5 | 0 | 0 | 10 | 10 |
 | 30 | 1 | 1 | 10 | 10 |
 | 60 | 1 | 1 | 1 | 1 |
-| 90 | 3 | 75 | 8 | 109 |
-| 120 | 4 | 80 | 4 | 116 |
-| Total | 10 | 158 | 67 | 276 |
-| Previous total (`ca753e5a`) | 16 | 209 | 2035 | 2431 |
+| 90 | 3 | 28 | 8 | 51 |
+| 120 | 4 | 41 | 4 | 71 |
+| Total | 10 | 72 | 67 | 173 |
+| Previous total (`473d1b49`) | 10 | 158 | 67 | 276 |
+| Earlier total (`ca753e5a`) | 16 | 209 | 2035 | 2431 |
 | Earlier total (`30981025`) | 26 | 213 | 3986 | 4775 |
 | Earlier total (`d9143813`) | 1245 | 1245 | 10642 | 10015 |
 
@@ -176,8 +177,15 @@ a mixed pixel only during anisotropic filtering and only when its eight
 neighbors show at least two distinct faces. The strict image comparison
 still counts these pixels. Computing the two-tap footprint at the quad
 center when it lies on the same face reduced the Metal checker counts
-from 157 and 160 to 109 and 116. Of those remaining 225 pixels, 155 also
-differ in the solid scene. The other 70 appear only with the checker.
+from 157 and 160 to 109 and 116.
+
+Extending the Metal projection across faces, orienting the offset from the
+first endpoint of the major axis and using the measured diagonal scale
+reduced the checker counts to 51 and 71. Against `473d1b49`, 70 and 56
+pixels now match, while 12 and 11 newly exceed the threshold. The first
+four checkpoints are unchanged. Of the 122 remaining outliers at frames
+90 and 120, 69 also differ in the solid scene and 53 occur only with the
+checker. The latter include differences in intensity within a single face.
 Keep these captures separate from native Windows measurements.
 
 ## Comparing a build

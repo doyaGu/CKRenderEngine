@@ -3264,6 +3264,75 @@ void CheckMipLodBias(Backend &b)
     printf("  sampler LOD bias and minimum mip select and reset explicit levels: passed\n");
 }
 
+#ifdef CKRE_PIXEL_SDL_GPU
+void CheckMetalCubeFootprint(CKRasterizerContext *ctx, int size)
+{
+    Pixels pixels;
+    const float texel = 2.0f / size;
+    // Supply (Z, Y) in the two-component stream and map it to (1, Y, Z).
+    VxMatrix toDirection = VxMatrix::Identity();
+    toDirection[0][0] = toDirection[2][2] = 0;
+    toDirection[3][0] = toDirection[0][2] = 1;
+    ctx->SetTransformMatrix(VXMATRIX_TEXTURE0, toDirection);
+
+    // The Apple native cube sampler orients the major gradient from its
+    // first endpoint. Moving the same +X/+Y seam from the first to the
+    // second lane exchanges the normal and tangent components of the tap.
+    struct Axis { const char *name; int dx, dy; };
+    const Axis axes[] = {{"horizontal", 1, 0}, {"vertical", 0, 1},
+                         {"top left to bottom right", 1, 1}, {"top right to bottom left", -1, 1}};
+    for (const auto &axis : axes) {
+        const bool diagonal = axis.dx && axis.dy;
+        const float distance = diagonal ? 0.7f : 0.5f;
+        // Exercise both Metal single-cube programs with the same white vertices.
+        ctx->SetRenderState(VXRENDERSTATE_SHADEMODE, diagonal ? VXSHADE_FLAT : VXSHADE_GOURAUD);
+        for (int lane = 0; lane < 2; ++lane) {
+            const int column = (axis.dx < 0 ? 1 : 0) + lane * axis.dx;
+            const int row = lane * axis.dy;
+            float coords[3][4] = {};
+            for (int i = 0; i < 3; ++i) {
+                const float x = kCenterTriangle[i].x * (kWidth / 2) - column;
+                const float y = -kCenterTriangle[i].y * (kHeight / 2) - row;
+                const float offset = (x * axis.dx + y * axis.dy) * (lane ? -1.f : 1.f);
+                coords[i][0] = 2.5f * offset * texel;
+                coords[i][1] = 1.0f + (1.5f * offset - distance) * texel;
+            }
+            RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+                TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords),
+                          "draw across adjacent cube faces");
+            }, pixels);
+            CKBYTE bgra[4];
+            GetPixel(pixels, kWidth / 2 + column, kHeight / 2 + row, bgra);
+            const unsigned expected = lane ? (32 + 96) / 2 : 32;
+            TestCheckf(bgra[1] == expected, "%s cube lane %d expected green %u, got %u",
+                       axis.name, lane, expected, unsigned(bgra[1]));
+        }
+    }
+    ctx->SetRenderState(VXRENDERSTATE_SHADEMODE, VXSHADE_GOURAUD);
+
+    // A four-texel diagonal moves each tap about 0.97 texel. Both
+    // distances are inside the one-texel Euclidean approximation.
+    for (float distance : {0.95f, 0.99f}) {
+        float coords[3][4] = {};
+        for (int i = 0; i < 3; ++i) {
+            const float x = kCenterTriangle[i].x * (kWidth / 2);
+            const float y = -kCenterTriangle[i].y * (kHeight / 2);
+            coords[i][1] = 1.0f - (distance + 2.828427f * (x + y)) * texel;
+        }
+        RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+            TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords),
+                      "draw diagonal cube footprint");
+        }, pixels);
+        CKBYTE bgra[4];
+        GetPixel(pixels, kWidth / 2, kHeight / 2, bgra);
+        const unsigned expected = distance < 0.97f ? (32 + 96) / 2 : 32;
+        TestCheckf(bgra[1] == expected, "diagonal cube at %.2f texel expected green %u, got %u",
+                   distance, expected, unsigned(bgra[1]));
+    }
+    ctx->SetTransformMatrix(VXMATRIX_TEXTURE0, VxMatrix::Identity());
+}
+#endif
+
 void CheckCubeBoundaries(Backend &b)
 {
     auto *ctx = b.Context;
@@ -3397,22 +3466,24 @@ void CheckCubeBoundaries(Backend &b)
                    "patched cube mip expected independent face averages, got %u/%u",
                    unsigned(bgra[2]), unsigned(bgra[0]));
     }
+    auto replaceWithSolidCube = [&](int size) {
+        ctx->SetTexture(0, 0);
+        TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE), "delete previous cube");
+        desc.Format.Width = desc.Format.Height = size;
+        desc.Format.BytesPerLine = size * 4;
+        TestCheck(ctx->CreateTexture(&desc, &texture), "create anisotropic cube");
+        for (int face = 0; face < 6; ++face) {
+            std::vector<CKDWORD> texels(size * size, 0xff000000u | ((face + 1) * 32u << 8));
+            VxImageDescEx image = desc.Format;
+            image.Image = reinterpret_cast<CKBYTE *>(texels.data());
+            TestCheck(ctx->LoadTexture(texture, image, 0, CKRST_CUBEFACE(face), nullptr),
+                      "upload solid cube face");
+        }
+        ctx->SetTexture(texture, 0);
+    };
     // A non-power-of-two cube also exercises GL's software footprint
     // when the driver has native anisotropy.
-    ctx->SetTexture(0, 0);
-    TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE), "delete checker cube");
-    desc.Format.Width = desc.Format.Height = 6;
-    desc.Format.BytesPerLine = 24;
-    TestCheck(ctx->CreateTexture(&desc, &texture), "create anisotropic cube");
-    for (int face = 0; face < 6; ++face) {
-        CKDWORD texels[36];
-        for (auto &pixel : texels) pixel = 0xff000000u | ((face + 1) * 32u << 8);
-        VxImageDescEx image = desc.Format;
-        image.Image = reinterpret_cast<CKBYTE *>(texels);
-        TestCheck(ctx->LoadTexture(texture, image, 0, CKRST_CUBEFACE(face), nullptr),
-                  "upload solid cube face");
-    }
-    ctx->SetTexture(texture, 0);
+    replaceWithSolidCube(6);
     // A 1.5:1 footprint puts the two centers 3/16 texel from the
     // midpoint. The +Y tap crosses a seam 0.06 texel away, but not one
     // 0.21 texel away. Check both gradient signs and both sides of the limit.
@@ -3441,6 +3512,13 @@ void CheckCubeBoundaries(Backend &b)
     // At the quad center it is 1.5 / 1.125^2, so neither tap reaches +Y.
     checkTap(-0.5f, 0.12f, (32 + 96) / 2);
     checkTap(-0.5f, 0.12f, 32, 0.25f);
+#ifdef CKRE_PIXEL_SDL_GPU
+    if (static_cast<CKSdlGpuRasterizerContext *>(ctx)->GetShaderFormatForTests() == SDL_GPU_SHADERFORMAT_MSL) {
+        constexpr int size = 128;
+        replaceWithSolidCube(size);
+        CheckMetalCubeFootprint(ctx, size);
+    }
+#endif
     ctx->ResetTextureStages(0, 1);
     TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE), "delete anisotropic cube");
 }
