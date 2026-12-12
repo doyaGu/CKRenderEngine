@@ -654,11 +654,24 @@ struct Reference {
             gradients[a][i] = ((i==0 ? su:sv)*Derivative(c[i==0 ? u:v], a) - projected[i]*(Derivative(c[axis],a)*sign))/major*0.5f;
         const int packed = Truncate(info.w), mipFilter = packed & 15;
         const float minMip = float((packed >> 12) & 31);
-        if (info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0) {
+        const bool native = info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0;
+        const bool pair = native && ((packed >> 4) & 255) == 2 && texture.Levels > 1;
+        auto span = [](const float d[2][2]) {
+            return std::fmax(Length(d[0][0], d[0][1]), Length(d[1][0], d[1][1]));
+        };
+        if (pair) {
+            float diagonal[2][2];
+            for (int i = 0; i < 2; ++i) {
+                diagonal[0][i] = (gradients[0][i] + gradients[1][i]) * 0.70710678f;
+                diagonal[1][i] = (gradients[0][i] - gradients[1][i]) * 0.70710678f;
+            }
+            if (span(diagonal) > span(gradients))
+                std::memcpy(gradients, diagonal, sizeof(gradients));
+        }
+        if (native) {
             const float margin = std::fmin(std::fmin(uv[0], 1 - uv[0]), std::fmin(uv[1], 1 - uv[1]));
-            const float span = std::fmax(Length(gradients[0][0], gradients[0][1]),
-                                         Length(gradients[1][0], gradients[1][1]));
-            if (margin * texture.Size[0] > 1 + span * texture.Size[0]) {
+            const float footprint = span(gradients) * texture.Size[0];
+            if (margin * texture.Size[0] > (pair ? std::fmax(0.5f, footprint) : 1 + footprint)) {
                 float rgba[4];
                 TexelHash(CKJIT_OP_SAMPLE, (uint32_t)slot, CKJIT_SAMPLER_CUBE).Add(c, 3).Add(&bias, 1).Color(rgba);
                 return {rgba[0], rgba[1], rgba[2], rgba[3]};
@@ -668,7 +681,18 @@ struct Reference {
         const int filter = Truncate(lod>0 ? info.y:info.z);
         int taps=1;
         float step[2] = {};
-        if (filter==7 && lod>0) {
+        if (pair) {
+            const float w = float(texture.Size[0]);
+            const float x = Length(gradients[0][0]*w, gradients[0][1]*w);
+            const float y = Length(gradients[1][0]*w, gradients[1][1]*w);
+            const float majorDiameter = std::fmax(x,y);
+            const float minorDiameter = std::fmax(1.f, std::fmax(std::fmin(x,y), majorDiameter*0.5f));
+            if (majorDiameter > minorDiameter) {
+                taps = 2;
+                for (int i=0; i<2; ++i)
+                    step[i] = gradients[x>y ? 0:1][i] * ((majorDiameter-minorDiameter)/majorDiameter);
+            }
+        } else if (filter==7 && lod>0) {
             const float lx = Length(gradients[0][0]*texture.Size[0],gradients[0][1]*texture.Size[0]);
             const float ly = Length(gradients[1][0]*texture.Size[0],gradients[1][1]*texture.Size[0]);
             const float longest = std::fmax(lx,ly), limit = Clamp(float((packed>>4)&255),1,16);
@@ -684,15 +708,34 @@ struct Reference {
         Float4 sum=Splat(0);
         for (int t=0;t<taps;++t) {
             const float offset=float(t)-float(taps-1)*0.5f;
-            const float at[2] = {uv[0]+offset*step[0],uv[1]+offset*step[1]};
+            float at[2] = {uv[0]+offset*step[0],uv[1]+offset*step[1]};
+            int face = axis;
+            float faceSign = sign;
+            if (pair && span(gradients) < 0.5f &&
+                (std::fabs(at[0]-0.5f)>0.5f || std::fabs(at[1]-0.5f)>0.5f)) {
+                float ray[3];
+                ray[axis] = sign;
+                ray[u] = su*(2*at[0]-1);
+                ray[v] = sv*(2*at[1]-1);
+                face = 2;
+                for (int i=1; i>=0; --i)
+                    if (std::fabs(ray[i]) > std::fabs(ray[face])) face = i;
+                faceSign = ray[face] < 0 ? -1.f : 1.f;
+                const float sx = face == 0 ? -faceSign : face == 1 ? 1.f : faceSign;
+                const float sy = face == 1 ? faceSign : -1.f;
+                at[0] = sx*ray[face == 0 ? 2 : 0]/std::fabs(ray[face])*0.5f+0.5f;
+                at[1] = sy*ray[face == 1 ? 2 : 1]/std::fabs(ray[face])*0.5f+0.5f;
+            }
             const auto level = [&](int mip) {
                 const float size=float(MipExtent(texture,0,mip));
                 const float scaled[2] = {at[0]*size-(filter==1 ? 0.0f:0.5f),at[1]*size-(filter==1 ? 0.0f:0.5f)};
                 const float base[2] = {std::floor(scaled[0]),std::floor(scaled[1])};
                 const auto sample = [&](float x, float y) {
-                    float direction[3]; direction[axis]=sign;
-                    direction[u]=su*(((Clamp(base[0]+x,0,size-1)+0.5f)/size)*2-1);
-                    direction[v]=sv*(((Clamp(base[1]+y,0,size-1)+0.5f)/size)*2-1);
+                    float direction[3]; direction[face]=faceSign;
+                    direction[face == 0 ? 2 : 0] = (face == 0 ? -faceSign : face == 1 ? 1.f : faceSign) *
+                        (((Clamp(base[0]+x,0,size-1)+0.5f)/size)*2-1);
+                    direction[face == 1 ? 2 : 1] = (face == 1 ? faceSign : -1.f) *
+                        (((Clamp(base[1]+y,0,size-1)+0.5f)/size)*2-1);
                     float rgba[4], levelValue=float(mip);
                     TexelHash(CKJIT_OP_SAMPLE_LEVEL,(uint32_t)slot,CKJIT_SAMPLER_CUBE).Add(direction,3).Add(&levelValue,1).Color(rgba);
                     return Float4{rgba[0],rgba[1],rgba[2],rgba[3]};
@@ -2557,10 +2600,19 @@ void TestCubeFiltering() {
         float *info = fragment.Uniforms[ROW_SAMPLER_INFO + slot];
         info[1] = VXTEXTUREFILTER_ANISOTROPIC;
         info[2] = VXTEXTUREFILTER_LINEAR;
-        for (int minimum : {0, 1}) {
-            info[3] = float(CKFFPackNativeSamplerLod(7, 2, minimum, 8));
+        struct Case { int taps, minimum; float bias; };
+        const Case cases[] = {{2, 0, 0}, {2, 1, 0}, {2, 0, 0.75f}, {8, 0, 0}};
+        for (const auto &state : cases) {
+            fragment.Uniforms[ROW_BUMP_ENV + 1][2] = state.bias;
+            info[3] = float(CKFFPackNativeSamplerLod(7, state.taps, state.minimum, 8));
             CKJitFragmentShader shader;
             TestCheck(Compile(DrawKey(program, fragment), layout, shader), "compile cube material");
+            XArray<uint32_t> spirv;
+            TestCheck(CKJitEmitSpirv(shader, kLayout, spirv) && spirv.Size() > 0, "emit cube SPIR-V");
+#if CKRE_ENABLE_DIRECTX
+            XArray<uint32_t> dxbc;
+            TestCheck(CKJitEmitDxbc(shader, kLayout, dxbc) && dxbc.Size() > 0, "emit cube DXBC");
+#endif
             // Cross a tie in both directions on each pair of faces.
             for (int axis = 0; axis < 3; ++axis) {
                 for (float minor : {-1.01f, -1.f, -0.99f, 0.f, 0.99f, 1.f, 1.01f}) {

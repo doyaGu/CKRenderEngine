@@ -471,6 +471,7 @@ private:
             return Level2D(sampler, uv, mip, filtered);
         return Level3D(sampler, uv, mip, filtered);
     }
+    CKJitValue CubeDirection(const ShaderSampler &sampler, CKJitValue coord);
     CKJitValue LevelCube(const ShaderSampler &sampler, CKJitValue uv, CKJitValue mip, CKJitValue filtered);
     CKJitValue Level2D(const ShaderSampler &sampler, CKJitValue uv, CKJitValue mip, CKJitValue filtered);
     CKJitValue Level3D(const ShaderSampler &sampler, CKJitValue uvw, CKJitValue mip, CKJitValue filtered);
@@ -727,7 +728,7 @@ CKJitValue NativeFragmentCompiler::SampleTexture(CKDWORD stage) {
                      : m_B.Swizzle(color, "xxxx");
 }
 
-// Face-local cube filtering, matching native_cube_sampling.hlsli. The
+// Cube filtering, matching native_cube_sampling.hlsli. The
 // original direction supplies LOD and projected gradients before addressing.
 CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue direction, CKJitValue lodBias) {
     const CKJitValue info = Uniform(m_Rows.SamplerInfo, slot);
@@ -760,15 +761,15 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     m_B.Else({ordinary});
     // Apply the face's orientation before taking floor in LevelCube; a sign
     // flip after choosing a texel changes nearest-filter boundary ties.
-    const auto minor = [&](CKJitValue v) {
+    const auto minor = [&](CKJitValue v, CKJitValue faceX, CKJitValue faceY, CKJitValue s) {
         const CKJitValue a = m_B.Component(v, 0), b = m_B.Component(v, 1), c = m_B.Component(v, 2);
-        return m_B.Select(x, m_B.Construct({m_B.Neg(m_B.Mul(sign, c)), m_B.Neg(b)}),
-            m_B.Select(y, m_B.Construct({a, m_B.Mul(sign, c)}), m_B.Construct({m_B.Mul(sign, a), m_B.Neg(b)})));
+        return m_B.Select(faceX, m_B.Construct({m_B.Neg(m_B.Mul(s, c)), m_B.Neg(b)}),
+            m_B.Select(faceY, m_B.Construct({a, m_B.Mul(s, c)}), m_B.Construct({m_B.Mul(s, a), m_B.Neg(b)})));
     };
-    const CKJitValue projected = m_B.Div(minor(direction), divisor);
+    const CKJitValue projected = m_B.Div(minor(direction, x, y, sign), divisor);
     const CKJitValue uv = m_B.Add(m_B.Mul(projected, m_B.Float(0.5f)), m_B.Float(0.5f));
     const auto gradient = [&](CKJitValue v) {
-        return m_B.Mul(m_B.Div(m_B.Sub(minor(v), m_B.Mul(projected, m_B.Mul(axis(v), sign))), divisor), m_B.Float(0.5f));
+        return m_B.Mul(m_B.Div(m_B.Sub(minor(v, x, y, sign), m_B.Mul(projected, m_B.Mul(axis(v), sign))), divisor), m_B.Float(0.5f));
     };
     const CKJitValue dx = gradient(m_B.Ddx(direction)), dy = gradient(m_B.Ddy(direction));
     ShaderSampler sampler;
@@ -779,28 +780,76 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     sampler.MinMip = m_B.IntToFloat(Bits(packed, CKFF_NATIVE_SAMPLER_MIN_MIP_SHIFT, CKFF_NATIVE_SAMPLER_MIN_MIP_MASK));
     sampler.MaxAnisotropy = m_B.Min(m_B.IntToFloat(Bits(packed,
         CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT, CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK)), m_B.Float(16));
-    const FilterTaps taps = PlanTaps2D(info, m_B.Splat(size, 2), dx, dy,
-        m_B.CalcLod(slot, CKJIT_SAMPLER_CUBE, direction), lodBias, sampler.MinMip, sampler.MaxAnisotropy, false);
-    CKJitValue sum;
-    const CKJitValue tap = m_B.Loop(taps.Count, 16, {m_B.Float4(0,0,0,0)}, &sum);
-    const CKJitValue offset = m_B.Mul(m_B.Sub(m_B.IntToFloat(tap), taps.Center), taps.Step);
-    const CKJitValue color = Mips(sampler, m_B.Add(uv, offset), taps.Lod, taps.Filtered);
-    const CKJitValue result = m_B.Div(m_B.EndLoop(m_B.Add(sum, color)), taps.Total);
-    // Match the DX8 anisotropic material path in native_cube_sampling.hlsli.
-    // Only sampler state controls the branch around the implicit lookup.
+    const CKJitValue implicit = m_B.CalcLod(slot, CKJIT_SAMPLER_CUBE, direction);
     const CKJitValue native = m_B.And(
         m_B.And(m_B.Equal(m_B.Component(info, 1), m_B.Float(7)), m_B.Equal(m_B.Component(info, 2), m_B.Float(2))),
         m_B.And(m_B.IntEqual(sampler.MipFilter, m_B.Int(7)),
                 m_B.And(m_B.Equal(sampler.MinMip, m_B.Float(0)), m_B.Equal(lodBias, m_B.Float(0)))));
+    const CKJitValue twoTap = m_B.And(native, m_B.And(m_B.Equal(sampler.MaxAnisotropy, m_B.Float(2)),
+                                                       m_B.IntGreater(levels, m_B.Int(1))));
+    // Only uniform sampler state can guard the implicit lookup. Use the
+    // result directly in the interior and skip the explicit mip loop.
     m_B.If(native);
-    const CKJitValue nativeColor = m_B.Sample(slot, CKJIT_SAMPLER_CUBE, direction, lodBias);
+    m_B.Else({m_B.Sample(slot, CKJIT_SAMPLER_CUBE, direction, lodBias)});
+    const CKJitValue nativeColor = m_B.EndIf(m_B.Float4(0,0,0,0));
+
+    const CKJitValue half = m_B.Float(0.5f), one = m_B.Float(1);
+    const CKJitValue axisSpan = m_B.Max(m_B.Length(dx), m_B.Length(dy));
+    m_B.If(twoTap);
+    const CKJitValue dp = m_B.Mul(m_B.Add(dx, dy), m_B.Float(0.70710678f));
+    const CKJitValue dm = m_B.Mul(m_B.Sub(dx, dy), m_B.Float(0.70710678f));
+    const CKJitValue diagonal = m_B.Max(m_B.Length(dp), m_B.Length(dm));
+    const CKJitValue rotate = m_B.Greater(diagonal, axisSpan);
+    const CKJitValue u = m_B.Select(rotate, dp, dx), v = m_B.Select(rotate, dm, dy);
+    const CKJitValue lx = m_B.Length(m_B.Mul(u, size)), ly = m_B.Length(m_B.Mul(v, size));
+    const CKJitValue longest = m_B.Max(lx, ly);
+    const CKJitValue diameter = m_B.Max(one, m_B.Max(m_B.Min(lx, ly), m_B.Mul(longest, half)));
+    const CKJitValue pair = m_B.Greater(longest, diameter);
+    const CKJitValue separation = m_B.Div(m_B.Max(m_B.Float(0), m_B.Sub(longest, diameter)), m_B.Max(one, longest));
+    const CKJitValue step = m_B.Mul(m_B.Select(m_B.Greater(lx, ly), u, v), separation);
+    m_B.Else({m_B.Select(pair, m_B.Int(2), m_B.Int(1)), step, m_B.Max(implicit, m_B.Float(0)),
+              m_B.Max(axisSpan, diagonal), m_B.Bool(true)});
+    const FilterTaps ordinaryTaps = PlanTaps2D(info, m_B.Splat(size, 2), dx, dy,
+        implicit, lodBias, sampler.MinMip, sampler.MaxAnisotropy, false);
+    CKJitValue plan[5];
+    m_B.EndIf({ordinaryTaps.Count, ordinaryTaps.Step, ordinaryTaps.Lod, axisSpan, ordinaryTaps.Filtered}, plan);
+    const CKJitValue count = plan[0], span = plan[3];
+    const CKJitValue footprint = m_B.Mul(size, span);
     const CKJitValue margins = m_B.Min(uv, m_B.Sub(m_B.Float2(1, 1), uv));
     const CKJitValue edge = m_B.Mul(size, m_B.Min(m_B.Component(margins, 0), m_B.Component(margins, 1)));
-    const CKJitValue span = m_B.Mul(size, m_B.Max(m_B.Length(dx), m_B.Length(dy)));
-    const CKJitValue insideFace = m_B.Greater(edge, m_B.Add(m_B.Float(1), span));
-    m_B.Else({m_B.Select(insideFace, nativeColor, result)});
-    const CKJitValue filtered = m_B.EndIf(result);
-    return m_B.EndIf(filtered);
+    const CKJitValue margin = m_B.Select(twoTap, m_B.Max(half, footprint), m_B.Add(one, footprint));
+    m_B.If(m_B.And(native, m_B.Greater(edge, margin)));
+    m_B.Else({nativeColor});
+    const CKJitValue center = m_B.Mul(m_B.IntToFloat(m_B.IntSub(count, m_B.Int(1))), half);
+    CKJitValue sum;
+    const CKJitValue tap = m_B.Loop(count, 16, {m_B.Float4(0,0,0,0)}, &sum);
+    const CKJitValue offset = m_B.Mul(m_B.Sub(m_B.IntToFloat(tap), center), plan[1]);
+    const CKJitValue point = m_B.Add(uv, offset);
+    const CKJitValue outside = m_B.Any(m_B.Greater(m_B.Abs(m_B.Sub(point, half)), half));
+    m_B.If(m_B.And(m_B.And(twoTap, m_B.Less(span, half)), outside));
+    const CKJitValue ray = CubeDirection(sampler, m_B.Sub(m_B.Mul(point, m_B.Float(2)), one));
+    const CKJitValue a = m_B.Abs(ray);
+    const CKJitValue rx = m_B.Component(a, 0), ry = m_B.Component(a, 1), rz = m_B.Component(a, 2);
+    const CKJitValue tx = m_B.And(m_B.Greater(rx, ry), m_B.Greater(rx, rz));
+    const CKJitValue ty = m_B.And(m_B.Not(tx), m_B.Greater(ry, rz));
+    const CKJitValue m = m_B.Select(tx, m_B.Component(ray, 0), m_B.Select(ty, m_B.Component(ray, 1), m_B.Component(ray, 2)));
+    const CKJitValue ts = m_B.Select(m_B.Less(m, m_B.Float(0)), m_B.Float(-1), one);
+    const CKJitValue projectedTap = m_B.Div(minor(ray, tx, ty, ts), m_B.Abs(m));
+    m_B.Else({tx, ty, ts, m_B.Add(m_B.Mul(projectedTap, half), half)});
+    CKJitValue face[4];
+    m_B.EndIf({x, y, sign, point}, face);
+    sampler.CubeX = face[0]; sampler.CubeY = face[1]; sampler.CubeSign = face[2];
+    const CKJitValue color = Mips(sampler, face[3], plan[2], plan[4]);
+    const CKJitValue result = m_B.Div(m_B.EndLoop(m_B.Add(sum, color)), m_B.IntToFloat(count));
+    const CKJitValue sample = m_B.EndIf(result);
+    return m_B.EndIf(sample);
+}
+
+CKJitValue NativeFragmentCompiler::CubeDirection(const ShaderSampler &sampler, CKJitValue coord) {
+    const CKJitValue u = m_B.Component(coord, 0), v = m_B.Component(coord, 1), sign = sampler.CubeSign;
+    return m_B.Select(sampler.CubeX, m_B.Construct({sign, m_B.Neg(v), m_B.Neg(m_B.Mul(sign, u))}),
+        m_B.Select(sampler.CubeY, m_B.Construct({u, sign, m_B.Mul(sign, v)}),
+                   m_B.Construct({m_B.Mul(sign, u), m_B.Neg(v), sign})));
 }
 
 CKJitValue NativeFragmentCompiler::LevelCube(const ShaderSampler &sampler, CKJitValue uv,
@@ -812,10 +861,7 @@ CKJitValue NativeFragmentCompiler::LevelCube(const ShaderSampler &sampler, CKJit
     const auto tap = [&](float u, float v) {
         const CKJitValue p = m_B.Min(m_B.Max(m_B.Add(base, m_B.Float2(u,v)), m_B.Float(0)), m_B.Sub(extent, m_B.Float(1)));
         const CKJitValue coord = m_B.Sub(m_B.Mul(m_B.Div(m_B.Add(p, m_B.Float(0.5f)), extent), m_B.Float(2)), m_B.Float(1));
-        const CKJitValue cu = m_B.Component(coord, 0), cv = m_B.Component(coord, 1), sign = sampler.CubeSign;
-        const CKJitValue direction = m_B.Select(sampler.CubeX, m_B.Construct({sign, m_B.Neg(cv), m_B.Neg(m_B.Mul(sign, cu))}),
-            m_B.Select(sampler.CubeY, m_B.Construct({cu, sign, m_B.Mul(sign, cv)}),
-                       m_B.Construct({m_B.Mul(sign, cu), m_B.Neg(cv), sign})));
+        const CKJitValue direction = CubeDirection(sampler, coord);
         return m_B.SampleLevel(sampler.Slot, sampler.Dim, direction, m_B.IntToFloat(mip));
     };
     const CKJitValue a = tap(0,0);

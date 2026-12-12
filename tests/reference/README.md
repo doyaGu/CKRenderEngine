@@ -132,25 +132,33 @@ bin/ckre_scene_capture --render-engine-dir <engines> --rasterizer opengl \
   --require-all --threshold 2 --min-pass 1
 ```
 
-The table counts pixels exceeding 2/255 on macOS. No pixels are masked.
-These two moving scenes still fail strict comparison. The static sphere
-matches the DX8 frame exactly on both backends.
+The table counts pixels exceeding 2/255 at 640×480 on an Apple M5 Pro.
+The comparison uses every pixel. Both rasterizers match the static sphere
+exactly. Both moving scenes still fail the strict comparison.
 
-| Frame | Solid faces, both backends | Checker, OpenGL | Checker, SDL_GPU Metal |
-| --- | ---: | ---: | ---: |
-| 1 | 1 | 612 | 683 |
-| 5 | 0 | 2340 | 1932 |
-| 30 | 1 | 597 | 663 |
-| 60 | 1 | 1316 | 959 |
-| 90 | 561 | 2793 | 2793 |
-| 120 | 681 | 2984 | 2985 |
+| Frame | Solid, OpenGL | Solid, SDL_GPU Metal | Checker, OpenGL | Checker, SDL_GPU Metal |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1 | 1 | 304 | 493 |
+| 5 | 0 | 0 | 1123 | 1118 |
+| 30 | 1 | 1 | 299 | 512 |
+| 60 | 1 | 1 | 458 | 462 |
+| 90 | 12 | 88 | 877 | 1049 |
+| 120 | 11 | 122 | 925 | 1141 |
+| Total | 26 | 213 | 3986 | 4775 |
+| Before this change (`d9143813`) | 1245 | 1245 | 10642 | 10015 |
 
 At frame 1 the solid sphere selects a different face at (266,189). Frames
-30 and 60 each differ at one silhouette pixel. The Wine driver mixes face
-colors at 560 pixels in frame 90 and 681 in frame 120. The renderer keeps
-each footprint on its selected face. The checker also exposes differences
-in texel and mip selection. Preserve these captures separately from native
-Windows measurements.
+30 and 60 each differ at one silhouette pixel. The checker also reveals
+differences in texel selection and transitions between mip levels, most
+visibly with nearest magnification and trilinear minification at frame 5.
+
+In the anisotropic phase, the Wine captures contain 560 mixed face colors
+at frame 90 and 681 at frame 120. Two samples can land on different faces.
+Each sample still filters within its own face. The procedural check allows
+a mixed pixel only during anisotropic filtering and only when its eight
+neighbors show at least two distinct faces. The strict image comparison
+still counts these pixels. Differences in tap placement remain near seams.
+Keep these captures separate from native Windows measurements.
 
 ## Comparing a build
 

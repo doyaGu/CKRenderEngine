@@ -442,7 +442,8 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     if (!draw.ProgramContext || !draw.Textures || !draw.Constants) return false;
     const auto &key = draw.ProgramContext->ShaderKey;
     const bool clip = key.VS.GetVertexClipping();
-    auto *program = SelectProgram(key.VS.GetHasPositionT(), clip, *draw.Textures);
+    auto *program = SelectProgram(key.VS.GetHasPositionT(), clip, *draw.Textures,
+                                  CKFFCubeWithoutDiscard(key));
     if (!program) return false;
     BindProgram(program->name);
     if (bound.clips != int(clip)) {

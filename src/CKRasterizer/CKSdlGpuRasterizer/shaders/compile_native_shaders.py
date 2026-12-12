@@ -70,6 +70,8 @@ SHADERS += [(name + "_depth_clamp", source, clipping, compare_count, sampler_lay
             for name, source, clipping, compare_count, sampler_layout in SHADERS
             if source == "fs_ff_stage" or
             (source in ("vs_ff_3d", "vs_ff_positiont") and not clipping)]
+# Append the single-cube specialization without renumbering existing artifacts.
+SHADERS.append(("fs_ff_stage_cube_no_discard_native", "fs_ff_stage", False, 0, 0))
 DXBC_SHADERS = [name for name, source, _, _, _ in SHADERS
                 if source in ("vs_ff_3d", "vs_ff_positiont") and not name.endswith("_depth_clamp")]
 def varying_type(name: str) -> str:
@@ -248,6 +250,8 @@ def make_source(shader_name: str, source: str, clipping: bool,
                        ("\n" + HERE.joinpath("dxbc_vertex_math.hlsli").read_text(encoding="utf-8")
                         if source == "vs_ff_3d" else ""),
                        uniform_declaration(source), *declarations,
+                       *(["#define CKFF_CUBE_NO_DISCARD 1"]
+                         if base_name == "fs_ff_stage_cube_no_discard_native" else []),
                        source_body(SHARED / f"{source}.sc"), *entry])
 
 

@@ -1,5 +1,5 @@
-// Face-local filtering. Derivatives use the original direction before any
-// addressing; all taps and mips stay on the center sample's selected face.
+// Resolve a face per anisotropic tap. Bilinear and mip filtering within
+// that tap stay on its face, even on hardware with seamless cube sampling.
 float2 ckCubeMinor(float3 v, bool x, bool y, float sign)
 {
     return x ? float2(-sign * v.z, -v.y) : (y ? float2(v.x, sign * v.z) : float2(sign * v.x, -v.y));
@@ -69,21 +69,49 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     float minMip = float((packed >> CKFF_NATIVE_SAMPLER_MIN_MIP_SHIFT) &
                          CKFF_NATIVE_SAMPLER_MIN_MIP_MASK);
     float lod = max(image.CalculateLevelOfDetailUnclamped(state, direction) + bias, minMip);
+    uint mipFilter = (packed >> CKFF_NATIVE_SAMPLER_MIP_FILTER_SHIFT) &
+                     CKFF_NATIVE_SAMPLER_MIP_FILTER_MASK;
+    float tapLimit = clamp(float((packed >> CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT) &
+                                 CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK), 1.0, 16.0);
+    bool native = info.y == 7.0 && info.z == 2.0 && mipFilter == 7 && minMip == 0.0 && bias == 0.0;
+    bool twoTap = native && tapLimit == 2.0 && levels > 1;
     uint filter = uint(lod > 0.0 ? info.y : info.z);
     uint taps = 1;
     float2 step = 0.0;
-    if (filter == 7 && lod > 0.0) {
+    if (twoTap) {
+        // DX8 material anisotropy. Check both diagonal directions of the
+        // pixel quad as well as its axes. The two linear footprints already
+        // cover the minor diameter, so separate their centers by the rest.
+        float2 dp = (dx + dy) * 0.70710678;
+        float2 dm = (dx - dy) * 0.70710678;
+        if (max(length(dp), length(dm)) > max(length(dx), length(dy))) {
+            dx = dp;
+            dy = dm;
+        }
         float lx = length(dx * float(width)), ly = length(dy * float(width));
         float longest = max(lx, ly);
-        float tapLimit = clamp(float((packed >> CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT) &
-                                     CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK), 1.0, 16.0);
+        float minor = max(1.0, max(min(lx, ly), longest * 0.5));
+        if (longest > minor) {
+            taps = 2;
+            step = (lx > ly ? dx : dy) * ((longest - minor) / longest);
+        }
+        // Keep the sampler's anisotropic LOD through the edge transition.
+    } else if (filter == 7 && lod > 0.0) {
+        float lx = length(dx * float(width)), ly = length(dy * float(width));
+        float longest = max(lx, ly);
         float minor = max(min(lx, ly), longest / tapLimit);
         taps = uint(clamp(ceil(longest / max(minor, 1.0)), 1.0, tapLimit));
         step = (lx > ly ? dx : dy) / float(taps);
         lod = max(log2(max(minor, 1.0)) + bias, minMip);
     }
-    uint mipFilter = (packed >> CKFF_NATIVE_SAMPLER_MIP_FILTER_SHIFT) &
-                     CKFF_NATIVE_SAMPLER_MIP_FILTER_MASK;
+    float span = max(length(dx), length(dy));
+    if (native) {
+        // The implicit lookup must execute uniformly across the quad.
+        float4 nativeColor = image.SampleBias(state, direction, bias);
+        float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * float(width);
+        float margin = twoTap ? max(0.5, span * float(width)) : 1.0 + span * float(width);
+        if (edge > margin) return nativeColor;
+    }
     lod = mipFilter == 0 ? 0.0 : clamp(lod, 0.0, float(levels - 1));
     bool blend = mipFilter == 2 || mipFilter == 7;
     uint lower = uint(floor(blend ? lod : lod + 0.5));
@@ -91,18 +119,23 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     float4 sum = 0.0;
     [loop] for (uint tap = 0; tap < taps; ++tap) {
         float2 at = uv + (float(tap) - float(taps - 1) * 0.5) * step;
-        float4 color = ckCubeLevel(image, state, at, lower, filter != 1, x, y, sign);
-        if (blend) color = lerp(color, ckCubeLevel(image, state, at, upper, filter != 1, x, y, sign), frac(lod));
+        bool tx = x, ty = y;
+        float ts = sign;
+        // At a grazing silhouette the differential can span more than
+        // the distance from face center to edge. Do not extrapolate that
+        // local tangent into a different face.
+        if (twoTap && span < 0.5 && any(abs(at - 0.5) > 0.5)) {
+            float3 ray = ckCubeDirection(at, x, y, sign);
+            float3 a = abs(ray);
+            tx = a.x > a.y && a.x > a.z;
+            ty = !tx && a.y > a.z;
+            float m = tx ? ray.x : (ty ? ray.y : ray.z);
+            ts = m < 0.0 ? -1.0 : 1.0;
+            at = ckCubeMinor(ray, tx, ty, ts) / abs(m) * 0.5 + 0.5;
+        }
+        float4 color = ckCubeLevel(image, state, at, lower, filter != 1, tx, ty, ts);
+        if (blend) color = lerp(color, ckCubeLevel(image, state, at, upper, filter != 1, tx, ty, ts), frac(lod));
         sum += color;
     }
-    float4 faceColor = sum / float(taps);
-    // Use the device's anisotropic kernel only for footprints wholly inside
-    // this face. Evaluate implicit derivatives before the per-pixel selection.
-    if (info.y == 7.0 && info.z == 2.0 && mipFilter == 7 && minMip == 0.0 && bias == 0.0) {
-        float4 nativeColor = image.SampleBias(state, direction, bias);
-        float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * float(width);
-        float span = max(length(dx), length(dy)) * float(width);
-        return edge > 1.0 + span ? nativeColor : faceColor;
-    }
-    return faceColor;
+    return sum / float(taps);
 }

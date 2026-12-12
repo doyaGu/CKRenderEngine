@@ -23,6 +23,15 @@ struct CKFFProgramContext {
         : ShaderKey(), FragmentProgram(), SamplerLayoutPlan() {}
 };
 
+// On Apple GPUs even an untaken discard changes the implicit cube LOD
+// along triangle edges. Only specialize draws that cannot reject a fragment.
+inline bool CKFFCubeWithoutDiscard(const CKFFShaderKey &key)
+{
+    return !key.FS.AlphaTestEnable && !key.VS.GetEdgeAntialias() &&
+           key.FS.LastActiveTextureStage == 0 && key.FS.Stages[0].HasTexture &&
+           key.FS.Stages[0].SamplerType == CKFF_SAMPLER_CUBE;
+}
+
 inline void CKFFInitProgramContext(CKFFProgramContext *context,
                                    const CKFFShaderKey &key,
                                    const CKFFFragmentProgram &fragmentProgram,

@@ -114,6 +114,11 @@ CKDWORD CKSdlGpuFFFragmentArtifactIndex(
          artifactKey.UsesShaderSampling != TRUE))
         return CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT;
 
+    if (artifactKey.CubeWithoutDiscard)
+        return artifactKey.CubeWithoutDiscard == TRUE && !artifactKey.DepthClamp &&
+               !artifactKey.UsesShaderSampling && layout == CKFF_SAMPLER_LAYOUT_WIDE_2D && !compareCount
+            ? CKSDL_GPU_FF_CUBE_NO_DISCARD : CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT;
+
     const CKDWORD depthOffset = artifactKey.DepthClamp ? CKSDL_GPU_FF_FRAGMENT_SAMPLING_COUNT : 0;
     if (layout == CKFF_SAMPLER_LAYOUT_WIDE_2D) {
         if (compareCount > CKFF_MAX_TEXTURE_STAGES ||
@@ -137,6 +142,10 @@ CKBOOL CKSdlGpuFFFragmentArtifactKeyAt(CKDWORD index,
     out = CKSdlGpuFFFragmentArtifactKey();
     if (index >= CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT)
         return FALSE;
+    if (index == CKSDL_GPU_FF_CUBE_NO_DISCARD) {
+        out.CubeWithoutDiscard = TRUE;
+        return TRUE;
+    }
     out.DepthClamp = index >= CKSDL_GPU_FF_FRAGMENT_SAMPLING_COUNT;
     index %= CKSDL_GPU_FF_FRAGMENT_SAMPLING_COUNT;
     // The wide 2D layout without shader sampling, with it, then with each
@@ -174,6 +183,7 @@ CKBOOL CKSdlGpuFFFragmentShader(SDL_GPUShaderFormat format,
         CKSDL_SHADER_FS_FF_STAGE_COMPARE7_DEPTH_CLAMP, CKSDL_SHADER_FS_FF_STAGE_COMPARE8_DEPTH_CLAMP,
         CKSDL_SHADER_FS_FF_STAGE_CUBE_NATIVE_DEPTH_CLAMP, CKSDL_SHADER_FS_FF_STAGE_CUBE_DEPTH_CLAMP,
         CKSDL_SHADER_FS_FF_STAGE_VOLUME_NATIVE_DEPTH_CLAMP, CKSDL_SHADER_FS_FF_STAGE_VOLUME_DEPTH_CLAMP,
+        CKSDL_SHADER_FS_FF_STAGE_CUBE_NO_DISCARD_NATIVE,
     };
     const CKDWORD index = CKSdlGpuFFFragmentArtifactIndex(artifactKey);
     out = CKShaderDesc();

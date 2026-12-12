@@ -3330,6 +3330,24 @@ void CheckCubeBoundaries(Backend &b)
                            level, unsigned(bgra[2]), unsigned(bgra[0]));
         }
     }
+    ctx->SetTransformMatrix(VXMATRIX_TEXTURE0, VxMatrix::Identity());
+    // Switching to the single-cube variant must never suppress alpha
+    // testing. Draw the same geometry before and after rejecting every pixel.
+    ctx->SetRenderState(VXRENDERSTATE_ALPHAFUNC, VXCMP_NEVER);
+    for (bool reject : {false, true, false}) {
+        ctx->SetRenderState(VXRENDERSTATE_ALPHATESTENABLE, reject);
+        float coords[3][4] = {};
+        for (auto &v : coords) v[0] = 1.0f;
+        RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+            TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords),
+                      "toggle cube alpha test");
+        }, pixels);
+        if (reject)
+            ExpectCenter(pixels, 0, 0, 0, "alpha test rejects cube fragments");
+        else
+            ExpectCenter(pixels, 127, 32, 127, "cube draws with alpha testing disabled");
+    }
+    ctx->SetRenderState(VXRENDERSTATE_ALPHAFUNC, VXCMP_ALWAYS);
     // Overwrite one checker texel in +X. The reduced 1x1 level must be
     // regenerated from the patched base without modifying any other face.
     CKDWORD replacement = 0xffff2000;
@@ -3339,7 +3357,6 @@ void CheckCubeBoundaries(Backend &b)
     patch.Image = reinterpret_cast<CKBYTE *>(&replacement);
     CKRECT rect = {0, 0, 1, 1};
     TestCheck(ctx->LoadTexture(texture, patch, 0, CKRST_CUBEFACE_XPOS, &rect), "patch one cube texel");
-    ctx->SetTransformMatrix(VXMATRIX_TEXTURE0, VxMatrix::Identity());
     for (float side : {1.0f, -1.0f}) {
         float coords[3][4] = {};
         for (auto &v : coords) v[0] = side;
@@ -3352,8 +3369,42 @@ void CheckCubeBoundaries(Backend &b)
                    "patched cube mip expected independent face averages, got %u/%u",
                    unsigned(bgra[2]), unsigned(bgra[0]));
     }
-    ctx->ResetTextureStages(0, 1);
+    // A non-power-of-two cube also exercises GL's software footprint
+    // when the driver has native anisotropy.
+    ctx->SetTexture(0, 0);
     TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE), "delete checker cube");
+    desc.Format.Width = desc.Format.Height = 6;
+    desc.Format.BytesPerLine = 24;
+    TestCheck(ctx->CreateTexture(&desc, &texture), "create anisotropic cube");
+    for (int face = 0; face < 6; ++face) {
+        CKDWORD texels[36];
+        for (auto &pixel : texels) pixel = 0xff000000u | ((face + 1) * 32u << 8);
+        VxImageDescEx image = desc.Format;
+        image.Image = reinterpret_cast<CKBYTE *>(texels);
+        TestCheck(ctx->LoadTexture(texture, image, 0, CKRST_CUBEFACE(face), nullptr),
+                  "upload solid cube face");
+    }
+    ctx->SetTexture(texture, 0);
+    // The explicit two-tap path projects a 1.5-texel footprint across
+    // +X/+Y. Each face contributes once, irrespective of the selected mip.
+    ctx->SetTextureStageState(0, CKRST_TSS_MAXMIPMLEVEL, 0);
+    for (float slope : {-0.5f, 0.5f}) {
+        float coords[3][4] = {};
+        for (int i = 0; i < 3; ++i) {
+            coords[i][0] = 1.0f;
+            coords[i][1] = 0.98f + slope * kCenterTriangle[i].x * (kWidth / 2);
+        }
+        RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+            TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords),
+                      "draw anisotropic cube seam");
+        }, pixels);
+        CKBYTE bgra[4];
+        GetPixel(pixels, kWidth / 2, kHeight / 2, bgra);
+        TestCheckf(bgra[1] == (32 + 96) / 2,
+                   "two taps must select +X and +Y independently, got green %u", unsigned(bgra[1]));
+    }
+    ctx->ResetTextureStages(0, 1);
+    TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE), "delete anisotropic cube");
 }
 
 void CheckLayeredMinimumMip(Backend &b)

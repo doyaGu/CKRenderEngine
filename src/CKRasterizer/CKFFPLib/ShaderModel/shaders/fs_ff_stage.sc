@@ -20,12 +20,14 @@
 void main()
 {
     float edgeCoverage = 1.0;
+#ifndef CKFF_CUBE_NO_DISCARD
     if (u_ffDrawParams[4].w > 2.5) {
         vec2 lineOffset = v_lineOffset * gl_FragCoord.w;
         edgeCoverage = clamp(1.0 - length(lineOffset), 0.0, 1.0);
         if (edgeCoverage <= 0.0)
             discard;
     }
+#endif
     CKFFGlobalFragmentProgram fragmentProgram =
         ckffDecodeGlobalFragmentProgram();
     vec4 diffuse = fragmentProgram.FlatShade ? v_flatColor0 : v_color0;
@@ -140,10 +142,12 @@ void main()
     if (fragmentProgram.GlobalSpecularEnabled) {
         current.rgb += specular.rgb;
     }
+#ifndef CKFF_CUBE_NO_DISCARD
     // Alpha test precision (the high nibble of the packed alpha draw param) is not applied yet:
     // the 8-bit path matches the reference; wider alpha targets are a phase 2.3 item.
     if (fragmentProgram.AlphaTestEnabled &&
         !alphaPass(current.a, fragmentProgram.AlphaFunc)) discard;
+#endif
     if (fragmentProgram.FogEnabled) {
         int pixelFogMode = fragmentProgram.PixelFogMode;
         float fogFactor = pixelFogMode == 0

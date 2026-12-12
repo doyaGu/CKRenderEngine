@@ -196,6 +196,42 @@ void MoveCubeFilter(SceneContext &sc)
                int(minFilters[phase]), int(magFilters[phase]), phase == 4 ? 8 : 1, g_Rtt.Target->GetMipmapCount());
 }
 
+// Each checker face scales its nonzero channels together, even at a mip.
+unsigned CubeFaceMask(const uint8_t *pixel)
+{
+    const unsigned r = pixel[0], g = pixel[1], b = pixel[2];
+    const unsigned value = r | g | b;
+    if ((r && r != value) || (g && g != value) || (b && b != value) || (r && g && b))
+        return 0;
+    return (r ? 1u : 0u) | (g ? 2u : 0u) | (b ? 4u : 0u);
+}
+
+// DX8 anisotropic taps can land on different faces. A mixed pixel must
+// still be on a seam, with two distinct face colors in its neighborhood.
+bool CubeSeamPixel(const RgbaImage &image, size_t offset, bool checker)
+{
+    const auto *pixel = image.Pixels.data() + offset;
+    if (g_Rtt.Mirror->GetTextureMinMode() != VXTEXTUREFILTER_ANISOTROPIC ||
+        !(pixel[0] | pixel[1] | pixel[2]))
+        return false;
+    const int x = int((offset / 4) % image.Width);
+    const int y = int((offset / 4) / image.Width);
+    unsigned first = 0;
+    for (int j = y - 1; j <= y + 1; ++j) {
+        if (j < 0 || j >= image.Height) continue;
+        for (int i = x - 1; i <= x + 1; ++i) {
+            if (i < 0 || i >= image.Width || (i == x && j == y)) continue;
+            const auto *neighbor = image.Row(j) + 4 * i;
+            if (!checker && (neighbor[0] | neighbor[1] | neighbor[2]) != 255) continue;
+            const unsigned face = CubeFaceMask(neighbor);
+            if (!face) continue;
+            if (first && first != face) return true;
+            first = face;
+        }
+    }
+    return false;
+}
+
 bool ValidateCubeMipFilter(SceneContext &sc, const RgbaImage &image)
 {
 #ifdef CKRE_SCENE_CAPTURE_VIRTOOLS_SDK
@@ -208,10 +244,10 @@ bool ValidateCubeMipFilter(SceneContext &sc, const RgbaImage &image)
     for (size_t i = 0; i < image.Pixels.size(); i += 4) {
         const unsigned r = image.Pixels[i], g = image.Pixels[i + 1], b = image.Pixels[i + 2];
         if ((r == 32 && g == 48 && b == 64) || !(r | g | b)) continue;
-        const unsigned value = r | g | b;
-        const unsigned mask = (r ? 1u : 0u) | (g ? 2u : 0u) | (b ? 4u : 0u);
-        if (mask == 7 || (r && r != value) || (g && g != value) || (b && b != value)) {
-            sc.Error = "cube_mip_dynamic: filtering mixed colors from adjacent faces";
+        const unsigned mask = CubeFaceMask(image.Pixels.data() + i);
+        if (!mask) {
+            if (CubeSeamPixel(image, i, true)) continue;
+            sc.Error = "cube_mip_dynamic: mixed colors outside an anisotropic seam";
             return false;
         }
         faces |= 1u << mask;
@@ -236,17 +272,17 @@ bool ValidateCubeFaceFilter(SceneContext &sc, const RgbaImage &image)
             continue;
         int face = 0;
         for (; face < 6 && rgb != (kCubeFaceColors[face] & 0xFFFFFF); ++face) {}
-        if (face == 6)
+        if (face == 6) {
+            if (!CubeSeamPixel(image, pixel, false)) {
+                sc.Error = "cube face filtering mixed colors outside an anisotropic seam";
+                return false;
+            }
             ++mixed;
-        else
+        } else
             ++faces[face];
     }
     printf("cube_face_filter: mixed=%d faces=%d,%d,%d,%d,%d,%d\n",
            mixed, faces[0], faces[1], faces[2], faces[3], faces[4], faces[5]);
-    if (mixed != 0) {
-        sc.Error = "cube face filtering mixed adjacent face colors";
-        return false;
-    }
     for (int count : faces) {
         if (count < 100) {
             sc.Error = "cube face filtering did not display every face";

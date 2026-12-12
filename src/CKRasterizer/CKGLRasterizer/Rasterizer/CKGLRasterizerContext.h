@@ -244,7 +244,8 @@ private:
     void ApplyPipeline(const CKFFPipelineState &pipeline);
     void ApplyTextures(Program &program, const CKFFTextureBindingSet &textures);
     GLuint Sampler(const CKSamplerDesc &desc);
-    Program *SelectProgram(bool positionT, bool clip, const CKFFTextureBindingSet &textures);
+    Program *SelectProgram(bool positionT, bool clip, const CKFFTextureBindingSet &textures,
+                           bool cubeWithoutDiscard = false);
     bool ConfigureProgram(Program &program, GLuint name);
     bool Link(Program &program, const std::string &vertex, const std::string &fragment);
     bool BindConstants(const Program &program, const CKFFConstantSet &constants);

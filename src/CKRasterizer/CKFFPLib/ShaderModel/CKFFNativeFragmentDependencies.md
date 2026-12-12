@@ -31,7 +31,7 @@ must be rebuilt.
 | LOD bias: zero to nonzero | Switch when the sampling path uses explicit bias | The numeric bias remains a uniform; +0 and -0 share a key |
 | LOD bias: one nonzero value to another | Unchanged | Uniform and sampler descriptor update; crossing sign without crossing zero needs no new shader |
 | Native filter, wrap/clamp, anisotropy limit | Unchanged while the sampling path is unchanged | Sampler state; shader-emulated sampling also consumes metadata |
-| Cube extent, mip count, filters, minimum mip and anisotropy limit | Unchanged | Resource dimensions and sampler metadata control face-local taps and mip blending at runtime |
+| Cube extent, mip count, filters, minimum mip and anisotropy limit | Unchanged | Resource dimensions and sampler metadata control tap placement, face selection and mip blending at runtime |
 | Border color | Unchanged | Shader sampler metadata; not part of SDL's native sampler cache key |
 | Border, mirror-once, explicit-gradient, minimum-mip/manual-anisotropy mode | Conditional sampling switches | Canonicalization depends on texture kind and sampling/comparison path; numeric filter/mip/anisotropy values remain runtime data |
 | Depth texture comparison | Conditional comparison function/resource count | Hardware comparison uses sampler state; manual comparison specializes the shader's comparison |
@@ -54,16 +54,27 @@ components to the outermost texel centers. This prevents seamless sampling
 from mixing neighboring faces without changing the selected mip or filter.
 For mixed filters and mip chains the original direction supplies LOD and
 projected derivatives. The DX8 anisotropic minification and linear
-magnification combination can use the hardware kernel inside a face when
-the minimum mip and bias are zero. The lookup runs uniformly across the
-derivative quad. Selection uses the distance to the nearest edge in base
-texels and reserves one texel plus the longest projected gradient. Near the
-edge, up to 16 explicit taps stay on the selected face. OpenGL also uses
-the native interior LOD for eligible isotropic mip chains.
-Point/linear texel filters and nearest/linear mip filters use the same plan in
-precompiled HLSL and JIT. The actual cube face orientation is applied before
-texel selection, including its sign flips; reversing coordinates after taking
-floor would change nearest-filter ties.
+magnification combination can use hardware filtering inside a face when
+the minimum mip and bias are zero. The implicit lookup runs uniformly
+across the derivative quad.
+
+With a mip chain and the material's limit of two samples, the shader checks
+the pixel axes and normalized diagonals for the longest projected gradient.
+Each linear sample covers the minor diameter, at least one texel and at
+least half the major diameter. The distance between sample centers is the
+uncovered part of the major diameter. Near the edge, a tap that crosses a
+face boundary selects its own face before bilinear and mip filtering.
+Gradients spanning half a face or more at a grazing silhouette stay on the
+center face. Other anisotropy limits, a nonzero bias or a minimum mip
+override retain the original face-local filter. HLSL and JIT apply face
+orientation before taking the texel floor to preserve nearest-filter ties.
+
+OpenGL uses native filtering for eligible power-of-two mip chains with
+edge clamping and seamless cube filtering disabled. The explicit fallback
+computes the two sample locations when hardware filtering is unavailable.
+On Apple GPUs even an untaken discard can affect implicit LOD at triangle
+edges. Metal and Apple OpenGL select a separate single-cube fragment
+program when both alpha testing and edge antialiasing are off.
 
 Sampler metadata's existing W word stores mip filter in bits 0-3, maximum
 anisotropy in bits 4-11, and, for cube resources only, minimum mip in bits

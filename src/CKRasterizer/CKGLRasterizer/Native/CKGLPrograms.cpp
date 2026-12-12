@@ -183,13 +183,15 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
 }
 
 CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
-    bool positionT, bool clip, const CKFFTextureBindingSet &textures)
+    bool positionT, bool clip, const CKFFTextureBindingSet &textures, bool cubeWithoutDiscard)
 {
     const auto &plan = textures.SamplerLayoutPlan;
     unsigned layout = plan.Layout;
     if (!plan.CompareSamplerCount && textures.NativeSlotMask < 4)
         layout = 3 + (textures.NativeSlotMask >= 2 ? 2 : textures.NativeSlotMask);
-    const unsigned key = (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
+    const bool apple = fingerprint.rfind("Apple|", 0) == 0;
+    cubeWithoutDiscard = apple && cubeWithoutDiscard;
+    const unsigned key = (cubeWithoutDiscard << 12) | (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
     auto existing = programs.find(key);
     if (existing != programs.end()) return &existing->second;
 
@@ -198,8 +200,9 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const std::string version = "#version 330 core\n";
     const auto vertex = version + "#define CKFF_VS_CLIP_DISTANCE " + (clip ? "1\n" : "0\n") +
                         (positionT ? PositionT : Vertex);
-    const char *cubeLod = fingerprint.rfind("Apple|", 0) == 0 ? "#define CKGL_APPLE_CUBE_LOD 1\n" : "";
-    const auto fragment = version + cubeLod + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
+    const char *cubeLod = apple ? "#define CKGL_APPLE_CUBE_LOD 1\n" : "";
+    const char *coverage = cubeWithoutDiscard ? "#define CKFF_CUBE_NO_DISCARD 1\n" : "";
+    const auto fragment = version + cubeLod + coverage + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
                           "\n" + sources[layout] + Fragment;
     Program program;
     if (!Link(program, vertex, fragment)) return nullptr;
