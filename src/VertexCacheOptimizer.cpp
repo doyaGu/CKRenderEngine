@@ -288,11 +288,14 @@ int VertexCacheOptimizer::ComputeFaceCost2(const XArray<CKWORD> &indices, int fa
             if (vertexIdx < 0 || vertexIdx >= m_VertexFaceLists.Size())
                 continue;
 
-            XArray<int> &faceList = m_VertexFaceLists[vertexIdx];
-            for (int *faceIt = faceList.Begin(); faceIt < faceList.End(); ++faceIt) {
-                const int neighborFace = *faceIt;
-                if (neighborFace == faceIndex)
+            const XArray<int> &faceList = m_VertexFaceLists[vertexIdx];
+            for (int slot = 0; slot < faceList.Size(); ++slot) {
+                // CK2_3D compares the local incidence slot with the candidate's
+                // global face index. Comparing face IDs instead changes draw
+                // order and the derivatives used for mip selection at edges.
+                if (slot == faceIndex)
                     continue;
+                const int neighborFace = faceList[slot];
                 if (m_ProcessedFaces.IsSet(neighborFace))
                     continue;
                 if (neighborFace < 0 || neighborFace >= m_VertexFaceMap.Size())

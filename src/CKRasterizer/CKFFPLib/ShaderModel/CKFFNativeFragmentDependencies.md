@@ -53,10 +53,16 @@ it keeps the selected face's major direction component and clamps the other
 components to the outermost texel centers. This prevents seamless sampling
 from mixing neighboring faces without changing the selected mip or filter.
 For mixed filters and mip chains the original direction supplies LOD and
-projected derivatives. The DX8 anisotropic minification and linear
-magnification combination can use hardware filtering inside a face when
-the minimum mip and bias are zero. The implicit lookup runs uniformly
-across the derivative quad.
+projected derivatives. With nearest texel and nearest mip filtering,
+the hardware sampler selects the level and texel in a single lookup.
+Rounding a separately queried LOD can select a different mip on Metal.
+The lookup runs uniformly across the derivative quad. The explicit
+path still handles exact face ties, linear magnification, nonzero bias
+and minimum mip overrides.
+
+The DX8 anisotropic minification and linear magnification combination
+can use hardware filtering inside a face when the minimum mip and bias
+are zero.
 
 With a mip chain and the material's limit of two samples, the shader checks
 the pixel axes and normalized diagonals for the longest projected gradient.

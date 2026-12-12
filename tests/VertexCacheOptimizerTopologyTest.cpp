@@ -159,6 +159,17 @@ TEST(VertexCacheOptimizerTopologyTest, LowerMissCandidateWinsAfterTheInitialTria
         EXPECT_EQ(expected[i], output[i]);
 }
 
+TEST(VertexCacheOptimizerTopologyTest, EqualMissCandidatesFollowLegacyIncidenceOrder) {
+    // Vertex 0 seeds face 2. Faces 0 and 1 then each miss one vertex.
+    // Both missing vertices have a single incidence at slot 0. The DX8
+    // scorer skips that slot for face 0 only, so face 1 is submitted first.
+    const CKWORD data[] = {1, 2, 3, 1, 2, 4, 0, 1, 2};
+    const XArray<CKWORD> input = Indices(data, 9);
+    VertexCacheOptimizer optimizer;
+    OptimizeAndCheck(optimizer, input, 5, 16);
+    ExpectInput(optimizer.GetOutputIndices(), {0, 1, 2, 1, 2, 4, 1, 2, 3});
+}
+
 TEST(VertexCacheOptimizerTopologyTest, HighValenceFrontiersPreserveMapStorageAndEveryFace) {
     XArray<CKWORD> input;
     for (int i = 1; i <= 180; ++i) {

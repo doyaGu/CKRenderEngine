@@ -781,15 +781,22 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     sampler.MaxAnisotropy = m_B.Min(m_B.IntToFloat(Bits(packed,
         CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT, CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK)), m_B.Float(16));
     const CKJitValue implicit = m_B.CalcLod(slot, CKJIT_SAMPLER_CUBE, direction);
-    const CKJitValue native = m_B.And(
-        m_B.And(m_B.Equal(m_B.Component(info, 1), m_B.Float(7)), m_B.Equal(m_B.Component(info, 2), m_B.Float(2))),
-        m_B.And(m_B.IntEqual(sampler.MipFilter, m_B.Int(7)),
-                m_B.And(m_B.Equal(sampler.MinMip, m_B.Float(0)), m_B.Equal(lodBias, m_B.Float(0)))));
-    const CKJitValue twoTap = m_B.And(native, m_B.And(m_B.Equal(sampler.MaxAnisotropy, m_B.Float(2)),
-                                                       m_B.IntGreater(levels, m_B.Int(1))));
+    const CKJitValue minFilter = m_B.Component(info, 1), magFilter = m_B.Component(info, 2);
+    const CKJitValue unmodified = m_B.And(m_B.Equal(sampler.MinMip, m_B.Float(0)), m_B.Equal(lodBias, m_B.Float(0)));
+    const CKJitValue hasMips = m_B.IntGreater(levels, m_B.Int(1));
+    const CKJitValue linearMag = m_B.Equal(magFilter, m_B.Float(VXTEXTUREFILTER_LINEAR));
+    const CKJitValue nearestMag = m_B.Equal(magFilter, m_B.Float(VXTEXTUREFILTER_NEAREST));
+    const CKJitValue anisotropic = m_B.And(m_B.Equal(minFilter, m_B.Float(VXTEXTUREFILTER_ANISOTROPIC)),
+                                          m_B.IntEqual(sampler.MipFilter, m_B.Int(VXTEXTUREFILTER_ANISOTROPIC)));
+    const CKJitValue nearest = m_B.And(m_B.Equal(minFilter, m_B.Float(VXTEXTUREFILTER_NEAREST)),
+                                      m_B.IntEqual(sampler.MipFilter, m_B.Int(VXTEXTUREFILTER_MIPNEAREST)));
+    const CKJitValue native = m_B.And(unmodified, m_B.And(anisotropic, linearMag));
+    const CKJitValue pointMip = m_B.And(m_B.And(unmodified, hasMips),
+                                         m_B.And(nearest, m_B.Or(nearestMag, linearMag)));
+    const CKJitValue twoTap = m_B.And(native, m_B.And(hasMips, m_B.Equal(sampler.MaxAnisotropy, m_B.Float(2))));
     // Only uniform sampler state can guard the implicit lookup. Use the
     // result directly in the interior and skip the explicit mip loop.
-    m_B.If(native);
+    m_B.If(m_B.Or(native, pointMip));
     m_B.Else({m_B.Sample(slot, CKJIT_SAMPLER_CUBE, direction, lodBias)});
     const CKJitValue nativeColor = m_B.EndIf(m_B.Float4(0,0,0,0));
 
@@ -813,12 +820,16 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
         implicit, lodBias, sampler.MinMip, sampler.MaxAnisotropy, false);
     CKJitValue plan[5];
     m_B.EndIf({ordinaryTaps.Count, ordinaryTaps.Step, ordinaryTaps.Lod, axisSpan, ordinaryTaps.Filtered}, plan);
-    const CKJitValue count = plan[0], span = plan[3];
+    const CKJitValue count = plan[0], span = plan[3], filtered = plan[4];
     const CKJitValue footprint = m_B.Mul(size, span);
     const CKJitValue margins = m_B.Min(uv, m_B.Sub(m_B.Float2(1, 1), uv));
     const CKJitValue edge = m_B.Mul(size, m_B.Min(m_B.Component(margins, 0), m_B.Component(margins, 1)));
     const CKJitValue margin = m_B.Select(twoTap, m_B.Max(half, footprint), m_B.Add(one, footprint));
-    m_B.If(m_B.And(native, m_B.Greater(edge, margin)));
+    // Select the mip and the point texel together. The explicit path
+    // handles linear magnification and resolves face ties in Z/Y/X order.
+    const CKJitValue insideFace = m_B.All(m_B.Less(m_B.Abs(projected), m_B.Float2(1, 1)));
+    const CKJitValue usePoint = m_B.And(pointMip, m_B.And(m_B.Not(filtered), insideFace));
+    m_B.If(m_B.Or(usePoint, m_B.And(native, m_B.Greater(edge, margin))));
     m_B.Else({nativeColor});
     const CKJitValue center = m_B.Mul(m_B.IntToFloat(m_B.IntSub(count, m_B.Int(1))), half);
     CKJitValue sum;
@@ -839,7 +850,7 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     CKJitValue face[4];
     m_B.EndIf({x, y, sign, point}, face);
     sampler.CubeX = face[0]; sampler.CubeY = face[1]; sampler.CubeSign = face[2];
-    const CKJitValue color = Mips(sampler, face[3], plan[2], plan[4]);
+    const CKJitValue color = Mips(sampler, face[3], plan[2], filtered);
     const CKJitValue result = m_B.Div(m_B.EndLoop(m_B.Add(sum, color)), m_B.IntToFloat(count));
     const CKJitValue sample = m_B.EndIf(result);
     return m_B.EndIf(sample);

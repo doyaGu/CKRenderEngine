@@ -119,6 +119,7 @@ Use the following focused checks in a build with both rasterizers.
 ```sh
 bin/material_tests --cube
 bin/ff_native_fragment_jit_tests --cube
+bin/VertexCacheOptimizerTopologyTest --gtest_filter='*EqualMissCandidatesFollowLegacyIncidenceOrder'
 ctest -j1 --output-on-failure -R '^((opengl|sdl_gpu)_cube_pixel_tests|scene_capture_(opengl|sdlgpu)_cube_mip_dynamic)$'
 ```
 
@@ -138,19 +139,30 @@ exactly. Both moving scenes still fail the strict comparison.
 
 | Frame | Solid, OpenGL | Solid, SDL_GPU Metal | Checker, OpenGL | Checker, SDL_GPU Metal |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 1 | 1 | 304 | 493 |
-| 5 | 0 | 0 | 1123 | 1118 |
-| 30 | 1 | 1 | 299 | 512 |
-| 60 | 1 | 1 | 458 | 462 |
-| 90 | 12 | 88 | 877 | 1049 |
-| 120 | 11 | 122 | 925 | 1141 |
-| Total | 26 | 213 | 3986 | 4775 |
-| Before this change (`d9143813`) | 1245 | 1245 | 10642 | 10015 |
+| 1 | 1 | 1 | 139 | 135 |
+| 5 | 0 | 0 | 461 | 464 |
+| 30 | 1 | 1 | 86 | 86 |
+| 60 | 1 | 1 | 203 | 200 |
+| 90 | 6 | 84 | 492 | 669 |
+| 120 | 7 | 122 | 654 | 877 |
+| Total | 16 | 209 | 2035 | 2431 |
+| Previous total (`30981025`) | 26 | 213 | 3986 | 4775 |
+| Earlier total (`d9143813`) | 1245 | 1245 | 10642 | 10015 |
+
+Triangle order affects the implicit derivatives used for mip selection.
+The original CK2_3D vertex-cache scorer compares a vertex's local incidence
+slot with the candidate's global face index. Restoring that comparison
+reduced the Metal checker total to 2844. Sampling the original direction
+with the nearest mip sampler then reduced frame 1 from 330 to 135 and
+frame 30 from 304 to 86. Bias, minimum mip overrides, exact face ties
+and linear magnification still use explicit texel selection on SDL_GPU.
 
 At frame 1 the solid sphere selects a different face at (266,189). Frames
-30 and 60 each differ at one silhouette pixel. The checker also reveals
-differences in texel selection and transitions between mip levels, most
-visibly with nearest magnification and trilinear minification at frame 5.
+30 and 60 each differ at one silhouette pixel. The checker exposes further
+differences at triangle edges. In a separate OpenGL primitive-ID capture,
+456 of the 461 outliers at frame 5 belonged to 2×2 pixel groups spanning
+more than one triangle. Shifting the sample center by 1/256 pixel along
+either axis increased the error. Keep the existing pixel-center convention.
 
 In the anisotropic phase, the Wine captures contain 560 mixed face colors
 at frame 90 and 681 at frame 120. Two samples can land on different faces.

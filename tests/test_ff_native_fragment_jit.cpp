@@ -654,6 +654,19 @@ struct Reference {
             gradients[a][i] = ((i==0 ? su:sv)*Derivative(c[i==0 ? u:v], a) - projected[i]*(Derivative(c[axis],a)*sign))/major*0.5f;
         const int packed = Truncate(info.w), mipFilter = packed & 15;
         const float minMip = float((packed >> 12) & 31);
+        float lod = std::fmax(CalcLod(texture,c,3)+bias,minMip);
+        const int filter = Truncate(lod>0 ? info.y:info.z);
+        const auto sampleDirection = [&]() {
+            float rgba[4];
+            TexelHash(CKJIT_OP_SAMPLE, (uint32_t)slot, CKJIT_SAMPLER_CUBE).Add(c, 3).Add(&bias, 1).Color(rgba);
+            return Float4{rgba[0], rgba[1], rgba[2], rgba[3]};
+        };
+        // An unmodified nearest mip sampler chooses both the level and
+        // texel from the unprojected direction, except at exact face ties.
+        if (texture.Levels > 1 && info.y == 1 && (info.z == 1 || info.z == 2) &&
+            mipFilter == 3 && minMip == 0 && bias == 0 && filter == 1 &&
+            std::fabs(projected[0]) < 1 && std::fabs(projected[1]) < 1)
+            return sampleDirection();
         const bool native = info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0;
         const bool pair = native && ((packed >> 4) & 255) == 2 && texture.Levels > 1;
         auto span = [](const float d[2][2]) {
@@ -671,14 +684,9 @@ struct Reference {
         if (native) {
             const float margin = std::fmin(std::fmin(uv[0], 1 - uv[0]), std::fmin(uv[1], 1 - uv[1]));
             const float footprint = span(gradients) * texture.Size[0];
-            if (margin * texture.Size[0] > (pair ? std::fmax(0.5f, footprint) : 1 + footprint)) {
-                float rgba[4];
-                TexelHash(CKJIT_OP_SAMPLE, (uint32_t)slot, CKJIT_SAMPLER_CUBE).Add(c, 3).Add(&bias, 1).Color(rgba);
-                return {rgba[0], rgba[1], rgba[2], rgba[3]};
-            }
+            if (margin * texture.Size[0] > (pair ? std::fmax(0.5f, footprint) : 1 + footprint))
+                return sampleDirection();
         }
-        float lod = std::fmax(CalcLod(texture,c,3)+bias,minMip);
-        const int filter = Truncate(lod>0 ? info.y:info.z);
         int taps=1;
         float step[2] = {};
         if (pair) {
@@ -2598,13 +2606,20 @@ void TestCubeFiltering() {
         fragment.Textures[slot] = {{128, 128, 1}, 8};
         fragment.Uniforms[ROW_STAGE_PARAMS][2] = 1;
         float *info = fragment.Uniforms[ROW_SAMPLER_INFO + slot];
-        info[1] = VXTEXTUREFILTER_ANISOTROPIC;
-        info[2] = VXTEXTUREFILTER_LINEAR;
-        struct Case { int taps, minimum; float bias; };
-        const Case cases[] = {{2, 0, 0}, {2, 1, 0}, {2, 0, 0.75f}, {8, 0, 0}};
+        constexpr int point = VXTEXTUREFILTER_NEAREST, linear = VXTEXTUREFILTER_LINEAR;
+        constexpr int nearestMip = VXTEXTUREFILTER_MIPNEAREST, aniso = VXTEXTUREFILTER_ANISOTROPIC;
+        struct Case { int min, mag, mip, taps, minimum; float bias; };
+        const Case cases[] = {
+            {aniso, linear, aniso, 2, 0, 0}, {aniso, linear, aniso, 2, 1, 0},
+            {aniso, linear, aniso, 2, 0, 0.75f}, {aniso, linear, aniso, 8, 0, 0},
+            {point, point, nearestMip, 1, 0, 0}, {point, linear, nearestMip, 1, 0, 0},
+            {point, point, nearestMip, 1, 1, 0}, {point, point, nearestMip, 1, 0, -0.5f}
+        };
         for (const auto &state : cases) {
+            info[1] = float(state.min);
+            info[2] = float(state.mag);
             fragment.Uniforms[ROW_BUMP_ENV + 1][2] = state.bias;
-            info[3] = float(CKFFPackNativeSamplerLod(7, state.taps, state.minimum, 8));
+            info[3] = float(CKFFPackNativeSamplerLod(state.mip, state.taps, state.minimum, 8));
             CKJitFragmentShader shader;
             TestCheck(Compile(DrawKey(program, fragment), layout, shader), "compile cube material");
             XArray<uint32_t> spirv;

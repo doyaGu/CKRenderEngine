@@ -73,7 +73,10 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
                      CKFF_NATIVE_SAMPLER_MIP_FILTER_MASK;
     float tapLimit = clamp(float((packed >> CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT) &
                                  CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK), 1.0, 16.0);
-    bool native = info.y == 7.0 && info.z == 2.0 && mipFilter == 7 && minMip == 0.0 && bias == 0.0;
+    bool unmodified = minMip == 0.0 && bias == 0.0;
+    bool native = unmodified && info.y == 7.0 && info.z == 2.0 && mipFilter == 7;
+    bool pointMip = unmodified && levels > 1 && info.y == 1.0 && mipFilter == 3 &&
+                    (info.z == 1.0 || info.z == 2.0);
     bool twoTap = native && tapLimit == 2.0 && levels > 1;
     uint filter = uint(lod > 0.0 ? info.y : info.z);
     uint taps = 1;
@@ -105,12 +108,15 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         lod = max(log2(max(minor, 1.0)) + bias, minMip);
     }
     float span = max(length(dx), length(dy));
-    if (native) {
-        // The implicit lookup must execute uniformly across the quad.
+    if (native || pointMip) {
+        // Keep the implicit lookup uniform. Rounding a queried LOD can
+        // choose a different mip from the hardware point sampler. Keep
+        // linear magnification and exact face ties on the explicit path.
         float4 nativeColor = image.SampleBias(state, direction, bias);
         float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * float(width);
         float margin = twoTap ? max(0.5, span * float(width)) : 1.0 + span * float(width);
-        if (edge > margin) return nativeColor;
+        if (pointMip ? (filter == 1 && all(abs(projected) < 1.0)) : edge > margin)
+            return nativeColor;
     }
     lod = mipFilter == 0 ? 0.0 : clamp(lod, 0.0, float(levels - 1));
     bool blend = mipFilter == 2 || mipFilter == 7;

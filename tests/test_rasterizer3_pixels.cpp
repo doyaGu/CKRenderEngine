@@ -3291,8 +3291,37 @@ void CheckCubeBoundaries(Backend &b)
     ctx->SetTexture(texture, 0);
     ctx->SetTextureStageState(0, CKRST_TSS_ARG1, CKRST_TA_TEXTURE);
     ctx->SetTextureStageState(0, CKRST_TSS_TEXTURETRANSFORMFLAGS, CKRST_TTF_COUNT3);
-    ctx->SetTextureStageState(0, CKRST_TSS_MAGFILTER, VXTEXTUREFILTER_LINEAR);
     ctx->SetTextureStageState(0, CKRST_TSS_MAXANISOTROPY, 2);
+    // At the center of the triangle, +X maps to texel (2.25, 2.25).
+    // Magnifying gives blue or a bilinear mix. A 1.75-texel footprint
+    // selects mip 1, which is the truncated red/blue average throughout.
+    Pixels pixels;
+    VxMatrix offset = VxMatrix::Identity();
+    offset[3][2] = -0.125f;
+    ctx->SetTransformMatrix(VXMATRIX_TEXTURE0, offset);
+    ctx->SetTextureStageState(0, CKRST_TSS_MINFILTER, VXTEXTUREFILTER_MIPNEAREST);
+    for (auto mag : {VXTEXTUREFILTER_NEAREST, VXTEXTUREFILTER_LINEAR}) {
+        ctx->SetTextureStageState(0, CKRST_TSS_MAGFILTER, mag);
+        for (float slope : {0.f, 0.875f}) {
+            float coords[3][4] = {};
+            for (int i = 0; i < 3; ++i) {
+                coords[i][0] = 1.0f;
+                coords[i][1] = -0.125f + slope * kCenterTriangle[i].x * (kWidth / 2);
+            }
+            RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+                TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords), "draw nearest mip cube");
+            }, pixels);
+            CKBYTE bgra[4];
+            GetPixel(pixels, kWidth / 2, kHeight / 2, bgra);
+            const int red = slope != 0.f ? 127 : (mag == VXTEXTUREFILTER_NEAREST ? 0 : 96);
+            const int blue = slope != 0.f ? 127 : 255 - red;
+            TestCheckf(abs(bgra[2] - red) <= 1 && bgra[1] == 32 && abs(bgra[0] - blue) <= 1,
+                       "nearest cube mip, mag %d slope %.3f expected %d/32/%d got %u/%u/%u",
+                       int(mag), slope, red, blue, unsigned(bgra[2]), unsigned(bgra[1]), unsigned(bgra[0]));
+        }
+    }
+
+    ctx->SetTextureStageState(0, CKRST_TSS_MAGFILTER, VXTEXTUREFILTER_LINEAR);
     struct Probe { float x, y, z; int face; };
     // The selected axis wins ties in Z, Y, X order. Also test both sides
     // of the seam within the outermost texel.
@@ -3301,7 +3330,6 @@ void CheckCubeBoundaries(Backend &b)
         {1, inside, 0, 0}, {-1, 0, inside, 1}, {1, 1, 0, 2}, {-1, -1, 0, 3},
         {1, 1, 1, 4}, {-1, -1, -1, 5}, {0, 1, -inside, 2}, {0, inside, -1, 5},
     };
-    Pixels pixels;
     for (const auto &p : probes) {
         float coords[3][4] = {};
         // The canonical vertex stream supplies two texture coordinates.
