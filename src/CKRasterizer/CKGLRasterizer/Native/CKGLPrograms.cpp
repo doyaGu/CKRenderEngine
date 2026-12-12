@@ -183,15 +183,17 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
 }
 
 CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
-    bool positionT, bool clip, const CKFFTextureBindingSet &textures, bool cubeWithoutDiscard)
+    bool positionT, bool clip, const CKFFTextureBindingSet &textures, const CKFFShaderKey *drawKey)
 {
     const auto &plan = textures.SamplerLayoutPlan;
     unsigned layout = plan.Layout;
     if (!plan.CompareSamplerCount && textures.NativeSlotMask < 4)
         layout = 3 + (textures.NativeSlotMask >= 2 ? 2 : textures.NativeSlotMask);
     const bool apple = fingerprint.rfind("Apple|", 0) == 0;
-    cubeWithoutDiscard = apple && cubeWithoutDiscard;
-    const unsigned key = (cubeWithoutDiscard << 12) | (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
+    const auto cube = apple && drawKey
+        ? CKFFSelectCubeProgram(*drawKey, m_FFP.GetRenderState(VXRENDERSTATE_TEXTUREPERSPECTIVE) != 0)
+        : CKFFCubeProgram::General;
+    const unsigned key = (unsigned(cube) << 12) | (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
     auto existing = programs.find(key);
     if (existing != programs.end()) return &existing->second;
 
@@ -201,7 +203,8 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const auto vertex = version + "#define CKFF_VS_CLIP_DISTANCE " + (clip ? "1\n" : "0\n") +
                         (positionT ? PositionT : Vertex);
     const char *cubeLod = apple ? "#define CKGL_APPLE_CUBE_LOD 1\n" : "";
-    const char *coverage = cubeWithoutDiscard ? "#define CKFF_CUBE_NO_DISCARD 1\n" : "";
+    const char *coverage = cube == CKFFCubeProgram::Compact ? "#define CKFF_CUBE_COMPACT 1\n" :
+                           cube == CKFFCubeProgram::NoDiscard ? "#define CKFF_CUBE_NO_DISCARD 1\n" : "";
     const auto fragment = version + cubeLod + coverage + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
                           "\n" + sources[layout] + Fragment;
     Program program;

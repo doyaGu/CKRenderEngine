@@ -17,6 +17,13 @@
 #endif
 #include "ff_texture_ops.sc"
 
+// Only smooth, perspective-correct, single-stage cube draws with no
+// fog or specular input qualify. Keep the fragment interface to diffuse
+// and the first stage's transformed coordinate, including its projective W.
+#ifdef CKFF_CUBE_COMPACT
+#define CKFF_CUBE_NO_DISCARD 1
+#endif
+
 void main()
 {
     float edgeCoverage = 1.0;
@@ -30,8 +37,13 @@ void main()
 #endif
     CKFFGlobalFragmentProgram fragmentProgram =
         ckffDecodeGlobalFragmentProgram();
+#ifdef CKFF_CUBE_COMPACT
+    vec4 diffuse = v_color0;
+    vec4 specular = vec4_splat(0.0);
+#else
     vec4 diffuse = fragmentProgram.FlatShade ? v_flatColor0 : v_color0;
     vec4 specular = fragmentProgram.FlatShade ? v_flatColor1 : v_color1;
+#endif
     vec4 current = diffuse;
     vec4 temp = vec4(0.0, 0.0, 0.0, 0.0);
     vec4 previousTexture = vec4(0.0, 0.0, 0.0, 1.0);
@@ -39,6 +51,8 @@ void main()
     int previousColorOp = 0;
     int previousAlphaOp = 0;
 
+    // Keep dispatch dynamic even for a single stage. Unrolling just
+    // stage zero would strip samplers from the shared 16-slot interface.
     for (int stage = 0; stage < 8; ++stage) {
         if (stage > fragmentProgram.LastActiveTextureStage) break;
 
@@ -65,6 +79,7 @@ void main()
         if (colorOp == 1) break;
 
         vec4 stageCoord = v_texcoord0;
+#ifndef CKFF_CUBE_COMPACT
         if (stage == 1) stageCoord = v_texcoord1;
         else if (stage == 2) stageCoord = v_texcoord2;
         else if (stage == 3) stageCoord = v_texcoord3;
@@ -79,6 +94,7 @@ void main()
             if (stage == 7) stageCoord.xyw /= affineW;
             else stageCoord /= affineW;
         }
+#endif
 
         vec4 sampleCoord = getSampleCoord(stageCoord, stageParams.TexcoordTransformFlags);
 
@@ -148,6 +164,7 @@ void main()
     if (fragmentProgram.AlphaTestEnabled &&
         !alphaPass(current.a, fragmentProgram.AlphaFunc)) discard;
 #endif
+#ifndef CKFF_CUBE_COMPACT
     if (fragmentProgram.FogEnabled) {
         int pixelFogMode = fragmentProgram.PixelFogMode;
         float fogFactor = pixelFogMode == 0
@@ -155,6 +172,7 @@ void main()
             : computePixelFogFactor(v_fogPos.z / v_fogPos.w, pixelFogMode, v_texcoord7Fog.z);
         current.rgb = mix(u_ffDrawParams[11].rgb, current.rgb, fogFactor);
     }
+#endif
     current.a *= edgeCoverage;
     gl_FragColor = clamp(current, 0.0, 1.0);
 }

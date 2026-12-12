@@ -245,7 +245,7 @@ private:
     void ApplyTextures(Program &program, const CKFFTextureBindingSet &textures);
     GLuint Sampler(const CKSamplerDesc &desc);
     Program *SelectProgram(bool positionT, bool clip, const CKFFTextureBindingSet &textures,
-                           bool cubeWithoutDiscard = false);
+                           const CKFFShaderKey *drawKey = nullptr);
     bool ConfigureProgram(Program &program, GLuint name);
     bool Link(Program &program, const std::string &vertex, const std::string &fragment);
     bool BindConstants(const Program &program, const CKFFConstantSet &constants);

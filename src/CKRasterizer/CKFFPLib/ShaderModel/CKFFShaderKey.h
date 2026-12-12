@@ -102,6 +102,9 @@ struct CKFFShaderKeyHash {
     size_t operator()(const CKFFShaderKey &key) const;
 };
 
+enum class CKFFCubeProgram : CKBYTE { General, NoDiscard, Compact };
+CKFFCubeProgram CKFFSelectCubeProgram(const CKFFShaderKey &key, bool perspective);
+
 CKDWORD CKFFShaderKeyArgsMask(CKDWORD op);
 bool CKFFShaderKeyArgUsesTexture(CKDWORD arg);
 bool CKFFShaderKeyStageUsesTexture(const CKFFShaderKeyFSStage &stage,

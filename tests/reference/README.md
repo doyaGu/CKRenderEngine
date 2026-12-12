@@ -139,14 +139,15 @@ exactly. Both moving scenes still fail the strict comparison.
 
 | Frame | Solid, OpenGL | Solid, SDL_GPU Metal | Checker, OpenGL | Checker, SDL_GPU Metal |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 1 | 1 | 139 | 135 |
-| 5 | 0 | 0 | 461 | 464 |
-| 30 | 1 | 1 | 86 | 86 |
-| 60 | 1 | 1 | 203 | 200 |
-| 90 | 6 | 84 | 492 | 669 |
-| 120 | 7 | 122 | 654 | 877 |
-| Total | 16 | 209 | 2035 | 2431 |
-| Previous total (`30981025`) | 26 | 213 | 3986 | 4775 |
+| 1 | 1 | 1 | 34 | 30 |
+| 5 | 0 | 0 | 10 | 10 |
+| 30 | 1 | 1 | 10 | 10 |
+| 60 | 1 | 1 | 1 | 1 |
+| 90 | 3 | 75 | 8 | 109 |
+| 120 | 4 | 80 | 4 | 116 |
+| Total | 10 | 158 | 67 | 276 |
+| Previous total (`ca753e5a`) | 16 | 209 | 2035 | 2431 |
+| Earlier total (`30981025`) | 26 | 213 | 3986 | 4775 |
 | Earlier total (`d9143813`) | 1245 | 1245 | 10642 | 10015 |
 
 Triangle order affects the implicit derivatives used for mip selection.
@@ -159,17 +160,24 @@ and linear magnification still use explicit texel selection on SDL_GPU.
 
 At frame 1 the solid sphere selects a different face at (266,189). Frames
 30 and 60 each differ at one silhouette pixel. The checker exposes further
-differences at triangle edges. In a separate OpenGL primitive-ID capture,
-456 of the 461 outliers at frame 5 belonged to 2×2 pixel groups spanning
-more than one triangle. Shifting the sample center by 1/256 pixel along
-either axis increased the error. Keep the existing pixel-center convention.
+differences at triangle edges. In an OpenGL primitive-ID capture before
+the compact shader change, 456 of the 461 outliers at frame 5 belonged to
+2×2 pixel groups spanning more than one triangle. Changing the set of
+live fragment inputs changed which triangles shared derivatives on this
+GPU. Keeping just diffuse and the transformed cube coordinate reduced
+frame 5 to 10 outliers on both backends with the same index order.
+Shifting the sample center by 1/256 pixel along either axis increased the
+error. Keep the existing pixel-center convention.
 
 In the anisotropic phase, the Wine captures contain 560 mixed face colors
 at frame 90 and 681 at frame 120. Two samples can land on different faces.
 Each sample still filters within its own face. The procedural check allows
 a mixed pixel only during anisotropic filtering and only when its eight
 neighbors show at least two distinct faces. The strict image comparison
-still counts these pixels. Differences in tap placement remain near seams.
+still counts these pixels. Computing the two-tap footprint at the quad
+center when it lies on the same face reduced the Metal checker counts
+from 157 and 160 to 109 and 116. Of those remaining 225 pixels, 155 also
+differ in the solid scene. The other 70 appear only with the checker.
 Keep these captures separate from native Windows measurements.
 
 ## Comparing a build

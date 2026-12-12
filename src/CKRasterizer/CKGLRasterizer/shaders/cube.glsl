@@ -81,6 +81,18 @@ vec4 sampleCube(samplerCube tex, vec3 p, vec3 dx, vec3 dy, int limit, int slot) 
     if (twoTap) {
         // With no native footprint, use the same pair of linear samples
         // as ckSampleCubeBias. The point sampler has no anisotropic LOD.
+        vec2 lane = 0.5 - mod(floor(gl_FragCoord.xy), 2.0);
+        vec3 mid = p + dx * lane.x + dy * lane.y;
+        float den = (x ? mid.x : (y ? mid.y : mid.z)) * s;
+        vec2 st = minorAxes(mid, x, y, s);
+        if (den > 1e-20 && all(lessThan(abs(st), vec2(den)))) {
+            st /= den;
+            du = (minorAxes(dx,x,y,s) - st * ((x ? dx.x : (y ? dx.y : dx.z))*s)) / den * 0.5;
+            dv = (minorAxes(dy,x,y,s) - st * ((x ? dy.x : (y ? dy.y : dy.z))*s)) / den * 0.5;
+            lx = length(du * width);
+            ly = length(dv * width);
+            longest = max(lx, ly);
+        }
         vec2 dp = (du + dv) * 0.70710678, dm = (du - dv) * 0.70710678;
         if (max(length(dp), length(dm)) * width > longest) {
             du = dp;
@@ -92,7 +104,7 @@ vec4 sampleCube(samplerCube tex, vec3 p, vec3 dx, vec3 dy, int limit, int slot) 
         float diameter = max(1.0, max(min(lx, ly), longest * 0.5));
         if (longest > diameter) {
             count = 2;
-            delta = (lx > ly ? du : dv) * ((longest - diameter) / longest);
+            delta = (lx > ly ? du : dv) * (0.5 * (longest / diameter - 1.0));
         }
         lod = log2(diameter);
     } else if (mode == 7.0 && limit > 1 && lod > 0.0) {

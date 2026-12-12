@@ -64,12 +64,21 @@ The DX8 anisotropic minification and linear magnification combination
 can use hardware filtering inside a face when the minimum mip and bias
 are zero.
 
-With a mip chain and the material's limit of two samples, the shader checks
-the pixel axes and normalized diagonals for the longest projected gradient.
-Each linear sample covers the minor diameter, at least one texel and at
-least half the major diameter. The distance between sample centers is the
-uncovered part of the major diameter. Near the edge, a tap that crosses a
-face boundary selects its own face before bilinear and mip filtering.
+With a mip chain and the material's limit of two samples, the shader
+reconstructs the direction at the center of the 2×2 pixel quad from first
+derivatives. If that direction stays inside the current face, both gradients
+are projected there. A tie or a change of face keeps the pixel's own
+projection because adjacent faces can exchange their U and V axes.
+The sample midpoint remains at the pixel's original UV.
+
+The longest projected gradient among the two axes and normalized diagonals
+determines the tap direction. For a major diameter L and perpendicular
+diameter S in texels, the ratio is R = clamp(L / max(S, 1), 1, 2).
+Each tap moves (R − 1) / 4 of the major gradient from the midpoint.
+At 1.5× this puts each center 3/16 texel away for a one-texel minor axis.
+SDL_GPU uses the native sampler when the outer tap and the bilinear radius
+of the coarser contributing mip fit on the face. Near the edge, a tap that
+crosses a face boundary selects its own face before bilinear and mip filtering.
 Gradients spanning half a face or more at a grazing silhouette stay on the
 center face. Other anisotropy limits, a nonzero bias or a minimum mip
 override retain the original face-local filter. HLSL and JIT apply face
@@ -78,9 +87,14 @@ orientation before taking the texel floor to preserve nearest-filter ties.
 OpenGL uses native filtering for eligible power-of-two mip chains with
 edge clamping and seamless cube filtering disabled. The explicit fallback
 computes the two sample locations when hardware filtering is unavailable.
-On Apple GPUs even an untaken discard can affect implicit LOD at triangle
-edges. Metal and Apple OpenGL select a separate single-cube fragment
-program when both alpha testing and edge antialiasing are off.
+On Apple GPUs both an untaken discard and the set of live interpolants
+can affect the implicit derivatives of quads spanning two triangles.
+Metal and Apple OpenGL use a separate single-cube fragment program when
+both alpha testing and edge antialiasing are off. Smooth perspective draws
+without fog, specular addition or active specular combiner arguments can
+use a compact variant with just diffuse and the stage-zero coordinate.
+Both variants share the vertex interface and the 16-slot sampler layout.
+Each has its own program cache entry.
 
 Sampler metadata's existing W word stores mip filter in bits 0-3, maximum
 anisotropy in bits 4-11, and, for cube resources only, minimum mip in bits

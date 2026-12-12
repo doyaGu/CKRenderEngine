@@ -3,6 +3,7 @@
 #include "CKFFNative3dJit.h"
 #include <limits>
 #include "CKFFShaderInterface.h"
+#include "CKFFShaderKey.h"
 #include "CKFFStageState.h"
 #include "CKFFStateDesc.h"
 #if CKRE_ENABLE_DIRECTX
@@ -672,7 +673,23 @@ struct Reference {
         auto span = [](const float d[2][2]) {
             return std::fmax(Length(d[0][0], d[0][1]), Length(d[1][0], d[1][1]));
         };
+        const float pixelSpan = span(gradients);
         if (pair) {
+            float center[3] = {c[0], c[1], c[2]};
+            for (int a = 0; a < 2; ++a) {
+                const float pixel = std::floor(F.Registers[REG_POSITION][a]);
+                const float offset = 0.5f - (pixel - 2.0f * std::floor(pixel * 0.5f));
+                for (int i = 0; i < 3; ++i)
+                    center[i] += offset * Derivative(c[i], a);
+            }
+            const float m = center[axis] * sign;
+            if (m > 1.0e-20f && std::fabs(center[u]) < m && std::fabs(center[v]) < m) {
+                for (int a = 0; a < 2; ++a) {
+                    const float dm = Derivative(c[axis], a) * sign;
+                    gradients[a][0] = (su * Derivative(c[u], a) - (su * center[u] / m) * dm) / m * 0.5f;
+                    gradients[a][1] = (sv * Derivative(c[v], a) - (sv * center[v] / m) * dm) / m * 0.5f;
+                }
+            }
             float diagonal[2][2];
             for (int i = 0; i < 2; ++i) {
                 diagonal[0][i] = (gradients[0][i] + gradients[1][i]) * 0.70710678f;
@@ -684,7 +701,10 @@ struct Reference {
         if (native) {
             const float margin = std::fmin(std::fmin(uv[0], 1 - uv[0]), std::fmin(uv[1], 1 - uv[1]));
             const float footprint = span(gradients) * texture.Size[0];
-            if (margin * texture.Size[0] > (pair ? std::fmax(0.5f, footprint) : 1 + footprint))
+            const float coarse = std::ceil(std::fmin(lod, float(texture.Levels - 1)));
+            const float outerSpan = std::fmax(pixelSpan, span(gradients)) * texture.Size[0];
+            const float radius = 0.25f * outerSpan + 0.5f * std::exp2(coarse);
+            if (margin * texture.Size[0] > (pair ? radius : 1 + footprint))
                 return sampleDirection();
         }
         int taps=1;
@@ -698,7 +718,7 @@ struct Reference {
             if (majorDiameter > minorDiameter) {
                 taps = 2;
                 for (int i=0; i<2; ++i)
-                    step[i] = gradients[x>y ? 0:1][i] * ((majorDiameter-minorDiameter)/majorDiameter);
+                    step[i] = gradients[x>y ? 0:1][i] * (0.5f * (majorDiameter / minorDiameter - 1.0f));
             }
         } else if (filter==7 && lod>0) {
             const float lx = Length(gradients[0][0]*texture.Size[0],gradients[0][1]*texture.Size[0]);
@@ -2595,7 +2615,45 @@ void TestInterface() {
               "layouts without native shaders are refused");
 }
 
+void TestCubeProgramSelection() {
+    CKFFShaderKey key;
+    auto &fs = key.FS;
+    auto &stage = fs.Stages[0];
+    stage.HasTexture = true;
+    stage.SamplerType = CKFF_SAMPLER_CUBE;
+    stage.ColorOp = stage.AlphaOp = CKRST_TOP_MODULATE;
+    stage.ColorArg1 = stage.AlphaArg1 = CKRST_TA_TEXTURE;
+    stage.ColorArg2 = stage.AlphaArg2 = CKRST_TA_CURRENT;
+    stage.ColorArg0 = CKRST_TA_SPECULAR | CKRST_TA_COMPLEMENT;
+    const auto select = [&]() { return CKFFSelectCubeProgram(key, true); };
+    TestCheck(select() == CKFFCubeProgram::Compact, "inactive specular argument needs no interpolant");
+    TestCheck(CKFFSelectCubeProgram(key, false) == CKFFCubeProgram::NoDiscard, "affine cube needs clip W");
+    stage.ColorOp = CKRST_TOP_LERP;
+    TestCheck(select() == CKFFCubeProgram::NoDiscard, "LERP reads modified specular argument zero");
+    stage.ColorOp = CKRST_TOP_MODULATE;
+    stage.AlphaArg2 = CKRST_TA_SPECULAR | CKRST_TA_ALPHAREPLICATE;
+    TestCheck(select() == CKFFCubeProgram::NoDiscard, "alpha combiner reads specular");
+    stage.AlphaArg2 = CKRST_TA_CURRENT;
+    for (bool *input : {&fs.GlobalSpecularEnable, &fs.FogEnable, &fs.FlatShade}) {
+        *input = true;
+        TestCheck(select() == CKFFCubeProgram::NoDiscard, "preserve additional cube interpolants");
+        *input = false;
+    }
+    fs.LastActiveTextureStage = 1;
+    TestCheck(select() == CKFFCubeProgram::General, "multiple stages need their own coordinates");
+    fs.LastActiveTextureStage = 0;
+    fs.AlphaTestEnable = true;
+    TestCheck(select() == CKFFCubeProgram::General, "alpha test must retain discard");
+    fs.AlphaTestEnable = false;
+    TestCheck(select() == CKFFCubeProgram::Compact, "return to compact after state changes");
+    CKFFVSStateDesc vs;
+    vs.SetGeometryExpansion(false, false, true);
+    key.VS = CKFFShaderKeyVS(vs);
+    TestCheck(select() == CKFFCubeProgram::General, "antialiased edges must retain discard");
+}
+
 void TestCubeFiltering() {
+    TestCubeProgramSelection();
     CKFFFragmentProgram program;
     SetSelectArg1(program, 0, CKRST_TA_TEXTURE);
     program.SetStage(0, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE, CKFF_SAMPLER_CUBE);
@@ -2635,8 +2693,12 @@ void TestCubeFiltering() {
                     coord[axis] = 1;
                     coord[(axis + 1) % 3] = minor;
                     coord[(axis + 2) % 3] = 0;
-                    const Outcome expected = Reference{fragment, layout}.Evaluate(program.Lanes());
-                    TestCheck(SameOutcome(expected, Execute(shader, fragment)), "cube seam and interior sample");
+                    for (int lane = 0; lane < (state.taps == 2 ? 4 : 1); ++lane) {
+                        fragment.Registers[REG_POSITION][0] = 32.5f + float(lane & 1);
+                        fragment.Registers[REG_POSITION][1] = 16.5f + float(lane >> 1);
+                        const Outcome expected = Reference{fragment, layout}.Evaluate(program.Lanes());
+                        TestCheck(SameOutcome(expected, Execute(shader, fragment)), "cube seam and interior sample");
+                    }
                 }
             }
         }

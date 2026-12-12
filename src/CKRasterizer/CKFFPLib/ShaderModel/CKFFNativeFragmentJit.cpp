@@ -768,10 +768,12 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     };
     const CKJitValue projected = m_B.Div(minor(direction, x, y, sign), divisor);
     const CKJitValue uv = m_B.Add(m_B.Mul(projected, m_B.Float(0.5f)), m_B.Float(0.5f));
-    const auto gradient = [&](CKJitValue v) {
-        return m_B.Mul(m_B.Div(m_B.Sub(minor(v, x, y, sign), m_B.Mul(projected, m_B.Mul(axis(v), sign))), divisor), m_B.Float(0.5f));
+    const auto gradient = [&](CKJitValue v, CKJitValue st, CKJitValue scale) {
+        const CKJitValue delta = m_B.Sub(minor(v, x, y, sign), m_B.Mul(st, m_B.Mul(axis(v), sign)));
+        return m_B.Mul(m_B.Div(delta, scale), m_B.Float(0.5f));
     };
-    const CKJitValue dx = gradient(m_B.Ddx(direction)), dy = gradient(m_B.Ddy(direction));
+    const CKJitValue dx3 = m_B.Ddx(direction), dy3 = m_B.Ddy(direction);
+    const CKJitValue dx = gradient(dx3, projected, divisor), dy = gradient(dy3, projected, divisor);
     ShaderSampler sampler;
     sampler.Slot = slot; sampler.Dim = CKJIT_SAMPLER_CUBE; sampler.BlendsBorder = false;
     sampler.Info = info; sampler.Levels = levels;
@@ -803,19 +805,34 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     const CKJitValue half = m_B.Float(0.5f), one = m_B.Float(1);
     const CKJitValue axisSpan = m_B.Max(m_B.Length(dx), m_B.Length(dy));
     m_B.If(twoTap);
-    const CKJitValue dp = m_B.Mul(m_B.Add(dx, dy), m_B.Float(0.70710678f));
-    const CKJitValue dm = m_B.Mul(m_B.Sub(dx, dy), m_B.Float(0.70710678f));
+    // Reconstruct the center from first derivatives only. Keep the original
+    // frame of reference if the center would project onto a different face.
+    const CKJitValue pixel = m_B.Floor(m_B.Swizzle(m_FragCoord, "xy"));
+    const CKJitValue lane = m_B.Sub(pixel, m_B.Mul(m_B.Floor(m_B.Mul(pixel, half)), m_B.Float(2)));
+    const CKJitValue shift = m_B.Sub(m_B.Float2(0.5f, 0.5f), lane);
+    const CKJitValue mid = m_B.Add(m_B.Add(direction, m_B.Mul(dx3, m_B.Component(shift, 0))),
+                                   m_B.Mul(dy3, m_B.Component(shift, 1)));
+    const CKJitValue mMid = m_B.Mul(axis(mid), sign);
+    const CKJitValue st = minor(mid, x, y, sign);
+    const CKJitValue sameFace = m_B.And(m_B.Greater(mMid, m_B.Float(1.0e-20f)),
+                                        m_B.All(m_B.Less(m_B.Abs(st), m_B.Splat(mMid, 2))));
+    const CKJitValue scale = m_B.Select(sameFace, mMid, divisor);
+    const CKJitValue unit = m_B.Select(sameFace, m_B.Div(st, scale), projected);
+    const CKJitValue gx = gradient(dx3, unit, scale), gy = gradient(dy3, unit, scale);
+    const CKJitValue dp = m_B.Mul(m_B.Add(gx, gy), m_B.Float(0.70710678f));
+    const CKJitValue dm = m_B.Mul(m_B.Sub(gx, gy), m_B.Float(0.70710678f));
     const CKJitValue diagonal = m_B.Max(m_B.Length(dp), m_B.Length(dm));
-    const CKJitValue rotate = m_B.Greater(diagonal, axisSpan);
-    const CKJitValue u = m_B.Select(rotate, dp, dx), v = m_B.Select(rotate, dm, dy);
+    const CKJitValue quadSpan = m_B.Max(m_B.Length(gx), m_B.Length(gy));
+    const CKJitValue rotate = m_B.Greater(diagonal, quadSpan);
+    const CKJitValue u = m_B.Select(rotate, dp, gx), v = m_B.Select(rotate, dm, gy);
     const CKJitValue lx = m_B.Length(m_B.Mul(u, size)), ly = m_B.Length(m_B.Mul(v, size));
     const CKJitValue longest = m_B.Max(lx, ly);
     const CKJitValue diameter = m_B.Max(one, m_B.Max(m_B.Min(lx, ly), m_B.Mul(longest, half)));
     const CKJitValue pair = m_B.Greater(longest, diameter);
-    const CKJitValue separation = m_B.Div(m_B.Max(m_B.Float(0), m_B.Sub(longest, diameter)), m_B.Max(one, longest));
+    const CKJitValue separation = m_B.Mul(half, m_B.Max(m_B.Float(0), m_B.Sub(m_B.Div(longest, diameter), one)));
     const CKJitValue step = m_B.Mul(m_B.Select(m_B.Greater(lx, ly), u, v), separation);
     m_B.Else({m_B.Select(pair, m_B.Int(2), m_B.Int(1)), step, m_B.Max(implicit, m_B.Float(0)),
-              m_B.Max(axisSpan, diagonal), m_B.Bool(true)});
+              m_B.Max(quadSpan, diagonal), m_B.Bool(true)});
     const FilterTaps ordinaryTaps = PlanTaps2D(info, m_B.Splat(size, 2), dx, dy,
         implicit, lodBias, sampler.MinMip, sampler.MaxAnisotropy, false);
     CKJitValue plan[5];
@@ -824,7 +841,11 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     const CKJitValue footprint = m_B.Mul(size, span);
     const CKJitValue margins = m_B.Min(uv, m_B.Sub(m_B.Float2(1, 1), uv));
     const CKJitValue edge = m_B.Mul(size, m_B.Min(m_B.Component(margins, 0), m_B.Component(margins, 1)));
-    const CKJitValue margin = m_B.Select(twoTap, m_B.Max(half, footprint), m_B.Add(one, footprint));
+    const CKJitValue lastMip = m_B.IntToFloat(m_B.IntSub(levels, m_B.Int(1)));
+    const CKJitValue coarse = m_B.Ceil(m_B.Min(plan[2], lastMip));
+    const CKJitValue outerSpan = m_B.Mul(size, m_B.Max(axisSpan, span));
+    const CKJitValue tapMargin = m_B.Add(m_B.Mul(m_B.Float(0.25f), outerSpan), m_B.Mul(half, m_B.Exp2(coarse)));
+    const CKJitValue margin = m_B.Select(twoTap, tapMargin, m_B.Add(one, footprint));
     // Select the mip and the point texel together. The explicit path
     // handles linear magnification and resolves face ties in Z/Y/X order.
     const CKJitValue insideFace = m_B.All(m_B.Less(m_B.Abs(projected), m_B.Float2(1, 1)));

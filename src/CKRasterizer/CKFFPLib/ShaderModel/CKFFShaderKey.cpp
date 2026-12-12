@@ -146,6 +146,22 @@ static bool CKFFShaderKeyOpUsesArg(CKDWORD op, CKDWORD arg0, CKDWORD arg1,
            ((mask & 0b100u) != 0 && CKFFBaseTextureArg(arg2) == targetArg);
 }
 
+// On Apple GPUs, both an untaken discard and the set of live interpolants
+// affect which triangles share a derivative quad. Only drop inputs which
+// the draw cannot read, including specular used by either combiner.
+CKFFCubeProgram CKFFSelectCubeProgram(const CKFFShaderKey &key, bool perspective) {
+    const auto &fs = key.FS;
+    const auto &stage = fs.Stages[0];
+    if (fs.AlphaTestEnable || key.VS.GetEdgeAntialias() || fs.LastActiveTextureStage != 0 ||
+        !stage.HasTexture || stage.SamplerType != CKFF_SAMPLER_CUBE)
+        return CKFFCubeProgram::General;
+    if (!perspective || fs.FlatShade || fs.FogEnable || fs.GlobalSpecularEnable ||
+        CKFFShaderKeyOpUsesArg(stage.ColorOp, stage.ColorArg0, stage.ColorArg1, stage.ColorArg2, CKRST_TA_SPECULAR) ||
+        CKFFShaderKeyOpUsesArg(stage.AlphaOp, stage.AlphaArg0, stage.AlphaArg1, stage.AlphaArg2, CKRST_TA_SPECULAR))
+        return CKFFCubeProgram::NoDiscard;
+    return CKFFCubeProgram::Compact;
+}
+
 bool CKFFShaderKeyStageUsesTexture(const CKFFShaderKeyFSStage &stage,
                                    CKDWORD previousColorOp,
                                    CKDWORD previousAlphaOp) {

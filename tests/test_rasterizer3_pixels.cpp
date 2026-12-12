@@ -3413,14 +3413,16 @@ void CheckCubeBoundaries(Backend &b)
                   "upload solid cube face");
     }
     ctx->SetTexture(texture, 0);
-    // The explicit two-tap path projects a 1.5-texel footprint across
-    // +X/+Y. Each face contributes once, irrespective of the selected mip.
+    // A 1.5:1 footprint puts the two centers 3/16 texel from the
+    // midpoint. The +Y tap crosses a seam 0.06 texel away, but not one
+    // 0.21 texel away. Check both gradient signs and both sides of the limit.
     ctx->SetTextureStageState(0, CKRST_TSS_MAXMIPMLEVEL, 0);
-    for (float slope : {-0.5f, 0.5f}) {
+    auto checkTap = [&](float slope, float distance, unsigned green, float majorSlope = 0.0f) {
         float coords[3][4] = {};
         for (int i = 0; i < 3; ++i) {
-            coords[i][0] = 1.0f;
-            coords[i][1] = 0.98f + slope * kCenterTriangle[i].x * (kWidth / 2);
+            const float offset = kCenterTriangle[i].x * (kWidth / 2);
+            coords[i][0] = 1.0f + majorSlope * offset;
+            coords[i][1] = (1.0f - distance / 3.0f) * coords[i][0] + slope * offset;
         }
         RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
             TestCheck(DrawTexturedTriangle(ctx, kCenterTriangle, kWhite, coords),
@@ -3428,9 +3430,17 @@ void CheckCubeBoundaries(Backend &b)
         }, pixels);
         CKBYTE bgra[4];
         GetPixel(pixels, kWidth / 2, kHeight / 2, bgra);
-        TestCheckf(bgra[1] == (32 + 96) / 2,
-                   "two taps must select +X and +Y independently, got green %u", unsigned(bgra[1]));
+        TestCheckf(bgra[1] == green, "cube seam at %.2f texel, slope %.2f expected green %u, got %u",
+                   distance, slope, green, unsigned(bgra[1]));
+    };
+    for (float slope : {-0.5f, 0.5f}) {
+        checkTap(slope, 0.06f, (32 + 96) / 2);
+        checkTap(slope, 0.21f, 32);
     }
+    // At the left pixel of a quad the local slope is still 1.5 texels.
+    // At the quad center it is 1.5 / 1.125^2, so neither tap reaches +Y.
+    checkTap(-0.5f, 0.12f, (32 + 96) / 2);
+    checkTap(-0.5f, 0.12f, 32, 0.25f);
     ctx->ResetTextureStages(0, 1);
     TestCheck(ctx->DeleteObject(texture, CKRST_OBJ_TEXTURE), "delete anisotropic cube");
 }

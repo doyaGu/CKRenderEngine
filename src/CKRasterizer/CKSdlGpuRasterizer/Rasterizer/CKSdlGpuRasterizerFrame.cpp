@@ -459,12 +459,13 @@ CKDWORD CKSdlGpuRasterizerContext::ResolveNativeFFProgram(
         return 0;
     artifact.DepthClamp = ShaderDepthClamp && !DepthClipEnabled;
     if (ShaderFormat == SDL_GPU_SHADERFORMAT_MSL && !artifact.DepthClamp &&
-        artifact.SamplerLayout == CKFF_SAMPLER_LAYOUT_WIDE_2D && !artifact.ComparisonResourceCount &&
-        CKFFCubeWithoutDiscard(ProgramContext.ShaderKey)) {
+        artifact.SamplerLayout == CKFF_SAMPLER_LAYOUT_WIDE_2D && !artifact.ComparisonResourceCount) {
+        artifact.CubeProgram = CKFFSelectCubeProgram(
+            ProgramContext.ShaderKey, m_FFP.GetRenderState(VXRENDERSTATE_TEXTUREPERSPECTIVE) != 0);
         // Both dispatch paths use ckSampleCubeBias for the only active
         // stage. No 2D, comparison or volume sampler needs emulation.
-        artifact.UsesShaderSampling = FALSE;
-        artifact.CubeWithoutDiscard = TRUE;
+        if (artifact.CubeProgram != CKFFCubeProgram::General)
+            artifact.UsesShaderSampling = FALSE;
     }
     const CKDWORD precompiled =
         NativeFFProgram(variant, artifact, PositionTDepthPad);

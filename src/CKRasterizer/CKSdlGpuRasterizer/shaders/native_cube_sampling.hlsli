@@ -81,10 +81,24 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     uint filter = uint(lod > 0.0 ? info.y : info.z);
     uint taps = 1;
     float2 step = 0.0;
+    float pixelSpan = max(length(dx), length(dy));
     if (twoTap) {
+        // Use the quad center for the footprint, never for the lookup.
+        // Across a face change the two coordinate frames can swap axes.
+        // In that case keep this pixel's own projected derivatives.
+        float2 offset = 0.5 - fmod(floor(gl_FragCoord.xy), 2.0);
+        float3 center = direction + dx3 * offset.x + dy3 * offset.y;
+        float m = (x ? center.x : (y ? center.y : center.z)) * sign;
+        float2 st = ckCubeMinor(center, x, y, sign);
+        if (m > 1.0e-20 && all(abs(st) < m)) {
+            st /= m;
+            dx = (ckCubeMinor(dx3, x, y, sign) - st * dxMajor) / m * 0.5;
+            dy = (ckCubeMinor(dy3, x, y, sign) - st * dyMajor) / m * 0.5;
+        }
         // DX8 material anisotropy. Check both diagonal directions of the
-        // pixel quad as well as its axes. The two linear footprints already
-        // cover the minor diameter, so separate their centers by the rest.
+        // pixel quad as well as its axes. As anisotropy rises from 1 to 2,
+        // move each center from the midpoint to a quarter of the major
+        // gradient. The minor diameter includes the one-texel lower bound.
         float2 dp = (dx + dy) * 0.70710678;
         float2 dm = (dx - dy) * 0.70710678;
         if (max(length(dp), length(dm)) > max(length(dx), length(dy))) {
@@ -96,7 +110,7 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         float minor = max(1.0, max(min(lx, ly), longest * 0.5));
         if (longest > minor) {
             taps = 2;
-            step = (lx > ly ? dx : dy) * ((longest - minor) / longest);
+            step = (lx > ly ? dx : dy) * (0.5 * (longest / minor - 1.0));
         }
         // Keep the sampler's anisotropic LOD through the edge transition.
     } else if (filter == 7 && lod > 0.0) {
@@ -114,7 +128,13 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         // linear magnification and exact face ties on the explicit path.
         float4 nativeColor = image.SampleBias(state, direction, bias);
         float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * float(width);
-        float margin = twoTap ? max(0.5, span * float(width)) : 1.0 + span * float(width);
+        float margin = 1.0 + span * float(width);
+        if (twoTap) {
+            // Bound the outer tap plus the bilinear radius of the coarser
+            // contributing mip. Keep native filtering inside this boundary.
+            float coarse = ceil(clamp(lod, 0.0, float(levels - 1)));
+            margin = 0.25 * max(pixelSpan, span) * float(width) + 0.5 * exp2(coarse);
+        }
         if (pointMip ? (filter == 1 && all(abs(projected) < 1.0)) : edge > margin)
             return nativeColor;
     }

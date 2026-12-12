@@ -114,10 +114,15 @@ CKDWORD CKSdlGpuFFFragmentArtifactIndex(
          artifactKey.UsesShaderSampling != TRUE))
         return CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT;
 
-    if (artifactKey.CubeWithoutDiscard)
-        return artifactKey.CubeWithoutDiscard == TRUE && !artifactKey.DepthClamp &&
-               !artifactKey.UsesShaderSampling && layout == CKFF_SAMPLER_LAYOUT_WIDE_2D && !compareCount
+    if (artifactKey.CubeProgram != CKFFCubeProgram::General) {
+        if (artifactKey.DepthClamp || artifactKey.UsesShaderSampling ||
+            layout != CKFF_SAMPLER_LAYOUT_WIDE_2D || compareCount)
+            return CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT;
+        if (artifactKey.CubeProgram == CKFFCubeProgram::Compact)
+            return CKSDL_GPU_FF_CUBE_COMPACT;
+        return artifactKey.CubeProgram == CKFFCubeProgram::NoDiscard
             ? CKSDL_GPU_FF_CUBE_NO_DISCARD : CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT;
+    }
 
     const CKDWORD depthOffset = artifactKey.DepthClamp ? CKSDL_GPU_FF_FRAGMENT_SAMPLING_COUNT : 0;
     if (layout == CKFF_SAMPLER_LAYOUT_WIDE_2D) {
@@ -142,8 +147,9 @@ CKBOOL CKSdlGpuFFFragmentArtifactKeyAt(CKDWORD index,
     out = CKSdlGpuFFFragmentArtifactKey();
     if (index >= CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT)
         return FALSE;
-    if (index == CKSDL_GPU_FF_CUBE_NO_DISCARD) {
-        out.CubeWithoutDiscard = TRUE;
+    if (index == CKSDL_GPU_FF_CUBE_NO_DISCARD || index == CKSDL_GPU_FF_CUBE_COMPACT) {
+        out.CubeProgram = index == CKSDL_GPU_FF_CUBE_COMPACT
+            ? CKFFCubeProgram::Compact : CKFFCubeProgram::NoDiscard;
         return TRUE;
     }
     out.DepthClamp = index >= CKSDL_GPU_FF_FRAGMENT_SAMPLING_COUNT;
@@ -184,6 +190,7 @@ CKBOOL CKSdlGpuFFFragmentShader(SDL_GPUShaderFormat format,
         CKSDL_SHADER_FS_FF_STAGE_CUBE_NATIVE_DEPTH_CLAMP, CKSDL_SHADER_FS_FF_STAGE_CUBE_DEPTH_CLAMP,
         CKSDL_SHADER_FS_FF_STAGE_VOLUME_NATIVE_DEPTH_CLAMP, CKSDL_SHADER_FS_FF_STAGE_VOLUME_DEPTH_CLAMP,
         CKSDL_SHADER_FS_FF_STAGE_CUBE_NO_DISCARD_NATIVE,
+        CKSDL_SHADER_FS_FF_STAGE_CUBE_COMPACT_NATIVE,
     };
     const CKDWORD index = CKSdlGpuFFFragmentArtifactIndex(artifactKey);
     out = CKShaderDesc();
