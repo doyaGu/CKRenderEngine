@@ -143,10 +143,11 @@ exactly. Both moving scenes still fail the strict comparison.
 | 5 | 0 | 0 | 10 | 10 |
 | 30 | 1 | 1 | 10 | 10 |
 | 60 | 1 | 1 | 1 | 1 |
-| 90 | 3 | 28 | 8 | 51 |
-| 120 | 4 | 41 | 4 | 71 |
-| Total | 10 | 72 | 67 | 173 |
-| Previous total (`473d1b49`) | 10 | 158 | 67 | 276 |
+| 90 | 3 | 28 | 8 | 50 |
+| 120 | 4 | 41 | 4 | 69 |
+| Total | 10 | 72 | 67 | 170 |
+| Previous total (`a8a5d0cd`) | 10 | 72 | 67 | 173 |
+| Earlier total (`473d1b49`) | 10 | 158 | 67 | 276 |
 | Earlier total (`ca753e5a`) | 16 | 209 | 2035 | 2431 |
 | Earlier total (`30981025`) | 26 | 213 | 3986 | 4775 |
 | Earlier total (`d9143813`) | 1245 | 1245 | 10642 | 10015 |
@@ -186,6 +187,16 @@ pixels now match, while 12 and 11 newly exceed the threshold. The first
 four checkpoints are unchanged. Of the 122 remaining outliers at frames
 90 and 120, 69 also differ in the solid scene and 53 occur only with the
 checker. The latter include differences in intensity within a single face.
+
+Of those 53 checker-only differences, 48 used the explicit tap path.
+For 18 of the same-color pixels, even the nearest value in the range
+between the two sampled mip contributions was outside the threshold.
+Changing the blend weight alone cannot reproduce those pixels.
+Checking the Metal sampling footprint along each face axis keeps native
+filtering when both contributing mips fit. The remaining checker-only
+counts are 22 at frame 90 and 28 at frame 120. The solid comparison has
+the same outliers as before.
+
 Keep these captures separate from native Windows measurements.
 
 ## Comparing a build

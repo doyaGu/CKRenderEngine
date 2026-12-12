@@ -89,6 +89,9 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     uint taps = 1;
     float2 step = 0.0;
     float pixelSpan = max(length(dx), length(dy));
+#if defined(CKFF_CUBE_COMPACT) || defined(CKFF_CUBE_NO_DISCARD)
+    bool metalPowerOfTwo = (width & (width - 1u)) == 0u;
+#endif
     if (twoTap) {
         // Use the quad center for the footprint, never for the lookup.
         float2 offset = 0.5 - fmod(floor(gl_FragCoord.xy), 2.0);
@@ -99,7 +102,7 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
 #if defined(CKFF_CUBE_COMPACT) || defined(CKFF_CUBE_NO_DISCARD)
         // Match the native Apple footprint for power-of-two mip chains
         // in the Metal single-cube variants, even across a face boundary.
-        sharedFace = (width & (width - 1u)) == 0u;
+        sharedFace = metalPowerOfTwo;
         if (sharedFace) {
             qs = ckCubeFace(center, qx, qy) < 0.0 ? -1.0 : 1.0;
             dxMajor = (qx ? dx3.x : (qy ? dx3.y : dx3.z)) * qs;
@@ -161,15 +164,25 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         // choose a different mip from the hardware point sampler. Keep
         // linear magnification and exact face ties on the explicit path.
         float4 nativeColor = image.SampleBias(state, direction, bias);
-        float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * float(width);
-        float margin = 1.0 + span * float(width);
+        float2 edge = min(uv, 1.0 - uv) * float(width);
+        bool insideFace = all(edge > 1.0 + span * float(width));
         if (twoTap) {
             // Bound the outer tap plus the bilinear radius of the coarser
             // contributing mip. Keep native filtering inside this boundary.
             float coarse = ceil(clamp(lod, 0.0, float(levels - 1)));
-            margin = 0.25 * max(pixelSpan, span) * float(width) + 0.5 * exp2(coarse);
+            float2 extent = 0.25 * max(pixelSpan, span);
+#if defined(CKFF_CUBE_COMPACT) || defined(CKFF_CUBE_NO_DISCARD)
+            if (metalPowerOfTwo) {
+                // A footprint along the seam only needs its perpendicular reach
+                // to fit. Keep the pixel gradient as a conservative floor and
+                // include the actual tap offset after any U/V exchange.
+                float2 quadExtent = 0.25 * max(abs(dx), abs(dy));
+                extent = max(max(0.25 * pixelSpan, quadExtent), 0.5 * abs(step));
+            }
+#endif
+            insideFace = all(edge > extent * float(width) + 0.5 * exp2(coarse));
         }
-        if (pointMip ? (filter == 1 && all(abs(projected) < 1.0)) : edge > margin)
+        if (pointMip ? (filter == 1 && all(abs(projected) < 1.0)) : insideFace)
             return nativeColor;
     }
     lod = mipFilter == 0 ? 0.0 : clamp(lod, 0.0, float(levels - 1));

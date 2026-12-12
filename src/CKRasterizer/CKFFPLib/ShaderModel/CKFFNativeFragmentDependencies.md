@@ -87,7 +87,10 @@ diameter S in texels, the ratio is R = clamp(L / max(S, 1), 1, 2).
 Each tap moves (R − 1) / 4 of the major gradient from the midpoint.
 At 1.5× this puts each center 3/16 texel away for a one-texel minor axis.
 SDL_GPU uses the native sampler when the outer tap and the bilinear radius
-of the coarser contributing mip fit on the face. Near the edge, a tap that
+of the coarser contributing mip fit on the face. For a power-of-two mip
+chain in the Metal single-cube programs, this check uses the reach along
+each face axis. It includes the reoriented tap offset and retains the
+pixel gradient as a lower bound. Near the edge, a tap that
 crosses a face boundary selects its own face before bilinear and mip filtering.
 Gradients spanning half a face or more at a grazing silhouette stay on the
 center face. Other anisotropy limits, a nonzero bias or a minimum mip
