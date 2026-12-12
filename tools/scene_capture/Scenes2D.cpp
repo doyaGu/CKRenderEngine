@@ -2,6 +2,9 @@
 // the present_* variants that only change CK2_3D.ini presentation options.
 
 #include "SceneUtil.h"
+#include "SpriteTextFixture.h"
+
+#include <stdio.h>
 
 namespace {
 
@@ -23,6 +26,42 @@ void FillSpritePixels(CKSprite *sprite, int w, int h)
         }
     }
     sprite->ReleaseSurfacePtr(0);
+}
+
+// NeMo2 accepts a negative pixel height directly. The original SDK converts
+// signed points to a Win32 LOGFONT height even for negative arguments.
+int CaptionFontSize()
+{
+    using namespace SpriteTextFixture;
+#ifdef CKRE_SCENE_CAPTURE_VIRTOOLS_SDK
+    const auto heightForPoints = [](int points) {
+        FONT_HANDLE font = VxCreateFont((CKSTRING)kSceneFontFamily, points, Weight, FALSE, FALSE);
+        if (!font)
+            return 0;
+        VXFONTINFO info;
+        const int height = VxGetFontInfo(font, info) ? info.Height : 0;
+        VxDeleteFont(font);
+        return height;
+    };
+    const int dpi = -heightForPoints(72);
+    if (dpi <= 0)
+        return 0;
+    const int points = (FontPixels * 72 + dpi / 2) / dpi;
+    // A negative LOGFONT height selects the character height.
+    return points > 0 && heightForPoints(points) == -FontPixels ? points : 0;
+#else
+    return -FontPixels;
+#endif
+}
+
+bool ValidateSpritesText(SceneContext &sc, const RgbaImage &image)
+{
+    // Smaller windows can intentionally clip the fixture.
+    if (image.Valid() && (image.Width < SpriteTextFixture::Left + SpriteTextFixture::Width ||
+                          image.Height < SpriteTextFixture::BottomOffset || SpriteTextFixture::CaptionFits(image)))
+        return true;
+    sc.Error = "sprites_text: missing or clipped caption";
+    return false;
 }
 
 bool BuildSpritesText(SceneContext &sc)
@@ -68,19 +107,24 @@ bool BuildSpritesText(SceneContext &sc)
 
     // Sprite text exercises the same bitmap-font path as loaded content.
     CKSpriteText *text = static_cast<CKSpriteText *>(sc.Context->CreateObject(CKCID_SPRITETEXT, (CKSTRING)"text", CK_OBJECTCREATION_NONAMECHECK));
-    if (!text || !text->Create(400, 48, 32, 0))
+    if (!text || !text->Create(SpriteTextFixture::Width, SpriteTextFixture::Height, 32, 0))
         return false;
     text->SetDesiredVideoFormat(_32_ARGB8888);
-    // Negative height specifies pixels; point sizes vary with desktop DPI.
-    text->SetFont((CKSTRING)kSceneFontFamily, -24, 700, FALSE, FALSE);
+    const int fontSize = CaptionFontSize();
+    if (!fontSize) {
+        fprintf(stderr, "sprites_text: cannot create a %d px font at the current DPI\n", SpriteTextFixture::FontPixels);
+        return false;
+    }
+    text->SetFont((CKSTRING)kSceneFontFamily, fontSize, SpriteTextFixture::Weight, FALSE, FALSE);
     text->SetTextColor(0xFFFFFFFF);
     text->SetBackgroundColor(0x00000000);
     text->SetAlign(CKSPRITETEXT_LEFT);
-    text->SetText((CKSTRING)"NeMo2 0123456789 CK2_3D");
+    text->SetText((CKSTRING)SpriteTextFixture::Caption);
     text->SetHomogeneousCoordinates(FALSE);
-    Vx2DVector textPos(20.0f, h - 72.0f);
+    Vx2DVector textPos((float)SpriteTextFixture::Left, h - SpriteTextFixture::BottomOffset);
     text->SetPosition(textPos);
     SceneAddRenderObject(sc, text);
+    sc.Caption = text;
     return sc.MainCamera != NULL;
 }
 
@@ -96,7 +140,8 @@ static const char *const kPresentMsaa =
     "<CK2_3D>\n    Antialias = 4\n</CK2_3D>\n";
 
 const SceneDef g_Scenes2D[] = {
-    {"sprites_text", "Background + foreground 2D entities, a sprite and sprite text over a lit box", BuildSpritesText, NULL, NULL, true, 4, 0.97f, NULL},
+    {"sprites_text", "Background + foreground 2D entities, a sprite and sprite text over a lit box", BuildSpritesText, NULL, NULL,
+     true, SpriteTextFixture::Threshold, SpriteTextFixture::MinPass, NULL, 0, ValidateSpritesText, true},
     {"present_renderscale", "sprites_text with RenderScale = 0.5 (foreground 2D must stay native resolution)", BuildSpritesText, NULL, NULL, false, 4, 0.97f, kPresentRenderScale},
     {"present_fxaa", "sprites_text with FXAA = 1", BuildSpritesText, NULL, NULL, false, 4, 0.97f, kPresentFxaa},
     {"present_sharpness", "sprites_text with Sharpness = 1.0", BuildSpritesText, NULL, NULL, false, 4, 0.97f, kPresentSharpness},

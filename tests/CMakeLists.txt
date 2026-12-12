@@ -249,6 +249,8 @@ if(TARGET ckre_scene_capture AND TARGET VxMath::stb)
     target_compile_features(scene_capture_image_tests PRIVATE cxx_std_17)
     ckre_copy_runtime_dependencies(scene_capture_image_tests)
     add_test(NAME SceneCaptureImageIO COMMAND scene_capture_image_tests)
+    add_test(NAME SceneCaptureSpritesTextReference
+        COMMAND scene_capture_image_tests --sprites-text "${CMAKE_CURRENT_SOURCE_DIR}/reference/frames")
 endif()
 add_test(NAME RasterizerTraceAccounting
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rasterizer_trace.py)
@@ -349,10 +351,23 @@ if (TARGET CKSdlGpuRasterizerStatic AND TARGET SDL3::SDL3)
     ckre_copy_runtime_dependencies(sdl_gpu_backbuffer_benchmark)
 endif ()
 
+function(ckre_add_sprite_text_replay backend)
+    set(name scene_capture_${backend}_sprites_text_dx8)
+    add_test(NAME ${name}
+        COMMAND ckre_scene_capture --hidden --scene sprites_text --size 640x480 --frames 5
+            --render-engine-dir $<TARGET_FILE_DIR:CK2_3D> --rasterizer ${backend}
+            --sprite-text-input ${CMAKE_CURRENT_SOURCE_DIR}/reference/inputs/sprites_text.bgra
+            --out ${CMAKE_BINARY_DIR}/${name}
+            --compare ${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/oracle
+            --require-all --threshold 2 --min-pass 0.995)
+    set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
+endfunction()
+
 # Compare every procedural scene with the frozen renderer baseline. Fonts use
 # native platform rasterization, so each platform has its own reference set.
 option(CKRE_TEST_GL_RUNTIME "Register OpenGL pixel tests on a desktop GL 3.3+ test host" ON)
 if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AND CKRE_TEST_GL_RUNTIME)
+    ckre_add_sprite_text_replay(opengl)
     # GL follows SDL_GPU when both providers are installed, otherwise it is driver zero.
     add_test(NAME scene_capture_opengl_driver
         COMMAND ckre_scene_capture --single --hidden --scene opaque_lit
@@ -371,11 +386,13 @@ if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AN
             -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_golden.cmake)
     set_tests_properties(scene_capture_opengl_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set_tests_properties(scene_capture_opengl_golden scene_capture_opengl_driver PROPERTIES
+        set_tests_properties(scene_capture_opengl_golden scene_capture_opengl_driver scene_capture_opengl_sprites_text_dx8 PROPERTIES
             ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
     endif ()
 endif ()
 if (TARGET ckre_scene_capture AND TARGET CKSdlGpuRasterizer AND CKRE_BUILD_SHARED)
+    ckre_add_sprite_text_replay(sdlgpu)
+    set_tests_properties(scene_capture_sdlgpu_sprites_text_dx8 PROPERTIES ENVIRONMENT "CKRE_SDL_GPU_FF_JIT_CACHE=0")
     add_test(NAME scene_capture_golden
         COMMAND "${CMAKE_COMMAND}"
             -DTOOL=$<TARGET_FILE:ckre_scene_capture>

@@ -16,6 +16,7 @@ struct SceneContext {
     int FrameIndex = 0;   // 0-based index of the frame about to be rendered
     int FrameCount = 0;   // total frames rendered before the capture
     CKCamera *MainCamera = NULL; // set by Build(); restored after RTT passes
+    CKSpriteText *Caption = NULL; // borrowed by the optional sprites_text surface transfer
     bool Verbose = false;
     std::string Error; // callback failures must fail capture, even if Render succeeds
 };

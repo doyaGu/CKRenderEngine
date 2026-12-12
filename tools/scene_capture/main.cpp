@@ -71,6 +71,8 @@ void PrintUsage()
            "  --frames K                frames rendered before the capture (default 1)\n"
            "  --frame-delay-ms N        delay between frames, 0..1000 ms (default 0; not profiling)\n"
            "  --capture-frames A,B      also write <scene>.frame-N.png at these one-based frames\n"
+           "  --export-sprite-text      save the native sprites_text surface to <out>/sprites_text.bgra\n"
+           "  --sprite-text-input FILE  replay a 400x48 BGRA surface from frame 2 of sprites_text\n"
            "  --size WxH                render size (default 640x480)\n"
            "  --out DIR                 output directory for <scene>.png (default .)\n"
            "  --caps-json FILE          write the driver's Vx3DCapsDesc / Vx2DCapsDesc as JSON\n"
@@ -155,6 +157,10 @@ bool ParseArgs(int argc, char **argv, Args &args)
                 return false;
             }
         }
+        else if (a == "--export-sprite-text") args.Capture.ExportSpriteText = true;
+        else if (a == "--sprite-text-input") {
+            if (!value(args.Capture.SpriteTextInput) || args.Capture.SpriteTextInput.empty()) return false;
+        }
         else if (a == "--out") { if (!value(args.OutDir)) return false; }
         else if (a == "--caps-json") { if (!value(args.CapsJson)) return false; }
         else if (a == "--profile-json") {
@@ -220,6 +226,25 @@ bool ParseArgs(int argc, char **argv, Args &args)
         else {
             fprintf(stderr, "unknown option %s\n", a.c_str());
             return false;
+        }
+    }
+    if (args.Capture.ExportSpriteText || !args.Capture.SpriteTextInput.empty()) {
+        if (args.Scene != "sprites_text" || args.CompareOnly || args.ListScenes ||
+            (args.Capture.ExportSpriteText && !args.Capture.SpriteTextInput.empty())) {
+            fprintf(stderr, "choose one surface transfer option with --scene sprites_text when rendering\n");
+            return false;
+        }
+        if (!args.Capture.SpriteTextInput.empty()) {
+            if (args.Capture.Frames < 2) {
+                fprintf(stderr, "--sprite-text-input requires at least two frames\n");
+                return false;
+            }
+            for (int frame : args.Capture.CaptureFrames) {
+                if (frame == 1) {
+                    fprintf(stderr, "frame 1 precedes --sprite-text-input replay\n");
+                    return false;
+                }
+            }
         }
     }
     if (args.DriverSpecified && !args.Capture.Rasterizer.empty()) {

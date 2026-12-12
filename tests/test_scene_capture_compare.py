@@ -39,6 +39,23 @@ class SceneImageComparisonTest(unittest.TestCase):
             capture_output=True, text=True, timeout=15,
         )
 
+    def test_sprite_text_transfer_requires_a_dedicated_render_and_a_replay_frame(self):
+        for options in (
+            ["--scene", "all", "--export-sprite-text"],
+            ["--scene", "present_fxaa", "--sprite-text-input", "caption.bgra"],
+            ["--scene", "sprites_text", "--compare-only", "--compare", str(self.expected), "--export-sprite-text"],
+            ["--scene", "sprites_text", "--frames", "5", "--export-sprite-text", "--sprite-text-input", "caption.bgra"],
+            ["--scene", "sprites_text", "--frames", "1", "--sprite-text-input", "caption.bgra"],
+            ["--scene", "sprites_text", "--frames", "5", "--capture-frames", "1", "--sprite-text-input", "caption.bgra"],
+        ):
+            with self.subTest(options=options):
+                result = subprocess.run(
+                    [str(TOOL), "--render-engine-dir", str(self.root / "missing-renderer"),
+                     "--out", str(self.actual), *options],
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
     def test_identical_frames_pass_without_loading_a_renderer(self):
         result = self.compare()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

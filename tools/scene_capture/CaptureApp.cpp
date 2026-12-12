@@ -1,4 +1,5 @@
 #include "CaptureApp.h"
+#include "SpriteTextFixture.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,6 +100,44 @@ void WriteJitSnapshot(std::ostream &out, const CKSdlGpuFFJitSnapshotV1 &snapshot
     CKSDL_GPU_FF_JIT_SNAPSHOT_V1_FIELDS(CKSDL_GPU_WRITE_SNAPSHOT)
 #undef CKSDL_GPU_WRITE_SNAPSHOT
     out << '}';
+}
+
+// Frame one lets CKSpriteText rasterize its native font. The surface contains
+// only the text and transparency, before any background or GPU composition.
+bool TransferCaption(CKSpriteText *caption, const CaptureOptions &options)
+{
+    using namespace SpriteTextFixture;
+    if (!caption || caption->GetWidth() != Width || caption->GetHeight() != Height ||
+        caption->GetBytesPerLine() < RowBytes)
+        return false;
+    std::vector<CKBYTE> surface(SurfaceBytes);
+    if (!options.ExportSpriteText) {
+        std::ifstream input(options.SpriteTextInput, std::ios::binary);
+        if (!input.read(reinterpret_cast<char *>(surface.data()), SurfaceBytes) || input.peek() != EOF)
+            return false;
+    }
+
+    CKBYTE *pixels = caption->LockSurfacePtr(0);
+    if (!pixels)
+        return false;
+    const int pitch = caption->GetBytesPerLine();
+    for (int y = 0; y < Height; ++y) {
+        CKBYTE *row = surface.data() + y * RowBytes;
+        if (options.ExportSpriteText)
+            memcpy(row, pixels + y * pitch, RowBytes);
+        else
+            memcpy(pixels + y * pitch, row, RowBytes);
+    }
+    if (!caption->ReleaseSurfacePtr(0))
+        return false;
+    if (options.ExportSpriteText) {
+        const auto path = std::filesystem::path(options.CaptureFrameDirectory) / "sprites_text.bgra";
+        std::ofstream output(path, std::ios::binary);
+        output.write(reinterpret_cast<const char *>(surface.data()), SurfaceBytes);
+        output.close();
+        return output.good();
+    }
+    return true;
 }
 
 } // namespace
@@ -578,6 +617,12 @@ bool CaptureApp::CaptureScene(const SceneDef &scene, RgbaImage &out)
             }
 #endif
             m_ProfileFrames.push_back(sample);
+        }
+        if (i == 0 && (m_Options.ExportSpriteText || !m_Options.SpriteTextInput.empty()) &&
+            !TransferCaption(sc.Caption, m_Options)) {
+            Fail(m_Options.ExportSpriteText ? "cannot export sprites_text.bgra" :
+                 "cannot load 400x48 BGRA sprite text input: " + m_Options.SpriteTextInput);
+            return false;
         }
         if (scene.PostFrame)
             scene.PostFrame(sc);

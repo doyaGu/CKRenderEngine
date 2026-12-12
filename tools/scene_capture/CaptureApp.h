@@ -21,6 +21,8 @@ struct CaptureOptions {
     int FrameDelayMilliseconds = 0; // optional pacing for asynchronous shader/PSO compilation
     std::vector<int> CaptureFrames; // one-based deterministic checkpoints
     std::string CaptureFrameDirectory;
+    std::string SpriteTextInput;
+    bool ExportSpriteText = false;
     int Width = 640;
     int Height = 480;
     bool NativeWindowHandle = false;
