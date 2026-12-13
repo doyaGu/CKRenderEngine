@@ -446,8 +446,10 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
                                 (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS);
     const unsigned fill = (draw.Pipeline.State.Lo >> 12) & 3;
     const GLenum mode = fill == 2 ? GL_POINTS : Primitive((draw.Pipeline.State.Mid >> 6) & 7);
-    const bool shaderTriangleClip = appleSoftwareRenderer && fill != 1 && mode == GL_TRIANGLES;
-    auto *program = SelectProgram(key.VS.GetHasPositionT(), clip, *draw.Textures, &key,
+    const bool positionT = key.VS.GetHasPositionT();
+    const bool shaderTriangleClip = appleSoftwareRenderer && !positionT && !draw.Pipeline.ScissorEnabled &&
+                                    fill != 1 && mode == GL_TRIANGLES;
+    auto *program = SelectProgram(positionT, clip, *draw.Textures, &key,
                                   shaderLineClip, shaderTriangleClip);
     if (!program) return false;
     BindProgram(program->name);
