@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "renderer_revision": "dce86b9d6161321dcdf14c72008121fe5d7e685e",
   "scene_revision": "4ec807b541223fa245144f3c7917d1ba3d420cee",
   "width": 640,
@@ -39,7 +39,19 @@
     },
     {
       "name": "cube_mip_dynamic",
-      "sha256": "be21b938d0307cace9f0b6d10f797b0b61c6f0db8498133b2ecc253b7817143e"
+      "sha256": "be21b938d0307cace9f0b6d10f797b0b61c6f0db8498133b2ecc253b7817143e",
+      "variants": [
+        {
+          "name": "apple_software_opengl",
+          "sha256": "e365b9d391e236b2dc4f2ba3f684fbed90808c390cb1ba00ea1c3f152a9c790b",
+          "rasterizer": "opengl",
+          "renderer_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "scene_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "sdl_version": "3.4.22",
+          "capture_run": "https://github.com/doyaGu/NeMo2/actions/runs/49059847804/job/150908641723",
+          "gpu_device": "Apple Software Renderer, OpenGL 4.1 APPLE-23.1.1"
+        }
+      ]
     },
     {
       "name": "cutout",
@@ -104,7 +116,19 @@
       "sha256": "83a78024e088b4df4fc9df002c08bcff52648a401eb1624ad2ddc971e07ed73e",
       "scene_revision": "ab2b286e543f7130ddabf92a8a82c797f7947beb",
       "renderer_revision": "ab2b286e543f7130ddabf92a8a82c797f7947beb",
-      "capture_run": "https://github.com/doyaGu/NeMo2/actions/runs/43193494928"
+      "capture_run": "https://github.com/doyaGu/NeMo2/actions/runs/43193494928",
+      "variants": [
+        {
+          "name": "apple_software_opengl",
+          "sha256": "665743b9159bcc8cb2b6f83265c32018fcdcf74e27508dd608430788a01514ad",
+          "rasterizer": "opengl",
+          "renderer_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "scene_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "sdl_version": "3.4.22",
+          "capture_run": "https://github.com/doyaGu/NeMo2/actions/runs/49059847804/job/150908641723",
+          "gpu_device": "Apple Software Renderer, OpenGL 4.1 APPLE-23.1.1"
+        }
+      ]
     },
     {
       "name": "present_renderscale",

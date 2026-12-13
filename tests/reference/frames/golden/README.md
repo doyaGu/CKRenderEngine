@@ -65,3 +65,9 @@ reported a busy fence as completed, allowing upload buffers to be reused before
 their draws finished. Both RTT scenes now match exactly between their first and
 fifth frames. The suite compares ARM64 and Rosetta x86_64 execution against
 these frames.
+
+Darwin also includes OpenGL references from Apple Software Renderer for
+`cube_mip_dynamic` and `present_msaa`. The Cube capture has the same
+silhouette as Metal, with trilinear intensity differences and one pixel
+assigned to an adjacent face. The MSAA differences follow the geometry
+edges and the viewport boundary. Metal continues to use its original frames.

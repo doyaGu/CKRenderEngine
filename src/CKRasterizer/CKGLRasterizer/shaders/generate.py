@@ -35,13 +35,28 @@ def uniforms(source):
     return "\n".join(result) + "\n"
 
 
+def varying_type(name):
+    return "vec2" if name == "v_lineOffset" else "vec4"
+
+
 def interface(vertex):
     rows = []
     for name in VARYINGS:
         flat = "flat " if name.startswith("v_flat") else ""
-        kind = "vec2" if name == "v_lineOffset" else "vec4"
-        rows.append(f"{flat}{'out' if vertex else 'in'} {kind} {name};")
+        rows.append(f"{flat}{'out' if vertex else 'in'} {varying_type(name)} {name};")
     return "\n".join(rows) + "\n"
+
+
+def clip_interface(vertex):
+    direction = "out" if vertex else "in"
+    instance = "clipOutput" if vertex else "clipInput[]"
+    fields = "".join(f"    {varying_type(name)} {name};\n" for name in VARYINGS)
+    return ("struct ClipVaryings {\n" + fields + """
+#if CKFF_VS_CLIP_DISTANCE
+    vec4 distances0, distances1;
+#endif
+};
+""" + f"{direction} ClipInterface {{ ClipVaryings varyings; }} {instance};\n")
 
 
 PRELUDE = """
@@ -62,11 +77,22 @@ def vertex_shader(name):
                             "pointOffset * vec2(u_viewport.x, edgeAntialias ? -u_viewport.y : u_viewport.y)")
     attributes = "".join(f"layout(location={i}) in {TYPES[kind]} {field};\n"
                          for i, (kind, field) in enumerate(ATTRIBUTES) if field in source)
-    return (PRELUDE + uniforms(source) + attributes + interface(True) +
+    variables = "".join(f"{varying_type(name)} {name};\n" for name in VARYINGS)
+    copies = "".join(f"    clipOutput.varyings.{name} = {name};\n" for name in VARYINGS)
+    outputs = ("#ifdef CKGL_CLIP_TRIANGLES\n" + variables + clip_interface(True) + "#else\n" +
+               interface(True) + "#endif\n")
+    return (PRELUDE + uniforms(source) + attributes + outputs +
             "vec4 v_clipDistance0, v_clipDistance1;\n" +
             source.replace("void main()", "void evaluateVertex()") + """
 void main() {
     evaluateVertex();
+#ifdef CKGL_CLIP_TRIANGLES
+""" + copies + """
+#if CKFF_VS_CLIP_DISTANCE
+    clipOutput.varyings.distances0 = v_clipDistance0;
+    clipOutput.varyings.distances1 = v_clipDistance1;
+#endif
+#else
 #if CKFF_VS_CLIP_DISTANCE
     gl_ClipDistance[0] = v_clipDistance0.x;
     gl_ClipDistance[1] = v_clipDistance0.y;
@@ -75,8 +101,19 @@ void main() {
     gl_ClipDistance[4] = v_clipDistance1.x;
     gl_ClipDistance[5] = v_clipDistance1.y;
 #endif
+#endif
 }
 """)
+
+def clip_shader():
+    smooth = [name for name in VARYINGS if not name.startswith("v_flat")]
+    mix_fields = "".join(f"    result.{name} = mix(a.{name}, b.{name}, t);\n" for name in smooth)
+    flat = "".join(f"    {name} = clipInput[0].varyings.{name};\n"
+                   for name in VARYINGS if name.startswith("v_flat"))
+    emit_fields = "".join(f"    {name} = value.{name};\n" for name in smooth)
+    source = Path(__file__).with_name("clip.glsl").read_text(encoding="utf-8")
+    return (clip_interface(False) + interface(True) +
+            source.replace("MIX_VARYINGS", mix_fields).replace("EMIT_VARYINGS", emit_fields + flat))
 
 
 def samplers(layout, simple=None):
@@ -190,6 +227,7 @@ CASES
 def sources():
     yield "Vertex", vertex_shader("vs_ff_3d")
     yield "PositionT", vertex_shader("vs_ff_positiont")
+    yield "ClipTriangles", clip_shader()
     fragment = expand("fs_ff_stage.sc").replace("gl_FragColor", "outColor")
     fragment = fragment.replace("void main()\n{", """void main()
 {
@@ -249,12 +287,18 @@ def validate(compiler, programs):
             path = directory / f"{name}.{stage}"
             path.write_text("#version 330 core\n" + prefix + programs[name])
             subprocess.run([compiler, str(path)], check=True)
+            return path
         check("Dither", "", "frag")
         check("Post", "", "frag")
         check("Screen", "", "vert")
-        for name in ("Vertex", "PositionT"):
-            for clip in range(2):
-                check(name, f"#define CKFF_VS_CLIP_DISTANCE {clip}\n", "vert")
+        fragment = check("Fragment", "#define COMPARE_COUNT 0\n" + programs["Simple0"], "frag")
+        for clip in range(2):
+            prefix = f"#define CKFF_VS_CLIP_DISTANCE {clip}\n"
+            geometry = check("ClipTriangles", prefix, "geom")
+            for name in ("Vertex", "PositionT"):
+                check(name, prefix, "vert")
+                vertex = check(name, prefix + "#define CKGL_CLIP_TRIANGLES 1\n", "vert")
+                subprocess.run([compiler, "-l", str(vertex), str(geometry), str(fragment)], check=True)
         for name in ("Simple0", "Simple1", "Simple2", "Layout0", "Layout1", "Layout2"):
             for count in range({"Layout0": 9, "Layout1": 5, "Layout2": 5}.get(name, 1)):
                 check("Fragment", f"#define COMPARE_COUNT {count}\n" + programs[name], "frag")

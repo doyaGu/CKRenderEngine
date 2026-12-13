@@ -84,7 +84,10 @@ The [120-frame run](frames/oracle/checkpoints) uses
 `lighting_spotlight.png` for the final read of frame 120. For a focused
 `tests/scene_capture_jit.py` run, add `--scenes lighting_spotlight` and
 `--reference-dir tests/reference/frames/oracle/checkpoints`.
-Both rasterizers must match every pixel within 2/255, without a mask.
+Both rasterizers compare at 2/255 per channel. On macOS, the OpenGL test
+uses a one-pixel mask at (329,188) for the triangle coverage difference
+observed on Apple Software Renderer at all four checkpoints on x64 and ARM64.
+The remaining pixels and the diffuse peak check use the same limits.
 
 ```sh
 ctest --test-dir <build> -j1 --output-on-failure \

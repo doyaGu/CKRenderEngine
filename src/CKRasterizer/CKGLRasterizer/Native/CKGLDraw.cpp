@@ -442,9 +442,13 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     if (!draw.ProgramContext || !draw.Textures || !draw.Constants) return false;
     const auto &key = draw.ProgramContext->ShaderKey;
     const bool clip = key.VS.GetVertexClipping();
-    const bool shaderLineClip = softwareLineClip && (draw.VertexFormat & CKFF_VF_LINEPATTERN) &&
+    const bool shaderLineClip = appleSoftwareRenderer && (draw.VertexFormat & CKFF_VF_LINEPATTERN) &&
                                 (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS);
-    auto *program = SelectProgram(key.VS.GetHasPositionT(), clip, *draw.Textures, &key, shaderLineClip);
+    const unsigned fill = (draw.Pipeline.State.Lo >> 12) & 3;
+    const GLenum mode = fill == 2 ? GL_POINTS : Primitive((draw.Pipeline.State.Mid >> 6) & 7);
+    const bool shaderTriangleClip = appleSoftwareRenderer && fill != 1 && mode == GL_TRIANGLES;
+    auto *program = SelectProgram(key.VS.GetHasPositionT(), clip, *draw.Textures, &key,
+                                  shaderLineClip, shaderTriangleClip);
     if (!program) return false;
     BindProgram(program->name);
     if (bound.clips != int(clip)) {
@@ -459,8 +463,6 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     if (!PrepareGeometry(draw, indexOffset)) return false;
     const auto &viewport = m_FFP.GetViewport();
     gl.DepthRange(viewport.ViewZMin, viewport.ViewZMax);
-    GLenum mode = Primitive((draw.Pipeline.State.Mid >> 6) & 7);
-    if (((draw.Pipeline.State.Lo >> 12) & 3) == 2) mode = GL_POINTS;
     if (labels && draw.Marker) gl.PushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, draw.Marker);
     if (draw.VertexFormat & CKFF_VF_LINEPATTERN) {
         const bool expandedLine = (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS) != 0;

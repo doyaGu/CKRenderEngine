@@ -191,6 +191,8 @@ bool CaptureApp::InitWindow(const CaptureOptions &options, bool openGL)
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+        if (const char *software = SDL_getenv("CKRE_TEST_GL_SOFTWARE"); software && SDL_strcmp(software, "1") == 0)
+            SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 0);
 #else
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);

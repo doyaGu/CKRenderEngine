@@ -6,7 +6,7 @@ file(GLOB _shader_inputs CONFIGURE_DEPENDS "${_model}/shaders/*.sc" "${_model}/s
 set(_glsl "${CMAKE_CURRENT_BINARY_DIR}/CKGLShaders.h")
 add_custom_command(OUTPUT "${_glsl}"
     COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/shaders/generate.py" "${_glsl}"
-    DEPENDS shaders/generate.py shaders/cube.glsl "${_model}/shader_abi_codegen.py"
+    DEPENDS shaders/generate.py shaders/cube.glsl shaders/clip.glsl "${_model}/shader_abi_codegen.py"
             "${_model}/CKFFSamplerLayout.def" ${_shader_inputs}
     VERBATIM)
 add_custom_target(ckgl_shaders DEPENDS "${_glsl}")

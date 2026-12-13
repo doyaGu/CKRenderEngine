@@ -8,7 +8,8 @@
 #include <cstring>
 
 namespace {
-uint64_t CacheKey(const std::string &driver, const std::string &vertex, const std::string &fragment)
+uint64_t CacheKey(const std::string &driver, const std::string &vertex, const std::string &fragment,
+                  const std::string &geometry)
 {
     uint64_t hash = 14695981039346656037ull;
     const auto abi = std::to_string(CKFF_SHADER_ABI_VERSION) + "/" +
@@ -18,6 +19,8 @@ uint64_t CacheKey(const std::string &driver, const std::string &vertex, const st
             hash = (hash ^ byte) * 1099511628211ull;
         hash *= 1099511628211ull;
     }
+    for (unsigned char byte : geometry)
+        hash = (hash ^ byte) * 1099511628211ull;
     return hash;
 }
 
@@ -90,10 +93,11 @@ void CKGLRasterizerContext::BindProgram(GLuint program)
     bound.program = program;
 }
 
-bool CKGLRasterizerContext::Link(Program &program, const std::string &vertex, const std::string &fragment)
+bool CKGLRasterizerContext::Link(Program &program, const std::string &vertex, const std::string &fragment,
+                                const std::string &geometry)
 {
     const Uint64 start = SDL_GetTicksNS();
-    const uint64_t key = binaries ? CacheKey(fingerprint, vertex, fragment) : 0;
+    const uint64_t key = binaries ? CacheKey(fingerprint, vertex, fragment, geometry) : 0;
     const auto path = binaries ? cacheDirectory + "/" + std::to_string(key) + ".bin" : "";
     GLuint name = gl.CreateProgram();
     if (!name) return false;
@@ -111,6 +115,7 @@ bool CKGLRasterizerContext::Link(Program &program, const std::string &vertex, co
     }
     if (!cached) {
         if (!Compile(gl, name, GL_VERTEX_SHADER, vertex) ||
+            (!geometry.empty() && !Compile(gl, name, GL_GEOMETRY_SHADER, geometry)) ||
             !Compile(gl, name, GL_FRAGMENT_SHADER, fragment)) {
             gl.DeleteProgram(name);
             return false;
@@ -186,7 +191,7 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
 
 CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     bool positionT, bool clip, const CKFFTextureBindingSet &textures,
-    const CKFFShaderKey *drawKey, bool shaderLineClip)
+    const CKFFShaderKey *drawKey, bool shaderLineClip, bool shaderTriangleClip)
 {
     const auto &plan = textures.SamplerLayoutPlan;
     unsigned layout = plan.Layout;
@@ -196,7 +201,8 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const auto cube = apple && drawKey
         ? CKFFSelectCubeProgram(*drawKey, m_FFP.GetRenderState(VXRENDERSTATE_TEXTUREPERSPECTIVE) != 0)
         : CKFFCubeProgram::General;
-    const unsigned key = (unsigned(shaderLineClip) << 14) | (unsigned(cube) << 12) |
+    const unsigned key = (unsigned(shaderTriangleClip) << 15) | (unsigned(shaderLineClip) << 14) |
+                         (unsigned(cube) << 12) |
                          (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
     auto existing = programs.find(key);
     if (existing != programs.end()) return &existing->second;
@@ -204,7 +210,8 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     using namespace CKGLShaders;
     const char *sources[] = {Layout0, Layout1, Layout2, Simple0, Simple1, Simple2};
     const std::string version = "#version 330 core\n";
-    const auto vertex = version + "#define CKFF_VS_CLIP_DISTANCE " + (clip ? "1\n" : "0\n") +
+    const auto vertexPrefix = version + "#define CKFF_VS_CLIP_DISTANCE " + (clip ? "1\n" : "0\n");
+    const auto vertex = vertexPrefix + (shaderTriangleClip ? "#define CKGL_CLIP_TRIANGLES 1\n" : "") +
                         (positionT ? PositionT : Vertex);
     const char *cubeLod = apple ? "#define CKGL_APPLE_CUBE_LOD 1\n" : "";
     const char *coverage = cube == CKFFCubeProgram::Compact ? "#define CKFF_CUBE_COMPACT 1\n" :
@@ -213,7 +220,8 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const auto fragment = version + cubeLod + coverage + lineClip + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
                           "\n" + sources[layout] + Fragment;
     Program program;
-    if (!Link(program, vertex, fragment)) return nullptr;
+    const auto geometry = shaderTriangleClip ? vertexPrefix + ClipTriangles : std::string();
+    if (!Link(program, vertex, fragment, geometry)) return nullptr;
     return &programs.emplace(key, program).first->second;
 }
 

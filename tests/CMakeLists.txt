@@ -363,13 +363,17 @@ function(ckre_add_dx8_scene_tests backend)
     set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
 
     set(name scene_capture_${backend}_lighting_spotlight_dx8)
+    set(spotlight_mask)
+    if (APPLE AND backend STREQUAL "opengl")
+        list(APPEND spotlight_mask --mask-dir ${CMAKE_CURRENT_SOURCE_DIR}/reference/masks/macos-opengl)
+    endif ()
     add_test(NAME ${name}
         COMMAND ckre_scene_capture --hidden --scene lighting_spotlight --size 640x480
             --frames 120 --capture-frames 1,5,30,120
             --render-engine-dir $<TARGET_FILE_DIR:CK2_3D> --rasterizer ${backend}
             --out ${CMAKE_BINARY_DIR}/${name}
             --compare ${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/oracle/checkpoints
-            --require-all --threshold 2 --min-pass 1)
+            --require-all --threshold 2 --min-pass 1 ${spotlight_mask})
     set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
 
     # The platform snapshots predate the anisotropic material fix. Exercise
@@ -405,6 +409,11 @@ if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AN
             -DRASTERIZER=opengl
             -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_golden.cmake)
     set_tests_properties(scene_capture_opengl_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
+    if (APPLE)
+        # Hosted macOS runners may use the Apple Software Renderer.
+        set_tests_properties(scene_capture_opengl_cube_mip_dynamic PROPERTIES TIMEOUT 600)
+        set_tests_properties(scene_capture_opengl_golden PROPERTIES TIMEOUT 3600)
+    endif ()
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(scene_capture_opengl_golden scene_capture_opengl_driver
             scene_capture_opengl_sprites_text_dx8 scene_capture_opengl_lighting_spotlight_dx8

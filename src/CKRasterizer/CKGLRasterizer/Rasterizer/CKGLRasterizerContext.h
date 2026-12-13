@@ -247,9 +247,11 @@ private:
     void ApplyTextures(Program &program, const CKFFTextureBindingSet &textures);
     GLuint Sampler(const CKSamplerDesc &desc);
     Program *SelectProgram(bool positionT, bool clip, const CKFFTextureBindingSet &textures,
-                           const CKFFShaderKey *drawKey = nullptr, bool shaderLineClip = false);
+                           const CKFFShaderKey *drawKey = nullptr, bool shaderLineClip = false,
+                           bool shaderTriangleClip = false);
     bool ConfigureProgram(Program &program, GLuint name);
-    bool Link(Program &program, const std::string &vertex, const std::string &fragment);
+    bool Link(Program &program, const std::string &vertex, const std::string &fragment,
+              const std::string &geometry = {});
     bool BindConstants(const Program &program, const CKFFConstantSet &constants);
     void BindProgram(GLuint program);
 
@@ -267,7 +269,7 @@ private:
     int interval = -1, alignment = 1, maxCube = 0, maxVolume = 0, anisotropy = 1;
     CKRasterizerDeviceCaps caps;
     std::string fingerprint, cacheDirectory;
-    bool softwareLineClip = false;
+    bool appleSoftwareRenderer = false;
     std::vector<GLint> binaryFormats;
     std::map<unsigned, Program> programs;
     Program post, dither;
