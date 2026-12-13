@@ -167,6 +167,7 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
         program.cubeFilter[i] = gl.GetUniformLocation(name, ("cubeFilter[" + std::to_string(i) + "]").c_str());
         program.cubeLod[i] = gl.GetUniformLocation(name, ("cubeLod[" + std::to_string(i) + "]").c_str());
         program.taps[i] = gl.GetUniformLocation(name, ("taps[" + std::to_string(i) + "]").c_str());
+        program.shadowBorder[i] = gl.GetUniformLocation(name, ("shadowBorder[" + std::to_string(i) + "]").c_str());
         GLint slot = gl.GetUniformLocation(name, ("tex" + std::to_string(i)).c_str());
         if (slot >= 0) {
             gl.Uniform1i(slot, i);

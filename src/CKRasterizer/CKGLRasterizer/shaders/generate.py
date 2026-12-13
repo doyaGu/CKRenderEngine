@@ -84,6 +84,7 @@ def samplers(layout, simple=None):
     # samplers occupy the leading units of the 2D group.
     declarations = ["#if defined(GL_ARB_texture_query_lod) && !defined(CKGL_APPLE_CUBE_LOD)",
                     "#extension GL_ARB_texture_query_lod : enable", "#endif", "uniform int taps[16];"]
+    declarations += ["#if COMPARE_COUNT > 0", "uniform vec4 shadowBorder[COMPARE_COUNT];", "#endif"]
     cases = []
     for group, kind in enumerate(("2D", "Cube", "3D")):
         count = layout.counts[group] if simple is None else (simple if group == 0 else 0)
@@ -98,7 +99,7 @@ def samplers(layout, simple=None):
             if group == 0:
                 declarations.append("#endif")
                 cases += [f"#if COMPARE_COUNT > {i}",
-                          f"        return vec4(textureGrad({name}, uv.xyz, dx.xy, dy.xy));",
+                          f"        return vec4(sampleShadow({name}, uv.xyz, dx.xy, dy.xy, shadowBorder[{slot}], compareFunc));",
                           "#else",
                           f"        value = sample2D({name}, uv.xy, dx.xy, dy.xy, taps[{slot}]);",
                           "        return kind == 2 ? value.rrrr : value;", "#endif"]
@@ -109,6 +110,43 @@ def samplers(layout, simple=None):
     # Native anisotropy is optional and can ignore 3D textures. Split the
     # longest footprint into bounded sub-footprints for deterministic taps.
     helpers = "" if simple is not None else Path(__file__).with_name("cube.glsl").read_text()
+    helpers += """
+#if COMPARE_COUNT > 0
+float compareBorderDepth(float ref, float depth, int func) {
+    switch (func) {
+    case 1: return float(ref < depth);
+    case 2: return float(ref <= depth);
+    case 3: return float(ref == depth);
+    case 4: return float(ref >= depth);
+    case 5: return float(ref > depth);
+    case 6: return float(ref != depth);
+    case 7: return 0.0;
+    default: return 1.0;
+    }
+}
+
+float sampleShadow(sampler2DShadow tex, vec3 p, vec2 dx, vec2 dy, vec4 border, int func) {
+    bvec2 useBorder = greaterThan(border.xy, vec2(0.0));
+    if (!any(useBorder)) return textureGrad(tex, p, dx, dy);
+
+    // The contribution of real texels is separable along the two axes.
+    // Clamp only the border axes to the outermost texel centers and let
+    // the shadow sampler filter those texels with their native comparisons.
+    vec2 extent = vec2(textureSize(tex, 0));
+    vec2 halfTexel = 0.5 / extent;
+    vec2 point = p.xy * extent;
+    vec2 inside;
+    if (border.z != 0.0)
+        inside = clamp(min(point, extent - point) + 0.5, 0.0, 1.0);
+    else
+        inside = step(vec2(0.0), point) - step(extent, point);
+    inside = mix(vec2(1.0), inside, useBorder);
+    vec2 clamped = mix(p.xy, clamp(p.xy, halfTexel, 1.0 - halfTexel), useBorder);
+    float value = textureGrad(tex, vec3(clamped, p.z), dx, dy);
+    return mix(compareBorderDepth(clamp(p.z, 0.0, 1.0), border.w, func), value, inside.x * inside.y);
+}
+#endif
+"""
     for kind, vec in (("2D", "vec2"), ("3D", "vec3")):
         scale = f"{vec}(textureSize(tex, 0))"
         helpers += f"""

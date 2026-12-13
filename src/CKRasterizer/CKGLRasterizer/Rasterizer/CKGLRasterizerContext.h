@@ -135,6 +135,8 @@ private:
         GLint quantize = -1, taps[16] = {};
         int appliedTaps[16] = {};
         GLint cubeFilter[16] = {}, cubeLod[16] = {};
+        GLint shadowBorder[16] = {};
+        std::array<GLfloat, 4> appliedShadowBorder[16] = {};
         struct CubeState {
             CK_FILTER_MODE min, mag, mip;
             int levels;

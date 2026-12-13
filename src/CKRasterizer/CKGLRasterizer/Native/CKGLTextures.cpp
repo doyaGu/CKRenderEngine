@@ -120,6 +120,23 @@ void CKGLRasterizerContext::ApplyTextures(Program &program, const CKFFTextureBin
         // Sampling a single-level import must not require a full mip chain.
         if (active && t.levels == 1)
             desc.MipFilter = CKRST_FILTER_NONE;
+        if (program.shadowBorder[i] >= 0) {
+            std::array<GLfloat, 4> border = {};
+            if (active && t.levels == 1 && desc.CompareFunc &&
+                desc.MinFilter == desc.MagFilter &&
+                (desc.MinFilter == CKRST_FILTER_LINEAR || desc.MinFilter == CKRST_FILTER_NEAREST)) {
+                border = {float(desc.AddressU == CKRST_ADDRESS_BORDER),
+                          float(desc.AddressV == CKRST_ADDRESS_BORDER),
+                          float(desc.MinFilter == CKRST_FILTER_LINEAR),
+                          float((desc.BorderColor >> 16) & 255) / 255.f};
+                if (border[0] == 0.f && border[1] == 0.f)
+                    border = {};
+            }
+            if (border != program.appliedShadowBorder[i]) {
+                gl.Uniform4f(program.shadowBorder[i], border[0], border[1], border[2], border[3]);
+                program.appliedShadowBorder[i] = border;
+            }
+        }
         GLuint sampler = active ? Sampler(desc) : neutralSampler;
         if (sampler != bound.samplers[i]) {
             gl.BindSampler(i, sampler);
