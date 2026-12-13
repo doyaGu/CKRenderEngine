@@ -108,6 +108,12 @@ checker intensity difference at this silhouette pixel. Fragment-only JIT,
 the other checkpoints and comparisons against an external reference keep
 checking that pixel.
 
+The Direct3D 12 WARP comparison has a separate one-pixel mask at
+(320,371) in the same frame. The interpreter and fully generated paths
+sample the same checker face, with an 8/255 difference in red and blue
+at this silhouette pixel. The mask applies only to the internal full
+JIT comparison on WARP.
+
 The [static sphere](frames/oracle/cube_face_filter.png) shows six solid
 faces at frame 5. The [dynamic captures](frames/oracle/checkpoints) use the
 same x86 DLLs, Wine 11.0 and SDK revision as the spotlight captures. A small
