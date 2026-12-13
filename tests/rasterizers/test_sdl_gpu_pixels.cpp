@@ -819,8 +819,11 @@ static bool CheckGeneratedMips(CKSdlGpuRasterizerContext &backend)
                 std::fprintf(stderr, "generated mip kind=%u: %08x expected %08x\n", kind, unsigned(pixel), unsigned(expected));
             return pixel == expected;
         };
+        // Cube faces use the DX8 byte-truncating mip reduction.
+        const CKDWORD patchedMip = kind == 1 ? 0xffbf3f00 :
+                                   kind == 2 ? 0xff701080 : 0xffbf4000;
         if (!check(before, kind == 2 ? 0xff800080 : 0xffff0000) ||
-            !check(after, kind == 2 ? 0xff701080 : 0xffbf4000) ||
+            !check(after, patchedMip) ||
             (other && !check(other, 0xff0000ff))) return false;
         backend.DestroyObject(texture, CKRST_OBJ_TEXTURE);
         backend.DestroyObject(readTexture, CKRST_OBJ_TEXTURE);

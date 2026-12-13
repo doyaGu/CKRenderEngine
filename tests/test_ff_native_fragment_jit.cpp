@@ -2773,7 +2773,8 @@ void TestSpecialization() {
             TestCheck(Compile(key, c.Layout, shader), "the texture program compiles");
             const bool sampled = variant != 0 && c.Slot >= 0;
 
-            int samples = 0;
+            int implicitSamples = 0;
+            int levelSamples = 0;
             for (int n = 0; n < shader.Nodes.Size(); ++n) {
                 const CKJitNode &node = shader.Nodes[n];
                 if (node.Op == CKJIT_OP_UNIFORM) {
@@ -2783,14 +2784,21 @@ void TestSpecialization() {
                     TestCheck(sampled && (bias || cubeFilter),
                               "a texture stage reads its LOD bias and cube filter metadata only when used");
                 }
-                if (node.Op != CKJIT_OP_SAMPLE)
+                if (node.Op != CKJIT_OP_SAMPLE && node.Op != CKJIT_OP_SAMPLE_LEVEL)
                     continue;
-                ++samples;
+                if (node.Op == CKJIT_OP_SAMPLE)
+                    ++implicitSamples;
+                else
+                    ++levelSamples;
                 TestCheck(node.Imm[0] == (uint32_t)c.Slot && node.Imm[1] == c.Dim,
                           "the stage samples the texture register of the native shader");
             }
-            TestCheck(samples == (sampled ? 1 : 0),
-                      "a stage has one sample per selected path, or none without a texture");
+            // A cube has separate single-level and interior lookups, plus
+            // four explicit texel reads in the shared mip loop for seams.
+            const bool cube = sampled && c.Dim == CKJIT_SAMPLER_CUBE;
+            TestCheck(implicitSamples == (sampled ? (cube ? 2 : 1) : 0) &&
+                          levelSamples == (cube ? 4 : 0),
+                      "a stage emits the sampling paths for its declared texture");
         }
     }
 

@@ -1658,9 +1658,15 @@ void CheckEdgeAntialiasedLines(Backend &b)
     GetPixel(patterned, 10, 31, enabledEdge);
     CKBYTE enabledCenter[4];
     GetPixel(patterned, 10, 32, enabledCenter);
-    TestCheck((enabledEdge[1] > 0 || enabledCenter[1] > 0) &&
-                  PixelNear(patterned, 24, 32, 0, 0, 0),
-              "line pattern clipping preserves enabled coverage and disabled runs");
+    CKBYTE disabledCenter[4];
+    GetPixel(patterned, 24, 32, disabledCenter);
+    TestCheckf((enabledEdge[1] > 0 || enabledCenter[1] > 0) &&
+                   PixelNear(patterned, 24, 32, 0, 0, 0),
+               "line pattern clipping preserves enabled coverage and disabled runs "
+               "(enabled green %u/%u, disabled RGB %u/%u/%u)",
+               unsigned(enabledEdge[1]), unsigned(enabledCenter[1]),
+               unsigned(disabledCenter[2]), unsigned(disabledCenter[1]),
+               unsigned(disabledCenter[0]));
     TestCheck(ReadStats(ctx).Diagnostics[CKRST_DIAG_IGNORE_ANTIALIAS] ==
                   ignoredBefore,
               "edge-antialiased lines report no ignored-state diagnostic");

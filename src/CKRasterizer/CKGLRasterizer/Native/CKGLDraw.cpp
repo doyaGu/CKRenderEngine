@@ -461,6 +461,9 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     if (((draw.Pipeline.State.Lo >> 12) & 3) == 2) mode = GL_POINTS;
     if (labels && draw.Marker) gl.PushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, draw.Marker);
     if (draw.VertexFormat & CKFF_VF_LINEPATTERN) {
+        const bool expandedLine = (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS) != 0;
+        const GLenum indexType = draw.Index32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
+        const size_t indexSize = draw.Index32 ? sizeof(CKDWORD) : sizeof(CKWORD);
         gl.Enable(GL_SCISSOR_TEST);
         for (unsigned i = 0; i < draw.LinePatternSpanCount; ++i) {
             const auto &span = draw.LinePatternSpans[i];
@@ -473,10 +476,15 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
             }
             if (rect.left >= rect.right || rect.top >= rect.bottom) continue;
             Scissor(rect);
-            if (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS)
-                gl.DrawArrays(GL_TRIANGLE_FAN, span.FirstVertex, 4);
-            else
+            if (expandedLine) {
+                // Each span references one expanded quad. Draw its original
+                // triangle indices, just as for an unpatterned AA line.
+                const size_t offset = indexOffset + (span.FirstVertex / 4u) * 6u * indexSize;
+                gl.DrawElementsBaseVertex(GL_TRIANGLES, 6, indexType,
+                                           reinterpret_cast<const void *>(offset), draw.StartVertex);
+            } else {
                 gl.DrawArrays(GL_LINES, span.FirstVertex, 2);
+            }
         }
         bound.validPipeline = false;
     } else if (draw.IndexCount) {
