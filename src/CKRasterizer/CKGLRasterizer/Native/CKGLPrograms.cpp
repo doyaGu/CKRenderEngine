@@ -175,6 +175,7 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
         }
     }
     program.quantize = gl.GetUniformLocation(name, "quantize");
+    program.lineClip = gl.GetUniformLocation(name, "ckLineClip");
     if (!Check("configure program")) {
         BindProgram(0);
         return false;
@@ -184,7 +185,8 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
 }
 
 CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
-    bool positionT, bool clip, const CKFFTextureBindingSet &textures, const CKFFShaderKey *drawKey)
+    bool positionT, bool clip, const CKFFTextureBindingSet &textures,
+    const CKFFShaderKey *drawKey, bool shaderLineClip)
 {
     const auto &plan = textures.SamplerLayoutPlan;
     unsigned layout = plan.Layout;
@@ -194,7 +196,8 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const auto cube = apple && drawKey
         ? CKFFSelectCubeProgram(*drawKey, m_FFP.GetRenderState(VXRENDERSTATE_TEXTUREPERSPECTIVE) != 0)
         : CKFFCubeProgram::General;
-    const unsigned key = (unsigned(cube) << 12) | (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
+    const unsigned key = (unsigned(shaderLineClip) << 14) | (unsigned(cube) << 12) |
+                         (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
     auto existing = programs.find(key);
     if (existing != programs.end()) return &existing->second;
 
@@ -206,7 +209,8 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const char *cubeLod = apple ? "#define CKGL_APPLE_CUBE_LOD 1\n" : "";
     const char *coverage = cube == CKFFCubeProgram::Compact ? "#define CKFF_CUBE_COMPACT 1\n" :
                            cube == CKFFCubeProgram::NoDiscard ? "#define CKFF_CUBE_NO_DISCARD 1\n" : "";
-    const auto fragment = version + cubeLod + coverage + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
+    const char *lineClip = shaderLineClip ? "#define CKGL_LINE_CLIP 1\n" : "";
+    const auto fragment = version + cubeLod + coverage + lineClip + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
                           "\n" + sources[layout] + Fragment;
     Program program;
     if (!Link(program, vertex, fragment)) return nullptr;

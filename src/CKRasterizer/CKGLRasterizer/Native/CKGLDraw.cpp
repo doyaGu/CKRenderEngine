@@ -442,7 +442,9 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     if (!draw.ProgramContext || !draw.Textures || !draw.Constants) return false;
     const auto &key = draw.ProgramContext->ShaderKey;
     const bool clip = key.VS.GetVertexClipping();
-    auto *program = SelectProgram(key.VS.GetHasPositionT(), clip, *draw.Textures, &key);
+    const bool shaderLineClip = softwareLineClip && (draw.VertexFormat & CKFF_VF_LINEPATTERN) &&
+                                (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS);
+    auto *program = SelectProgram(key.VS.GetHasPositionT(), clip, *draw.Textures, &key, shaderLineClip);
     if (!program) return false;
     BindProgram(program->name);
     if (bound.clips != int(clip)) {
@@ -464,7 +466,9 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
         const bool expandedLine = (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS) != 0;
         const GLenum indexType = draw.Index32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
         const size_t indexSize = draw.Index32 ? sizeof(CKDWORD) : sizeof(CKWORD);
-        gl.Enable(GL_SCISSOR_TEST);
+        // The Apple Software Renderer can drop an entire span when its
+        // scissor intersects an expanded line. Clip the same pixels in GLSL.
+        gl.Toggle(GL_SCISSOR_TEST, !shaderLineClip);
         for (unsigned i = 0; i < draw.LinePatternSpanCount; ++i) {
             const auto &span = draw.LinePatternSpans[i];
             CKRECT rect = span.Scissor;
@@ -475,7 +479,13 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
                 rect.bottom = std::min(rect.bottom, draw.Pipeline.Scissor.bottom);
             }
             if (rect.left >= rect.right || rect.top >= rect.bottom) continue;
-            Scissor(rect);
+            if (shaderLineClip) {
+                const int height = Current().height;
+                gl.Uniform4f(program->lineClip, float(rect.left), float(height - rect.bottom),
+                             float(rect.right), float(height - rect.top));
+            } else {
+                Scissor(rect);
+            }
             if (expandedLine) {
                 // Each span references one expanded quad. Draw its original
                 // triangle indices, just as for an unpatterned AA line.

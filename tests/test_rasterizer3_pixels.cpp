@@ -126,6 +126,8 @@ CKBOOL OpenBackend(Backend &b, int width, int height,
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+    if (EnvFlagEnabled("CKRE_TEST_GL_SOFTWARE"))
+        SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 0);
 #else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -1644,29 +1646,28 @@ void CheckEdgeAntialiasedLines(Backend &b)
     TestCheck(ctx->DeleteObject(vb, CKRST_OBJ_VERTEXBUFFER),
               "delete antialiased-line VB");
 
-    ctx->SetRenderState(VXRENDERSTATE_LINEPATTERN, 0xf0000002u);
     const VxVector horizontal[2] = {
         VxVector(-0.8f, 0.0f, 0.5f), VxVector(0.8f, 0.0f, 0.5f),
     };
     data.PositionPtr = const_cast<VxVector *>(horizontal);
+    ctx->SetRenderState(VXRENDERSTATE_LINEPATTERN, 0xf0000002u);
     Pixels patterned;
     RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, NULL, [&]() {
         TestCheck(ctx->DrawPrimitive(VX_LINELIST, NULL, 0, &data),
                   "draw patterned antialiased line");
     }, patterned);
-    CKBYTE enabledEdge[4];
-    GetPixel(patterned, 10, 31, enabledEdge);
-    CKBYTE enabledCenter[4];
-    GetPixel(patterned, 10, 32, enabledCenter);
-    CKBYTE disabledCenter[4];
-    GetPixel(patterned, 24, 32, disabledCenter);
-    TestCheckf((enabledEdge[1] > 0 || enabledCenter[1] > 0) &&
-                   PixelNear(patterned, 24, 32, 0, 0, 0),
-               "line pattern clipping preserves enabled coverage and disabled runs "
-               "(enabled green %u/%u, disabled RGB %u/%u/%u)",
-               unsigned(enabledEdge[1]), unsigned(enabledCenter[1]),
-               unsigned(disabledCenter[2]), unsigned(disabledCenter[1]),
-               unsigned(disabledCenter[0]));
+    auto greenAt = [&](int x, int y) {
+        CKBYTE bgra[4];
+        GetPixel(patterned, x, y, bgra);
+        return unsigned(bgra[1]);
+    };
+    const unsigned firstRun = std::max(greenAt(10, 31), greenAt(10, 32));
+    const unsigned secondRun = std::max(greenAt(43, 31), greenAt(43, 32));
+    TestCheckf(firstRun > 0 && secondRun > 0 &&
+                   PixelNear(patterned, 24, 32, 0, 0, 0) &&
+                   PixelNear(patterned, 52, 32, 0, 0, 0),
+               "line pattern preserves both enabled runs and clips the gaps (green %u/%u, gap %u/%u)",
+               firstRun, secondRun, greenAt(24, 32), greenAt(52, 32));
     TestCheck(ReadStats(ctx).Diagnostics[CKRST_DIAG_IGNORE_ANTIALIAS] ==
                   ignoredBefore,
               "edge-antialiased lines report no ignored-state diagnostic");
@@ -5639,6 +5640,8 @@ int main(int argc, char **argv)
                 CheckLayeredAnisotropyLimit<false>(backend);
             });
         });
+    else if (strcmp(selection, "--line-aa") == 0)
+        tests.Run("explicit and patterned AA lines", [] { RunBackendPixelCheck(CheckEdgeAntialiasedLines); });
     else if (strcmp(selection, "--samplers") == 0)
         tests.Run("wide sampler layouts render every cube and volume stage", &BackendWideSamplerLayouts);
     else if (strcmp(selection, "--clipping") == 0)

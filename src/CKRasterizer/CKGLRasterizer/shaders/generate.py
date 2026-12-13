@@ -191,8 +191,19 @@ def sources():
     yield "Vertex", vertex_shader("vs_ff_3d")
     yield "PositionT", vertex_shader("vs_ff_positiont")
     fragment = expand("fs_ff_stage.sc").replace("gl_FragColor", "outColor")
+    fragment = fragment.replace("void main()\n{", """void main()
+{
+#ifdef CKGL_LINE_CLIP
+    vec2 at = gl_FragCoord.xy;
+    if (any(lessThan(at, ckLineClip.xy)) || any(greaterThanEqual(at, ckLineClip.zw)))
+        discard;
+#endif
+""", 1)
     yield "Fragment", PRELUDE + uniforms(fragment) + interface(False) + """
 layout(location=0) out vec4 outColor;
+#ifdef CKGL_LINE_CLIP
+uniform vec4 ckLineClip;
+#endif
 """ + fragment
     yield "Dither", """
 layout(location=0) out vec4 outColor;

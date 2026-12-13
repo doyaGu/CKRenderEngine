@@ -85,6 +85,7 @@ bool CKGLRasterizerContext::InitDevice()
     fingerprint = std::string(string(GL_VENDOR)) + "|" + string(GL_RENDERER) + "|" +
                   string(GL_VERSION) + "|" + string(GL_SHADING_LANGUAGE_VERSION);
     SDL_Log("OpenGL: %s", fingerprint.c_str());
+    softwareLineClip = strcmp(string(GL_RENDERER), "Apple Software Renderer") == 0;
     for (auto [limit, minimum] : {std::pair<GLenum, GLint>{GL_MAX_TEXTURE_IMAGE_UNITS, 16},
             {GL_MAX_VERTEX_ATTRIBS, 16}, {GL_MAX_VERTEX_UNIFORM_BLOCKS, 9},
             {GL_MAX_UNIFORM_BUFFER_BINDINGS, CKRST_BLOCK_COUNT}, {GL_MAX_UNIFORM_BLOCK_SIZE, 896},
