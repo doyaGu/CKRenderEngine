@@ -42,7 +42,7 @@ def main():
         # Metal uses the precompiled interpreter. Exercise every requested mode
         # and compare all checkpoints, verifying that Metal compiles no JIT shaders.
         compiled = driver != "metal"
-        cube_edge_mask = None
+        cube_edge_masks = {}
         for mode in ("off", "fragment", "on"):
             folder = output / driver / mode
             folder.mkdir(parents=True, exist_ok=True)
@@ -63,9 +63,9 @@ def main():
                 if compare_dir is not None:
                     command += ["--compare", str(compare_dir), "--threshold", "2",
                                 "--min-pass", "1", "--require-all"]
-                    if reference is None and mode == "on" and scene == "cube_mip_dynamic" and cube_edge_mask:
-                        masks = Path(__file__).parent / "reference" / "masks" / cube_edge_mask
-                        command += ["--mask-dir", str(masks)]
+                    if reference is None and scene == "cube_mip_dynamic" and mode in cube_edge_masks:
+                        mask_dir = Path(__file__).parent / "reference" / "masks" / cube_edge_masks[mode]
+                        command += ["--mask-dir", str(mask_dir)]
                 try:
                     run = subprocess.run(command, env=env, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, text=True, errors="replace", timeout=90)
@@ -74,9 +74,9 @@ def main():
                     text, code = str(error), -1
                 if mode == "off" and scene == "cube_mip_dynamic":
                     if driver == "vulkan" and "gpu=llvmpipe (" in text:
-                        cube_edge_mask = "llvmpipe-vertex-jit"
+                        cube_edge_masks["on"] = "llvmpipe-vertex-jit"
                     elif driver == "direct3d12" and "gpu=Microsoft Basic Render Driver" in text:
-                        cube_edge_mask = "warp-vertex-jit"
+                        cube_edge_masks.update(fragment="warp-vertex-jit", on="warp-vertex-jit")
                 (folder / (scene + ".log")).write_text(text, encoding="utf-8")
                 rows = re.findall(r"FFJIT_STATS ([^\r\n]+)", text)
                 stats = dict((name, int(value)) for name, value in re.findall(r"(\w+)=(\d+)", rows[-1])) if rows else {}

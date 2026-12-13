@@ -109,10 +109,10 @@ the other checkpoints and comparisons against an external reference keep
 checking that pixel.
 
 The Direct3D 12 WARP comparison has a separate one-pixel mask at
-(320,371) in the same frame. The interpreter and fully generated paths
-sample the same checker face, with an 8/255 difference in red and blue
-at this silhouette pixel. The mask applies only to the internal full
-JIT comparison on WARP.
+(320,371) in the same frame. The checker face matches, with an 8/255
+difference in red and blue at this silhouette pixel. The difference
+appears with full JIT on x86 and fragment-only JIT on ARM64. The mask
+applies to both internal JIT comparisons on WARP.
 
 The [static sphere](frames/oracle/cube_face_filter.png) shows six solid
 faces at frame 5. The [dynamic captures](frames/oracle/checkpoints) use the

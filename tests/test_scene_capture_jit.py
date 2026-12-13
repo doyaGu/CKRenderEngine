@@ -103,17 +103,19 @@ class SceneCaptureReferenceTest(unittest.TestCase):
         for command in captures[1:]:
             self.assertEqual(command[command.index("--compare") + 1], str(output / "vulkan" / "off"))
 
-    def test_software_cube_masks_apply_only_to_internal_full_jit_comparison(self):
-        for driver, gpu, mask in (("vulkan", "llvmpipe (LLVM 22.1.2, 128 bits)", "llvmpipe-vertex-jit"),
-                                  ("direct3d12", "Microsoft Basic Render Driver", "warp-vertex-jit"),
-                                  ("direct3d12", "a hardware renderer", None)):
+    def test_software_cube_masks_apply_only_to_affected_internal_jit_modes(self):
+        for driver, gpu, expected in (
+            ("vulkan", "llvmpipe (LLVM 22.1.2, 128 bits)", [None, None, "llvmpipe-vertex-jit"]),
+            ("direct3d12", "Microsoft Basic Render Driver", [None, "warp-vertex-jit", "warp-vertex-jit"]),
+            ("direct3d12", "a hardware renderer", [None, None, None]),
+        ):
             for external in (False, True):
                 code, captures, _, _, _ = self.run_capture(
                     external=external, scene="cube_mip_dynamic", lit_draws=1, driver=driver, gpu=gpu)
                 self.assertEqual(code, 0)
                 masks = [Path(command[command.index("--mask-dir") + 1]).name if "--mask-dir" in command else None
                          for command in captures]
-                self.assertEqual(masks, [None, None, None if external else mask])
+                self.assertEqual(masks, [None, None, None] if external else expected)
 
     def test_metal_checks_every_interpreter_checkpoint_without_compilation(self):
         code, captures, rows, _, _ = self.run_capture(driver="metal", scene="clipping_3d")
