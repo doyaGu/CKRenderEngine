@@ -174,8 +174,8 @@ error. Keep the existing pixel-center convention.
 In the anisotropic phase, the Wine captures contain 560 mixed face colors
 at frame 90 and 681 at frame 120. Two samples can land on different faces.
 Each sample still filters within its own face. The procedural check allows
-a mixed pixel only during anisotropic filtering and only when its eight
-neighbors show at least two distinct faces. The strict image comparison
+a mixed pixel only during anisotropic filtering and only when distinct
+face colors are visible within three pixels. The strict image comparison
 still counts these pixels. Computing the two-tap footprint at the quad
 center when it lies on the same face reduced the Metal checker counts
 from 157 and 160 to 109 and 116.

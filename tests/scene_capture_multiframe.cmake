@@ -11,7 +11,7 @@ file(REMOVE_RECURSE "${_baseline}" "${_candidate}")
 file(MAKE_DIRECTORY "${_baseline}" "${_candidate}")
 
 # Scenes that animate by frame index cannot match across frame counts.
-set(_animated composite_2d,composite_3d,lighting_dynamic,lighting_attenuation,lighting_spotlight,tween_3d,clipping_3d,skinning_3d)
+set(_animated composite_2d,composite_3d,lighting_dynamic,lighting_attenuation,lighting_spotlight,tween_3d,clipping_3d,skinning_3d,cube_filter_dynamic,cube_mip_dynamic)
 set(_common "${TOOL}" --render-engine-dir "${ENGINE_DIR}" --scene all --size 640x480 --skip dump_copy,${_animated})
 # Scenes the GPU of the runner cannot render, comma separated.
 if (NOT "$ENV{CKRE_SCENE_CAPTURE_SKIP}" STREQUAL "")

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "renderer_revision": "99bb47aa26f44fd37221cda0039d201348a83d66",
   "scene_revision": "d14e20557ed3e6d5b2f57e3102ae79a055dfa11f",
   "width": 640,
@@ -36,7 +36,18 @@
     },
     {
       "name": "cube_mip_dynamic",
-      "sha256": "0b2e91a6255e5ad5b5cf8a29901b6bb115423e889b36f8d490eebdac82f8bf82"
+      "sha256": "0b2e91a6255e5ad5b5cf8a29901b6bb115423e889b36f8d490eebdac82f8bf82",
+      "variants": [
+        {
+          "name": "mesa_opengl",
+          "sha256": "2bf2cb39271a282caaed7ca52dec0206dca60b1dc7c9bb538e803cd0e2b85a3b",
+          "rasterizer": "opengl",
+          "renderer_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "scene_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "capture_run": "https://github.com/doyaGu/NeMo2/actions/runs/49059847804/job/150908641824",
+          "gpu_device": "Mesa llvmpipe, Mesa 26.2.4, LLVM 22.1.2"
+        }
+      ]
     },
     {
       "name": "cutout",

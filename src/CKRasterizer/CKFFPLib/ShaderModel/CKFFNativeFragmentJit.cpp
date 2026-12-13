@@ -872,7 +872,9 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     m_B.EndIf({x, y, sign, point}, face);
     sampler.CubeX = face[0]; sampler.CubeY = face[1]; sampler.CubeSign = face[2];
     const CKJitValue color = Mips(sampler, face[3], plan[2], filtered);
-    const CKJitValue result = m_B.Div(m_B.EndLoop(m_B.Add(sum, color)), m_B.IntToFloat(count));
+    // End the loop before emitting values used by the division.
+    const CKJitValue total = m_B.EndLoop(m_B.Add(sum, color));
+    const CKJitValue result = m_B.Div(total, m_B.IntToFloat(count));
     const CKJitValue sample = m_B.EndIf(result);
     return m_B.EndIf(sample);
 }

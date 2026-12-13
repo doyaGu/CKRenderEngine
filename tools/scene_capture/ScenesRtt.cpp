@@ -216,10 +216,13 @@ bool CubeSeamPixel(const RgbaImage &image, size_t offset, bool checker)
         return false;
     const int x = int((offset / 4) % image.Width);
     const int y = int((offset / 4) / image.Width);
+    // On a foreshortened surface, both neighboring pixels can still
+    // straddle the same seam. Seek pure colors beyond that mixed band.
+    constexpr int seamRadius = 3;
     unsigned first = 0;
-    for (int j = y - 1; j <= y + 1; ++j) {
+    for (int j = y - seamRadius; j <= y + seamRadius; ++j) {
         if (j < 0 || j >= image.Height) continue;
-        for (int i = x - 1; i <= x + 1; ++i) {
+        for (int i = x - seamRadius; i <= x + seamRadius; ++i) {
             if (i < 0 || i >= image.Width || (i == x && j == y)) continue;
             const auto *neighbor = image.Row(j) + 4 * i;
             if (!checker && (neighbor[0] | neighbor[1] | neighbor[2]) != 255) continue;
