@@ -36,10 +36,11 @@ GPU implementations; see the [Direct3D filtering specification](https://microsof
 The WARP capture uses SDL 3.4.20. Its off, fragment and full JIT modes match at all
 six replay checkpoints; the complete suite also checks compiled-pipeline use.
 
-Linux includes a separate Mesa OpenGL reference for the trilinear
-`cube_mip_dynamic` frame. The capture and the existing Vulkan frame have
-identical silhouette coverage and cube face colors. The trilinear intensity
-differs within faces. Only OpenGL captures can use this reference.
+Linux and Windows include the same Mesa OpenGL reference for the trilinear
+`cube_mip_dynamic` frame. Captures from both platforms are byte-identical.
+The Mesa capture and the Linux Vulkan reference have identical silhouette
+coverage and cube face assignments. The trilinear intensity differs
+within faces. Only OpenGL captures can use this reference.
 
 All three platforms pin `material_channels` to the original
 [DX8 frame](../oracle/material_channels.png) from `c23eb436`. The combined

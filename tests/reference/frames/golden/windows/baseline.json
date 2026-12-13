@@ -46,6 +46,15 @@
           "sdl_version": "3.4.20",
           "backend": "direct3d12",
           "gpu_device": "Microsoft Basic Render Driver"
+        },
+        {
+          "name": "mesa_opengl",
+          "sha256": "2bf2cb39271a282caaed7ca52dec0206dca60b1dc7c9bb538e803cd0e2b85a3b",
+          "rasterizer": "opengl",
+          "renderer_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "scene_revision": "525045a02baa3a67bd6bb8a72a8357a96a99666b",
+          "capture_run": "https://github.com/doyaGu/NeMo2/actions/runs/49059847804/job/150908641719",
+          "gpu_device": "Mesa llvmpipe, Mesa 26.3.1, LLVM 23.1.6"
         }
       ]
     },
