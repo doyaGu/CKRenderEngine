@@ -81,7 +81,8 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     float tapLimit = clamp(float((packed >> CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT) &
                                  CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK), 1.0, 16.0);
     bool unmodified = minMip == 0.0 && bias == 0.0;
-    bool native = unmodified && info.y == 7.0 && info.z == 2.0 && mipFilter == 7;
+    bool native = unmodified && info.y == 7.0 && info.z == 2.0 && mipFilter == 7 &&
+                  (packed & CKFF_NATIVE_SAMPLER_EXPLICIT_CUBE_ANISOTROPY) == 0;
     bool pointMip = unmodified && levels > 1 && info.y == 1.0 && mipFilter == 3 &&
                     (info.z == 1.0 || info.z == 2.0);
     bool twoTap = native && tapLimit == 2.0 && levels > 1;

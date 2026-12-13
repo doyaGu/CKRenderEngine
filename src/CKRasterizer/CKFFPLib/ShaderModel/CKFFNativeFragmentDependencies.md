@@ -111,7 +111,9 @@ Each has its own program cache entry.
 
 Sampler metadata's existing W word stores mip filter in bits 0-3, maximum
 anisotropy in bits 4-11, and, for cube resources only, minimum mip in bits
-12-16 and the mip count minus one in bits 17-21.
+12-16 and the mip count minus one in bits 17-21. Bit 22 selects explicit
+Cube taps on WARP for anisotropy limits greater than two, so an eligible
+base mip remains available when the native sampler selects a coarser one.
 The other resource types retain their previous encoding. Uniform layout and
 shader keys are unchanged; these values remain runtime dependencies. This
 defines the implemented sampling rule, not bit-exact compatibility with every

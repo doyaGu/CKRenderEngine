@@ -631,8 +631,9 @@ CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
                                (unsigned(binding.Sampler.AddressV) << 4) |
                                (unsigned(binding.Sampler.AddressW) << 8));
         samplerInfo[1] = float(binding.Sampler.MinFilter); samplerInfo[2] = float(binding.Sampler.MagFilter);
+        const bool explicitCubeAnisotropy = ExplicitCubeAnisotropy && cube && binding.Sampler.MaxAnisotropy > 2;
         samplerInfo[3] = float(CKFFPackNativeSamplerLod(binding.Sampler.MipFilter,
-            binding.Sampler.MaxAnisotropy, cube ? binding.Sampler.MinMipLevel : 0u, mipCount));
+            binding.Sampler.MaxAnisotropy, cube ? binding.Sampler.MinMipLevel : 0u, mipCount, explicitCubeAnisotropy));
         std::memcpy(uniforms.Data.Begin() + metadata + decl.BorderColorOffset, rgba, sizeof(rgba));
         std::memcpy(uniforms.Data.Begin() + metadata + decl.SamplerStateOffset, samplerInfo, sizeof(samplerInfo));
         const CKDWORD first = (std::min)(decl.BorderColorOffset, decl.SamplerStateOffset);

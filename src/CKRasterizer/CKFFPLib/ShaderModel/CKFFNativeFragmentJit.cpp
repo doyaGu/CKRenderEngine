@@ -792,7 +792,9 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
                                           m_B.IntEqual(sampler.MipFilter, m_B.Int(VXTEXTUREFILTER_ANISOTROPIC)));
     const CKJitValue nearest = m_B.And(m_B.Equal(minFilter, m_B.Float(VXTEXTUREFILTER_NEAREST)),
                                       m_B.IntEqual(sampler.MipFilter, m_B.Int(VXTEXTUREFILTER_MIPNEAREST)));
-    const CKJitValue native = m_B.And(unmodified, m_B.And(anisotropic, linearMag));
+    const CKJitValue nativeAnisotropy = m_B.IntEqual(
+        m_B.IntAnd(packed, m_B.Int(CKFF_NATIVE_SAMPLER_EXPLICIT_CUBE_ANISOTROPY)), m_B.Int(0));
+    const CKJitValue native = m_B.And(m_B.And(unmodified, nativeAnisotropy), m_B.And(anisotropic, linearMag));
     const CKJitValue pointMip = m_B.And(m_B.And(unmodified, hasMips),
                                          m_B.And(nearest, m_B.Or(nearestMag, linearMag)));
     const CKJitValue twoTap = m_B.And(native, m_B.And(hasMips, m_B.Equal(sampler.MaxAnisotropy, m_B.Float(2))));

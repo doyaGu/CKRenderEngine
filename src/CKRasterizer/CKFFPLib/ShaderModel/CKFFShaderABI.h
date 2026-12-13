@@ -70,16 +70,19 @@ enum CKFFNativeSamplerLodABI {
     CKFF_NATIVE_SAMPLER_MIN_MIP_MASK = 0x0000001fu,
     CKFF_NATIVE_SAMPLER_MIP_COUNT_SHIFT = 17,
     CKFF_NATIVE_SAMPLER_MIP_COUNT_MASK = 0x0000001fu,
-    CKFF_NATIVE_SAMPLER_LOD_VALID_MASK = 0x003fffffu,
+    CKFF_NATIVE_SAMPLER_EXPLICIT_CUBE_ANISOTROPY = 0x00400000u,
+    CKFF_NATIVE_SAMPLER_LOD_VALID_MASK = 0x007fffffu,
 };
 
 inline CKDWORD CKFFPackNativeSamplerLod(CKDWORD mipFilter, CKDWORD anisotropy,
-                                       CKDWORD minimumMip, CKDWORD mipCount)
+                                       CKDWORD minimumMip, CKDWORD mipCount,
+                                       bool explicitCubeAnisotropy = false)
 {
     return ((mipFilter & CKFF_NATIVE_SAMPLER_MIP_FILTER_MASK) << CKFF_NATIVE_SAMPLER_MIP_FILTER_SHIFT) |
            ((anisotropy & CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK) << CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT) |
            ((minimumMip & CKFF_NATIVE_SAMPLER_MIN_MIP_MASK) << CKFF_NATIVE_SAMPLER_MIN_MIP_SHIFT) |
-           (((mipCount - 1) & CKFF_NATIVE_SAMPLER_MIP_COUNT_MASK) << CKFF_NATIVE_SAMPLER_MIP_COUNT_SHIFT);
+           (((mipCount - 1) & CKFF_NATIVE_SAMPLER_MIP_COUNT_MASK) << CKFF_NATIVE_SAMPLER_MIP_COUNT_SHIFT) |
+           (explicitCubeAnisotropy ? CKFF_NATIVE_SAMPLER_EXPLICIT_CUBE_ANISOTROPY : 0u);
 }
 
 static_assert(CKFF_NATIVE_SAMPLER_LOD_VALID_MASK < (1u << 24),

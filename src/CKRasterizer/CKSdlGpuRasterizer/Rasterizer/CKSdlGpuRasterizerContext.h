@@ -683,6 +683,7 @@ private:
     bool WindowClaimed = false;
     SDL_ThreadID Thread = 0;
     SDL_GPUShaderFormat ShaderFormat = 0;
+    bool ExplicitCubeAnisotropy = false;
     bool ShaderDepthClamp = false;
     CKRasterizerDeviceCaps Caps;
     CKSdlGpuSubmissionStats Stats;

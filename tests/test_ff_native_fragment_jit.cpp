@@ -668,7 +668,8 @@ struct Reference {
             mipFilter == 3 && minMip == 0 && bias == 0 && filter == 1 &&
             std::fabs(projected[0]) < 1 && std::fabs(projected[1]) < 1)
             return sampleDirection();
-        const bool native = info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0;
+        const bool native = info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0 &&
+                            !(packed & CKFF_NATIVE_SAMPLER_EXPLICIT_CUBE_ANISOTROPY);
         const bool pair = native && ((packed >> 4) & 255) == 2 && texture.Levels > 1;
         auto span = [](const float d[2][2]) {
             return std::fmax(Length(d[0][0], d[0][1]), Length(d[1][0], d[1][1]));
@@ -2666,10 +2667,11 @@ void TestCubeFiltering() {
         float *info = fragment.Uniforms[ROW_SAMPLER_INFO + slot];
         constexpr int point = VXTEXTUREFILTER_NEAREST, linear = VXTEXTUREFILTER_LINEAR;
         constexpr int nearestMip = VXTEXTUREFILTER_MIPNEAREST, aniso = VXTEXTUREFILTER_ANISOTROPIC;
-        struct Case { int min, mag, mip, taps, minimum; float bias; };
+        struct Case { int min, mag, mip, taps, minimum; float bias; bool explicitTaps = false; };
         const Case cases[] = {
             {aniso, linear, aniso, 2, 0, 0}, {aniso, linear, aniso, 2, 1, 0},
             {aniso, linear, aniso, 2, 0, 0.75f}, {aniso, linear, aniso, 8, 0, 0},
+            {aniso, linear, aniso, 8, 0, 0, true},
             {point, point, nearestMip, 1, 0, 0}, {point, linear, nearestMip, 1, 0, 0},
             {point, point, nearestMip, 1, 1, 0}, {point, point, nearestMip, 1, 0, -0.5f}
         };
@@ -2677,7 +2679,7 @@ void TestCubeFiltering() {
             info[1] = float(state.min);
             info[2] = float(state.mag);
             fragment.Uniforms[ROW_BUMP_ENV + 1][2] = state.bias;
-            info[3] = float(CKFFPackNativeSamplerLod(state.mip, state.taps, state.minimum, 8));
+            info[3] = float(CKFFPackNativeSamplerLod(state.mip, state.taps, state.minimum, 8, state.explicitTaps));
             CKJitFragmentShader shader;
             TestCheck(Compile(DrawKey(program, fragment), layout, shader), "compile cube material");
             XArray<uint32_t> spirv;
