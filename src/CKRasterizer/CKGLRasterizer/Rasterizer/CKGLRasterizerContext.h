@@ -132,7 +132,7 @@ private:
     };
     struct Program {
         GLuint name = 0;
-        GLint quantize = -1, lineClip = -1, taps[16] = {};
+        GLint quantize = -1, scissor = -1, taps[16] = {};
         int appliedTaps[16] = {};
         GLint cubeFilter[16] = {}, cubeLod[16] = {};
         GLint shadowBorder[16] = {};
@@ -247,7 +247,7 @@ private:
     void ApplyTextures(Program &program, const CKFFTextureBindingSet &textures);
     GLuint Sampler(const CKSamplerDesc &desc);
     Program *SelectProgram(bool positionT, bool clip, const CKFFTextureBindingSet &textures,
-                           const CKFFShaderKey *drawKey = nullptr, bool shaderLineClip = false,
+                           const CKFFShaderKey *drawKey = nullptr, bool shaderScissor = false,
                            bool shaderTriangleClip = false);
     bool ConfigureProgram(Program &program, GLuint name);
     bool Link(Program &program, const std::string &vertex, const std::string &fragment,

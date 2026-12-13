@@ -447,10 +447,10 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     const unsigned fill = (draw.Pipeline.State.Lo >> 12) & 3;
     const GLenum mode = fill == 2 ? GL_POINTS : Primitive((draw.Pipeline.State.Mid >> 6) & 7);
     const bool positionT = key.VS.GetHasPositionT();
-    const bool shaderTriangleClip = appleSoftwareRenderer && !positionT && !draw.Pipeline.ScissorEnabled &&
-                                    fill != 1 && mode == GL_TRIANGLES;
+    const bool shaderTriangleClip = appleSoftwareRenderer && !positionT && fill != 1 && mode == GL_TRIANGLES;
+    const bool shaderScissor = shaderLineClip || (shaderTriangleClip && draw.Pipeline.ScissorEnabled);
     auto *program = SelectProgram(positionT, clip, *draw.Textures, &key,
-                                  shaderLineClip, shaderTriangleClip);
+                                  shaderScissor, shaderTriangleClip);
     if (!program) return false;
     BindProgram(program->name);
     if (bound.clips != int(clip)) {
@@ -459,12 +459,22 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     }
     if (!BindConstants(*program, *draw.Constants)) return false;
     const auto format = key.FS.ColorTargetFormat;
-    ApplyPipeline(draw.Pipeline);
+    CKFFPipelineState pipeline = draw.Pipeline;
+    if (shaderScissor) pipeline.ScissorEnabled = false;
+    ApplyPipeline(pipeline);
     ApplyTextures(*program, *draw.Textures);
     size_t indexOffset = 0;
     if (!PrepareGeometry(draw, indexOffset)) return false;
     const auto &viewport = m_FFP.GetViewport();
     gl.DepthRange(viewport.ViewZMin, viewport.ViewZMax);
+    const auto applyShaderScissor = [&](const CKRECT &rect) {
+        const int height = Current().height;
+        gl.Uniform4f(program->scissor, float(rect.left), float(height - rect.bottom),
+                     float(rect.right), float(height - rect.top));
+    };
+    // The software driver's scissor can drop clipped triangles. Discard
+    // fragments outside the same rectangle after clipping in GLSL.
+    if (shaderScissor && !shaderLineClip) applyShaderScissor(draw.Pipeline.Scissor);
     if (labels && draw.Marker) gl.PushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, draw.Marker);
     if (draw.VertexFormat & CKFF_VF_LINEPATTERN) {
         const bool expandedLine = (draw.VertexFormat & CKFF_VF_EDGEANTIALIAS) != 0;
@@ -472,7 +482,7 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
         const size_t indexSize = draw.Index32 ? sizeof(CKDWORD) : sizeof(CKWORD);
         // The Apple Software Renderer can drop an entire span when its
         // scissor intersects an expanded line. Clip the same pixels in GLSL.
-        gl.Toggle(GL_SCISSOR_TEST, !shaderLineClip);
+        gl.Toggle(GL_SCISSOR_TEST, !shaderScissor);
         for (unsigned i = 0; i < draw.LinePatternSpanCount; ++i) {
             const auto &span = draw.LinePatternSpans[i];
             CKRECT rect = span.Scissor;
@@ -483,10 +493,8 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
                 rect.bottom = std::min(rect.bottom, draw.Pipeline.Scissor.bottom);
             }
             if (rect.left >= rect.right || rect.top >= rect.bottom) continue;
-            if (shaderLineClip) {
-                const int height = Current().height;
-                gl.Uniform4f(program->lineClip, float(rect.left), float(height - rect.bottom),
-                             float(rect.right), float(height - rect.top));
+            if (shaderScissor) {
+                applyShaderScissor(rect);
             } else {
                 Scissor(rect);
             }

@@ -231,16 +231,16 @@ def sources():
     fragment = expand("fs_ff_stage.sc").replace("gl_FragColor", "outColor")
     fragment = fragment.replace("void main()\n{", """void main()
 {
-#ifdef CKGL_LINE_CLIP
+#ifdef CKGL_SHADER_SCISSOR
     vec2 at = gl_FragCoord.xy;
-    if (any(lessThan(at, ckLineClip.xy)) || any(greaterThanEqual(at, ckLineClip.zw)))
+    if (any(lessThan(at, ckScissor.xy)) || any(greaterThanEqual(at, ckScissor.zw)))
         discard;
 #endif
 """, 1)
     yield "Fragment", PRELUDE + uniforms(fragment) + interface(False) + """
 layout(location=0) out vec4 outColor;
-#ifdef CKGL_LINE_CLIP
-uniform vec4 ckLineClip;
+#ifdef CKGL_SHADER_SCISSOR
+uniform vec4 ckScissor;
 #endif
 """ + fragment
     yield "Dither", """

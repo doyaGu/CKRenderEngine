@@ -180,7 +180,7 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
         }
     }
     program.quantize = gl.GetUniformLocation(name, "quantize");
-    program.lineClip = gl.GetUniformLocation(name, "ckLineClip");
+    program.scissor = gl.GetUniformLocation(name, "ckScissor");
     if (!Check("configure program")) {
         BindProgram(0);
         return false;
@@ -191,7 +191,7 @@ bool CKGLRasterizerContext::ConfigureProgram(Program &program, GLuint name)
 
 CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     bool positionT, bool clip, const CKFFTextureBindingSet &textures,
-    const CKFFShaderKey *drawKey, bool shaderLineClip, bool shaderTriangleClip)
+    const CKFFShaderKey *drawKey, bool shaderScissor, bool shaderTriangleClip)
 {
     const auto &plan = textures.SamplerLayoutPlan;
     unsigned layout = plan.Layout;
@@ -201,7 +201,7 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const auto cube = apple && drawKey
         ? CKFFSelectCubeProgram(*drawKey, m_FFP.GetRenderState(VXRENDERSTATE_TEXTUREPERSPECTIVE) != 0)
         : CKFFCubeProgram::General;
-    const unsigned key = (unsigned(shaderTriangleClip) << 15) | (unsigned(shaderLineClip) << 14) |
+    const unsigned key = (unsigned(shaderTriangleClip) << 15) | (unsigned(shaderScissor) << 14) |
                          (unsigned(cube) << 12) |
                          (layout << 8) | (plan.CompareSamplerCount << 2) | (clip << 1) | positionT;
     auto existing = programs.find(key);
@@ -216,8 +216,8 @@ CKGLRasterizerContext::Program *CKGLRasterizerContext::SelectProgram(
     const char *cubeLod = apple ? "#define CKGL_APPLE_CUBE_LOD 1\n" : "";
     const char *coverage = cube == CKFFCubeProgram::Compact ? "#define CKFF_CUBE_COMPACT 1\n" :
                            cube == CKFFCubeProgram::NoDiscard ? "#define CKFF_CUBE_NO_DISCARD 1\n" : "";
-    const char *lineClip = shaderLineClip ? "#define CKGL_LINE_CLIP 1\n" : "";
-    const auto fragment = version + cubeLod + coverage + lineClip + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
+    const char *scissor = shaderScissor ? "#define CKGL_SHADER_SCISSOR 1\n" : "";
+    const auto fragment = version + cubeLod + coverage + scissor + "#define COMPARE_COUNT " + std::to_string(plan.CompareSamplerCount) +
                           "\n" + sources[layout] + Fragment;
     Program program;
     const auto geometry = shaderTriangleClip ? vertexPrefix + ClipTriangles : std::string();

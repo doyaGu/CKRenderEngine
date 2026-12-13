@@ -400,14 +400,14 @@ if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AN
             --out ${CMAKE_BINARY_DIR}/scene_capture_opengl_driver)
     set_tests_properties(scene_capture_opengl_driver PROPERTIES
         RUN_SERIAL TRUE TIMEOUT 120 PASS_REGULAR_EXPRESSION "driver=opengl.*wrote .*opaque_lit[.]png")
+    add_custom_target(scene_capture_opengl_golden DEPENDS ckre_scene_capture CK2_3D CKGLRasterizer)
     add_test(NAME scene_capture_opengl_golden
         COMMAND "${CMAKE_COMMAND}"
             -DTOOL=$<TARGET_FILE:ckre_scene_capture>
             -DENGINE_DIR=$<TARGET_FILE_DIR:CK2_3D>
             -DGOLDEN_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/golden
             -DOUT_DIR=${CMAKE_BINARY_DIR}/scene_capture_opengl_golden
-            -DRASTERIZER=opengl
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_golden.cmake)
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_opengl_golden.cmake)
     set_tests_properties(scene_capture_opengl_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
     if (APPLE)
         # Hosted macOS runners may use the Apple Software Renderer.
