@@ -13,7 +13,7 @@ import scene_capture_jit
 
 class SceneCaptureReferenceTest(unittest.TestCase):
     def run_capture(self, external=True, off_exit=0, off_comparisons=None, scene="test_scene", lit_draws=0,
-                    off_failed_pixels=0, off_max_diff=1, driver="vulkan", requests=1):
+                    off_failed_pixels=0, off_max_diff=1, driver="vulkan", requests=1, gpu=""):
         with tempfile.TemporaryDirectory() as directory:
             # The tool resolves its paths: macOS adds /private, Windows expands 8.3 names.
             root = Path(directory).resolve()
@@ -45,7 +45,8 @@ class SceneCaptureReferenceTest(unittest.TestCase):
                         comparisons += (f"[{name}] pass {100 * (1 - failed / 307200):.6f}% "
                                         f"(threshold 2, min 100.00%, max diff {maximum}, "
                                         f"failed pixels {failed}, masked 0) {'FAIL' if failed else 'OK'}\n")
-                return subprocess.CompletedProcess(command, 0 if enabled else off_exit, stats + "\n" + comparisons)
+                return subprocess.CompletedProcess(command, 0 if enabled else off_exit,
+                                                   f"SDL_gpu ready: gpu={gpu}\n" + stats + "\n" + comparisons)
 
             with patch("sys.argv", args), patch.object(scene_capture_jit.subprocess, "run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
                 code = scene_capture_jit.main()
@@ -101,6 +102,15 @@ class SceneCaptureReferenceTest(unittest.TestCase):
         self.assertIsNone(rows[0]["reference"])
         for command in captures[1:]:
             self.assertEqual(command[command.index("--compare") + 1], str(output / "vulkan" / "off"))
+
+    def test_llvmpipe_cube_mask_applies_to_internal_full_jit_comparison(self):
+        for external, gpu, masked in ((False, "llvmpipe (LLVM 22.1.2, 128 bits)", True),
+                                      (True, "llvmpipe (LLVM 22.1.2, 128 bits)", False),
+                                      (False, "a hardware renderer", False)):
+            with self.subTest(external=external, gpu=gpu):
+                code, captures, _, _, _ = self.run_capture(external=external, scene="cube_mip_dynamic", lit_draws=1, gpu=gpu)
+                self.assertEqual(code, 0)
+                self.assertEqual(["--mask-dir" in command for command in captures], [False, False, masked])
 
     def test_metal_checks_every_interpreter_checkpoint_without_compilation(self):
         code, captures, rows, _, _ = self.run_capture(driver="metal", scene="clipping_3d")

@@ -169,6 +169,7 @@ if (CKRE_BUILD_TESTS AND TARGET CKSdlGpuRasterizer)
     add_test(NAME scene_benchmark_jit_report
         COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test_scene_benchmark_jit.py")
+    add_custom_target(scene_capture_jit DEPENDS ckre_scene_capture CK2_3D CKSdlGpuRasterizer)
     add_test(NAME scene_capture_jit
         COMMAND "${CMAKE_COMMAND}"
             -DPYTHON=${Python3_EXECUTABLE}

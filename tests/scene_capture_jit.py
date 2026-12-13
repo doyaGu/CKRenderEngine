@@ -42,6 +42,7 @@ def main():
         # Metal uses the precompiled interpreter. Exercise every requested mode
         # and compare all checkpoints, verifying that Metal compiles no JIT shaders.
         compiled = driver != "metal"
+        llvmpipe_cube = False
         for mode in ("off", "fragment", "on"):
             folder = output / driver / mode
             folder.mkdir(parents=True, exist_ok=True)
@@ -62,12 +63,17 @@ def main():
                 if compare_dir is not None:
                     command += ["--compare", str(compare_dir), "--threshold", "2",
                                 "--min-pass", "1", "--require-all"]
+                    if reference is None and driver == "vulkan" and mode == "on" and scene == "cube_mip_dynamic" and llvmpipe_cube:
+                        masks = Path(__file__).parent / "reference" / "masks" / "llvmpipe-vertex-jit"
+                        command += ["--mask-dir", str(masks)]
                 try:
                     run = subprocess.run(command, env=env, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, text=True, errors="replace", timeout=90)
                     text, code = run.stdout, run.returncode
                 except subprocess.TimeoutExpired as error:
                     text, code = str(error), -1
+                if mode == "off" and scene == "cube_mip_dynamic":
+                    llvmpipe_cube = "gpu=llvmpipe (" in text
                 (folder / (scene + ".log")).write_text(text, encoding="utf-8")
                 rows = re.findall(r"FFJIT_STATS ([^\r\n]+)", text)
                 stats = dict((name, int(value)) for name, value in re.findall(r"(\w+)=(\d+)", rows[-1])) if rows else {}

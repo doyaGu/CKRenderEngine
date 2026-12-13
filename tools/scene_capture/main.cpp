@@ -89,7 +89,8 @@ void PrintUsage()
            "  --settings-ini FILE       CK2_3D.ini to load instead of the engine's own (our engine only)\n"
            "  --compare REFDIR          compare captured PNGs with REFDIR/<scene>.png\n"
            "  --compare-only            compare existing --out PNGs; requires every reference\n"
-           "  --mask-dir DIR            optional DIR/<scene>.mask.png (non-zero red = ignored)\n"
+           "  --mask-dir DIR            optional DIR/<capture>.mask.png or DIR/<scene>.mask.png\n"
+           "                            (non-zero red = ignored)\n"
            "  --threshold T             per-channel tolerance 0..255 (default per scene)\n"
            "  --min-pass P              required passing pixel ratio (0,1] (default per scene)\n"
            "  --require-all             a missing reference image is a failure\n"
@@ -456,7 +457,9 @@ void CompareSceneImage(const Args &args, const SceneDef &scene, CompareSummary &
     }
     const RgbaImage *maskPtr = NULL;
     if (!args.MaskDir.empty()) {
-        const std::string maskPath = JoinPath(args.MaskDir, std::string(scene.Name) + ".mask.png");
+        std::string maskPath = JoinPath(args.MaskDir, label + ".mask.png");
+        if (label != scene.Name && !FileExists(maskPath))
+            maskPath = JoinPath(args.MaskDir, std::string(scene.Name) + ".mask.png");
         if (FileExists(maskPath) && ReadPng(maskPath, mask, error))
             maskPtr = &mask;
     }

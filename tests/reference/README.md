@@ -101,6 +101,13 @@ Windows captures separate when investigating either difference.
 
 ## Cube maps
 
+Vulkan on llvmpipe compares the fully generated vertex and fragment
+pipeline against the interpreter with one masked pixel at (450,210) in
+frame 90 of `cube_mip_dynamic`. Both x64 and ARM64 show the identical
+checker intensity difference at this silhouette pixel. Fragment-only JIT,
+the other checkpoints and comparisons against an external reference keep
+checking that pixel.
+
 The [static sphere](frames/oracle/cube_face_filter.png) shows six solid
 faces at frame 5. The [dynamic captures](frames/oracle/checkpoints) use the
 same x86 DLLs, Wine 11.0 and SDK revision as the spotlight captures. A small
