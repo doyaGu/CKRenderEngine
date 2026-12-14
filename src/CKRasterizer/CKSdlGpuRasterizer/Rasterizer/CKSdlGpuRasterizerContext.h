@@ -21,7 +21,7 @@
 #include "XSHashTable.h"
 
 #include <memory>
-#include <deque>
+#include "XList.h"
 
 #include "CKSdlGpuInternal.h"
 #include "CKSdlGpuFFJitStats.h"
@@ -725,7 +725,7 @@ private:
     XClassArray<std::shared_ptr<CKSdlGpuReadback>> Readbacks;
     // Completed submissions must destroy their owners, not retain inactive
     // elements in spare array capacity.
-    std::deque<CKSdlGpuSubmission> Submissions;
+    XList<CKSdlGpuSubmission> Submissions;
     XClassArray<std::shared_ptr<CKSdlGpuGeometryBuffer>> PendingGeometry;
 
     struct PipelineSlot {

@@ -1,8 +1,8 @@
 #include "CKWebGPURasterizerContext.h"
 #include "CKFFNative3dJit.h"
 #include "CKVertexLayoutCache.h"
+#include "XUtil.h"
 
-#include <algorithm>
 #include <cstring>
 
 bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
@@ -43,8 +43,9 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
         vertexOffset = Upload(page.Vertices, WGPUBufferUsage_Vertex, draw.Vertices,
                               draw.VertexStride * draw.VertexCount, 4);
         vertexBuffer = page.Vertices.Buffer.get();
-    } else if (m_Buffers.count(draw.VertexBuffer))
-        vertexBuffer = m_Buffers.at(draw.VertexBuffer).Handle.get();
+    } else if (const auto *buffer = m_Buffers.FindPtr(draw.VertexBuffer)) {
+        vertexBuffer = buffer->Handle.get();
+    }
     if (!vertexBuffer)
         return false;
     unsigned indexOffset = 0;
@@ -52,10 +53,10 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
     if (type == VX_TRIANGLEFAN || (fillMode == 1 && type >= VX_TRIANGLELIST)) {
         const auto *data = static_cast<const void *>(draw.Indices);
         if (!data && count) {
-            auto it = m_Buffers.find(draw.IndexBuffer);
-            if (it == m_Buffers.end() || size_t(first + count) * indexStride > it->second.Bytes.size())
+            const auto *buffer = m_Buffers.FindPtr(draw.IndexBuffer);
+            if (!buffer || (CKQWORD(first) + count) * indexStride > CKQWORD(buffer->Bytes.Size()))
                 return false;
-            data = it->second.Bytes.data() + first * indexStride;
+            data = buffer->Bytes.Begin() + first * indexStride;
         }
         auto index = [&](unsigned i) {
             unsigned x = 0;
@@ -64,28 +65,36 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
             memcpy(&x, static_cast<const char *>(data) + i * indexStride, indexStride);
             return x;
         };
-        std::vector<unsigned> converted;
+        XArray<unsigned> converted;
         for (unsigned i = 2; i < (count ? count : draw.VertexCount); i += type == VX_TRIANGLELIST ? 3 : 1) {
             auto a = index(type == VX_TRIANGLEFAN ? 0 : i - 2), b = index(i - 1), c = index(i);
-            if (fillMode == 1)
-                converted.insert(converted.end(), {a, b, b, c, c, a});
-            else
-                converted.insert(converted.end(), {a, b, c});
+            converted.PushBack(a);
+            converted.PushBack(b);
+            if (fillMode == 1) {
+                converted.PushBack(b);
+                converted.PushBack(c);
+                converted.PushBack(c);
+                converted.PushBack(a);
+            } else {
+                converted.PushBack(c);
+            }
         }
         first = 0;
-        count = unsigned(converted.size());
+        count = unsigned(converted.Size());
         indexStride = 4;
         if (!count)
             return true;
         topology = fillMode == 1 ? WGPUPrimitiveTopology_LineList : WGPUPrimitiveTopology_TriangleList;
-        indexOffset = Upload(page.Indices, WGPUBufferUsage_Index, converted.data(), count * indexStride, 4);
+        indexOffset =
+            Upload(page.Indices, WGPUBufferUsage_Index, converted.Begin(), count * indexStride, 4);
         indexBuffer = page.Indices.Buffer.get();
     } else if (draw.Indices) {
         first = 0;
         indexOffset = Upload(page.Indices, WGPUBufferUsage_Index, draw.Indices, count * indexStride, 4);
         indexBuffer = page.Indices.Buffer.get();
-    } else if (draw.IndexBuffer && m_Buffers.count(draw.IndexBuffer))
-        indexBuffer = m_Buffers.at(draw.IndexBuffer).Handle.get();
+    } else if (const auto *buffer = m_Buffers.FindPtr(draw.IndexBuffer)) {
+        indexBuffer = buffer->Handle.get();
+    }
     if (count && !indexBuffer)
         return false;
 
@@ -96,35 +105,31 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
         draw.Textures->RequiresShaderSampling || plan.CompareSamplerCount,
         plan.Layout == CKFF_SAMPLER_LAYOUT_WIDE_2D ? plan.CompareSamplerCount : 0);
     CKFFCanonicalizeNativeFragmentKey(key, plan.Layout);
-    std::string pipelineKey;
-    auto appendKey = [&](auto value) {
-        static_assert(std::is_trivially_copyable_v<decltype(value)>);
-        pipelineKey.append(reinterpret_cast<const char *>(&value), sizeof(value));
-    };
-    appendKey(key);
-    appendKey(plan.Layout);
-    appendKey(programContext.ShaderKey.VS.GetHasPositionT());
-    appendKey(programContext.ShaderKey.VS.GetVertexClipping());
-    appendKey(CKFFNativeLitDraw(*draw.Constants));
-    appendKey(state.State);
-    appendKey(state.StencilReadMask);
-    appendKey(state.StencilWriteMask);
-    appendKey(state.DepthClipEnabled);
-    appendKey(draw.VertexFormat);
-    appendKey(topology);
-    appendKey(count ? indexStride : 0u);
-    appendKey(surface.Samples);
-    appendKey(surface.Format);
-    appendKey(surface.DepthOnly);
-    appendKey(m_ActiveTarget != nullptr);
-    if (m_Programs.size() >= 256 && !m_Programs.count(pipelineKey))
-        m_Programs.erase(m_Programs.begin());
+    CKWebGPUKey pipelineKey;
+    pipelineKey.Append(key);
+    pipelineKey.Append(plan.Layout);
+    pipelineKey.Append(programContext.ShaderKey.VS.GetHasPositionT());
+    pipelineKey.Append(programContext.ShaderKey.VS.GetVertexClipping());
+    pipelineKey.Append(CKFFNativeLitDraw(*draw.Constants));
+    pipelineKey.Append(state.State);
+    pipelineKey.Append(state.StencilReadMask);
+    pipelineKey.Append(state.StencilWriteMask);
+    pipelineKey.Append(state.DepthClipEnabled);
+    pipelineKey.Append(draw.VertexFormat);
+    pipelineKey.Append(topology);
+    pipelineKey.Append(count ? indexStride : 0u);
+    pipelineKey.Append(surface.Samples);
+    pipelineKey.Append(surface.Format);
+    pipelineKey.Append(surface.DepthOnly);
+    pipelineKey.Append(m_ActiveTarget != nullptr);
+    if (m_Programs.Size() >= 256 && !m_Programs.IsHere(pipelineKey))
+        m_Programs.Remove(m_Programs.Begin());
     auto &program = m_Programs[pipelineKey];
     if (!program.Pipeline && !BuildPipeline(program, draw, key, topology)) {
-        SDL_LogError(SDL_LOG_CATEGORY_RENDER, "WebGPU pipeline %zu state %x/%x: %s",
-                     std::hash<std::string>{}(pipelineKey), state.State.Lo, state.State.Mid,
+        SDL_LogError(SDL_LOG_CATEGORY_RENDER, "WebGPU pipeline %u state %x/%x: %s",
+                     unsigned(CKWebGPUKey::Hash{}(pipelineKey)), state.State.Lo, state.State.Mid,
                      SDL_GetError());
-        m_Programs.erase(pipelineKey);
+        m_Programs.Remove(pipelineKey);
         return false;
     }
     auto pass = BeginPass(surface);
@@ -145,15 +150,15 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
     auto full = CKFFMakeRect(surface.Width, surface.Height);
     auto scissor = [&](CKRECT rect) {
         if (state.ScissorEnabled) {
-            rect.left = std::max(rect.left, state.Scissor.left);
-            rect.top = std::max(rect.top, state.Scissor.top);
-            rect.right = std::min(rect.right, state.Scissor.right);
-            rect.bottom = std::min(rect.bottom, state.Scissor.bottom);
+            rect.left = XMax(rect.left, state.Scissor.left);
+            rect.top = XMax(rect.top, state.Scissor.top);
+            rect.right = XMin(rect.right, state.Scissor.right);
+            rect.bottom = XMin(rect.bottom, state.Scissor.bottom);
         }
-        rect.left = std::max(rect.left, full.left);
-        rect.top = std::max(rect.top, full.top);
-        rect.right = std::min(rect.right, full.right);
-        rect.bottom = std::min(rect.bottom, full.bottom);
+        rect.left = XMax(rect.left, full.left);
+        rect.top = XMax(rect.top, full.top);
+        rect.right = XMin(rect.right, full.right);
+        rect.bottom = XMin(rect.bottom, full.bottom);
         if (rect.left >= rect.right || rect.top >= rect.bottom)
             return false;
         wgpuRenderPassEncoderSetScissorRect(pass, rect.left, rect.top, rect.right - rect.left,

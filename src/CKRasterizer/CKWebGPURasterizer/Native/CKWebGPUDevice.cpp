@@ -128,14 +128,17 @@ bool CKWebGPURasterizerContext::InitDevice()
         if (!adapterRequest.Result)
             return SDL_SetError("No compatible WebGPU adapter");
         m_Adapter.reset(adapterRequest.Result, wgpuAdapterRelease);
-        std::vector<WGPUFeatureName> features;
-        for (auto feature : {WGPUFeatureName_DepthClipControl, WGPUFeatureName_TextureCompressionBC,
-                             WGPUFeatureName_ClipDistances})
+        constexpr WGPUFeatureName optional[] = {WGPUFeatureName_DepthClipControl,
+                                                WGPUFeatureName_TextureCompressionBC,
+                                                WGPUFeatureName_ClipDistances};
+        WGPUFeatureName features[SDL_arraysize(optional)];
+        size_t count = 0;
+        for (auto feature : optional)
             if (wgpuAdapterHasFeature(m_Adapter.get(), feature))
-                features.push_back(feature);
+                features[count++] = feature;
         WGPUDeviceDescriptor desc = WGPU_DEVICE_DESCRIPTOR_INIT;
-        desc.requiredFeatureCount = features.size();
-        desc.requiredFeatures = features.data();
+        desc.requiredFeatureCount = count;
+        desc.requiredFeatures = features;
         desc.uncapturedErrorCallbackInfo.callback =
             [](WGPUDevice const *, WGPUErrorType, WGPUStringView msg, void *, void *) { ReportError(msg); };
         desc.deviceLostCallbackInfo.mode = WGPUCallbackMode_AllowSpontaneous;
@@ -291,17 +294,22 @@ void CKWebGPURasterizerContext::Submit()
     wgpuQueueSubmit(m_Queue.get(), 1, &commands);
     wgpuCommandBufferRelease(commands);
     m_BufferUses.MarkSubmitted(++m_Submitted);
-    using Fence = std::pair<std::shared_ptr<CKWebGPUDeviceEvents>, CKQWORD>;
+
+    struct Fence {
+        std::shared_ptr<CKWebGPUDeviceEvents> Events;
+        CKQWORD Submission;
+    };
+
     WGPUQueueWorkDoneCallbackInfo callback = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
     callback.mode = WGPUCallbackMode_AllowSpontaneous;
-    callback.userdata1 = new Fence(m_DeviceEvents, m_Submitted);
+    callback.userdata1 = new Fence{m_DeviceEvents, m_Submitted};
     callback.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView, void *ptr, void *) {
         std::unique_ptr<Fence> f(static_cast<Fence *>(ptr));
         if (status != WGPUQueueWorkDoneStatus_Success)
-            f->first->Lost = true;
-        auto &counter = f->first->Completed;
+            f->Events->Lost = true;
+        auto &counter = f->Events->Completed;
         auto old = counter.load();
-        while (old < f->second && !counter.compare_exchange_weak(old, f->second)) {
+        while (old < f->Submission && !counter.compare_exchange_weak(old, f->Submission)) {
         }
     };
     wgpuQueueOnSubmittedWorkDone(m_Queue.get(), callback);

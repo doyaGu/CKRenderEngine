@@ -30,10 +30,10 @@ void CheckFFJitPipelinePressure()
     const char *jit = GetEnvValue("CKRE_SDL_GPU_FF_JIT");
     if (jit && strcmp(jit, "0") == 0) return;
     const bool restoreJit = jit != nullptr;
-    const std::string previousJit = jit ? jit : "";
+    const XString previousJit = jit ? jit : "";
     const char *cache = SDL_getenv("CKRE_SDL_GPU_FF_JIT_CACHE");
     const bool restoreCache = cache != nullptr;
-    const std::string previousCache = cache ? cache : "";
+    const XString previousCache = cache ? cache : "";
     char directory[1024];
     snprintf(directory, sizeof(directory), "%sffjit-pipeline-test", SDL_GetBasePath());
     RemoveManifestDirectory(directory);
@@ -46,7 +46,7 @@ void CheckFFJitPipelinePressure()
     TestCheck(OpenBackend(backend, kWidth, kHeight), "open pipeline reference context");
     RenderAndRead(backend.Context, clear, NULL, [&]() { DrawPipelineGrid(backend.Context); }, expected);
     CloseBackend(backend);
-    if (restoreJit) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", previousJit.c_str(), 1);
+    if (restoreJit) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", previousJit.CStr(), 1);
     else SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT");
 
     TestCheck(OpenBackend(backend, kWidth, kHeight), "open pipeline pressure context");
@@ -135,7 +135,7 @@ void CheckFFJitPipelinePressure()
     CheckFFJitStatistics(final);
     CloseBackend(backend);
     RemoveManifestDirectory(directory);
-    if (restoreCache) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", previousCache.c_str(), 1);
+    if (restoreCache) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", previousCache.CStr(), 1);
     else SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE");
     printf("  FF JIT pipelines: 128 outstanding, 64 prewarm, fallback parity and deferred retry passed\n");
 }

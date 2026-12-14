@@ -11,12 +11,10 @@
 #include "CKFFContextState.h"
 #include "CKFFResourceStore.h"
 #include "CKFFShaderInterface.h"
+#include "XList.h"
+#include "XString.h"
 
 #include <SDL3/SDL.h>
-#include <deque>
-#include <map>
-#include <string>
-#include <vector>
 
 class CKWebGPURasterizerDriver final : public CKRasterizerDriver {
 public:
@@ -36,12 +34,12 @@ public:
     void UseShaderClippingForTests()
     {
         m_SupportsClipDistances = m_SupportsDepthClipControl = false;
-        m_Programs.clear();
+        m_Programs.Clear();
     }
 
     CKWebGPUHostDevice HostForTests() const { return {m_Instance.get(), m_Adapter.get(), m_Device.get()}; }
 
-    size_t PipelineCountForTests() const { return m_Programs.size(); }
+    size_t PipelineCountForTests() const { return m_Programs.Size(); }
 
     // --- Lifecycle ---
     CKBOOL Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height, int Bpp, CKBOOL Fullscreen,
@@ -235,9 +233,9 @@ private:
     bool m_SupportsBC = false;
 
     // Pipeline cache, resource handles and frame targets
-    std::map<std::string, CKWebGPUProgram> m_Programs;
-    std::map<std::string, CKWebGPURef<WGPURenderPipeline>> m_ScreenPipelines;
-    std::vector<std::pair<CKSamplerDesc, CKWebGPURef<WGPUSampler>>> m_Samplers;
+    XNHashTable<CKWebGPUProgram, CKWebGPUKey, CKWebGPUKey::Hash> m_Programs;
+    XNHashTable<CKWebGPURef<WGPURenderPipeline>, XString> m_ScreenPipelines;
+    XClassArray<CKWebGPUSampler> m_Samplers;
     CKWebGPUUploadPage m_UploadPages[3];
     CKQWORD m_Submitted = 0;
     CKRasterizerDeviceCaps m_Caps;
@@ -246,14 +244,16 @@ private:
     int m_MaxVolumeSize = 0;
     int m_MaxAnisotropy = 16;
     CKDWORD m_NextHandle = 0;
-    std::map<CKDWORD, CKWebGPUTexture> m_Textures;
-    std::map<CKDWORD, CKWebGPUBuffer> m_Buffers;
-    std::map<std::pair<CKDWORD, int>, CKWebGPUSurface> m_RenderTargets;
+    XNHashTable<CKWebGPUTexture, CKDWORD> m_Textures;
+    XNHashTable<CKWebGPUBuffer, CKDWORD> m_Buffers;
+    // The active surface must keep its address across table growth and removals.
+    using TargetLayers = XNHashTable<CKWebGPUSurface, int>;
+    XNHashTable<TargetLayers, CKDWORD> m_RenderTargets;
     CKWebGPUSurface m_BackBuffer;
     CKWebGPUSurface m_SceneTarget;
     CKWebGPUSurface *m_ActiveTarget = nullptr;
     CKRasterizerOptions m_FrameOptions;
-    std::deque<std::shared_ptr<CKWebGPUReadback>> m_Readbacks;
+    XList<std::shared_ptr<CKWebGPUReadback>> m_Readbacks;
     bool m_DeliveringReadbacks = false;
 
     // Fixed-function state and statistics

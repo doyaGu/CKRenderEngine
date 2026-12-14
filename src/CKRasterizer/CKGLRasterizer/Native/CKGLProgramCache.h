@@ -1,11 +1,12 @@
 #ifndef CKGLPROGRAMCACHE_H
 #define CKGLPROGRAMCACHE_H
 
+#include "XArray.h"
+
 #include <SDL3/SDL.h>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <vector>
 
 // Program binaries are driver-local. A different byte order, old cache
 // version or mismatched source hash must miss before calling the driver.
@@ -29,21 +30,21 @@ inline uint32_t Checksum(const Header &header, const unsigned char *payload)
     return SDL_crc32(crc, payload, header.Length);
 }
 
-inline void Seal(std::vector<unsigned char> &data, uint64_t key, uint32_t format)
+inline void Seal(XArray<unsigned char> &data, uint64_t key, uint32_t format)
 {
-    Header header{key, Version, format, uint32_t(data.size() - sizeof(Header)), 0};
-    header.Checksum = Checksum(header, data.data() + sizeof(Header));
-    std::memcpy(data.data(), &header, sizeof(header));
+    Header header{key, Version, format, uint32_t(data.Size() - sizeof(Header)), 0};
+    header.Checksum = Checksum(header, data.Begin() + sizeof(Header));
+    std::memcpy(data.Begin(), &header, sizeof(header));
 }
 
-inline bool Validate(const std::vector<unsigned char> &data, uint64_t key, Header &header)
+inline bool Validate(const XArray<unsigned char> &data, uint64_t key, Header &header)
 {
-    if (data.size() <= sizeof(Header) || data.size() > sizeof(Header) + MaxBytes)
+    if (data.Size() <= sizeof(Header) || data.Size() > sizeof(Header) + MaxBytes)
         return false;
-    std::memcpy(&header, data.data(), sizeof(header));
+    std::memcpy(&header, data.Begin(), sizeof(header));
     return header.Version == Version && header.Key == key &&
-           header.Length == data.size() - sizeof(Header) &&
-           header.Checksum == Checksum(header, data.data() + sizeof(Header));
+           header.Length == data.Size() - sizeof(Header) &&
+           header.Checksum == Checksum(header, data.Begin() + sizeof(Header));
 }
 }
 

@@ -11,11 +11,8 @@
 #include "CKFFContextState.h"
 #include "CKFFResourceStore.h"
 #include "CKFFShaderInterface.h"
-
-#include <deque>
-#include <map>
-#include <string>
-#include <vector>
+#include "XList.h"
+#include "XString.h"
 
 class CKGLRasterizerDriver final : public CKRasterizerDriver {
 public:
@@ -216,8 +213,8 @@ private:
                                const CKFFShaderKey *drawKey = nullptr, bool shaderScissor = false,
                                bool shaderTriangleClip = false);
     bool ConfigureProgram(CKGLProgram &program, GLuint name);
-    bool Link(CKGLProgram &program, const std::string &vertex, const std::string &fragment,
-              const std::string &geometry = {});
+    bool Link(CKGLProgram &program, const CKGLShaderSource &vertex, const CKGLShaderSource &fragment,
+              const CKGLShaderSource &geometry = {});
     bool BindConstants(const CKGLProgram &program, const CKFFConstantSet &constants);
     void BindProgram(GLuint program);
 
@@ -246,13 +243,13 @@ private:
     int m_MaxVolumeSize = 0;
     int m_MaxAnisotropy = 1;
     CKRasterizerDeviceCaps m_Caps;
-    std::string m_Fingerprint;
-    std::string m_CacheDirectory;
+    XString m_Fingerprint;
+    XString m_CacheDirectory;
     bool m_AppleSoftwareRenderer = false;
-    std::vector<GLint> m_BinaryFormats;
+    XArray<GLint> m_BinaryFormats;
 
     // Programs, bindings and streaming buffers
-    std::map<unsigned, CKGLProgram> m_Programs;
+    XNHashTable<CKGLProgram, unsigned> m_Programs;
     CKGLProgram m_Post;
     CKGLProgram m_Dither;
     GLint m_PostParams = -1;
@@ -261,8 +258,8 @@ private:
     GLuint m_Defaults = 0;
     CKGLTexture m_Padding[3];
     GLuint m_NeutralSampler = 0;
-    std::map<CKDWORD, CKGLVertexArray> m_VertexArrays;
-    std::vector<std::pair<CKSamplerDesc, GLuint>> m_Samplers;
+    XNHashTable<CKGLVertexArray, CKDWORD> m_VertexArrays;
+    XArray<CKGLSampler> m_Samplers;
     CKGLBindings m_Bound;
     CKGLUploadPage m_UploadPages[3];
     CKQWORD m_Submitted = 0;
@@ -270,14 +267,16 @@ private:
 
     // Resource handles and frame targets
     CKDWORD m_NextHandle = 0;
-    std::map<CKDWORD, CKGLTexture> m_Textures;
-    std::map<CKDWORD, GLuint> m_Buffers;
-    std::map<std::pair<CKDWORD, int>, CKGLSurface> m_RenderTargets;
+    XNHashTable<CKGLTexture, CKDWORD> m_Textures;
+    XNHashTable<GLuint, CKDWORD> m_Buffers;
+    // The active surface must keep its address across table growth and removals.
+    using TargetLayers = XNHashTable<CKGLSurface, int>;
+    XNHashTable<TargetLayers, CKDWORD> m_RenderTargets;
     CKGLSurface m_BackBuffer;
     CKGLSurface m_SceneTarget;
     CKGLSurface *m_ActiveTarget = nullptr;
     CKRasterizerOptions m_FrameOptions;
-    std::deque<CKGLReadback> m_Readbacks;
+    XList<CKGLReadback> m_Readbacks;
     bool m_DeliveringReadbacks = false;
 
     // Fixed-function state and statistics

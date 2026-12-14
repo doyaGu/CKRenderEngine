@@ -1,8 +1,8 @@
 #include "CKWebGPURasterizerContext.h"
 #include "CKFFImage.h"
 #include "CKFFTextureData.h"
+#include "XUtil.h"
 
-#include <algorithm>
 #include <cstring>
 
 CKWebGPURef<WGPUTexture> CKWebGPURasterizerContext::CreateNativeTexture(int width, int height, int layers,
@@ -91,7 +91,7 @@ bool CKWebGPURasterizerContext::StoreTexture(const CKTextureDesc *desc,
         return false;
     }
     int levels = 1;
-    for (int extent = std::max({texture.Width, texture.Height, texture.Depth}); extent > 1; extent >>= 1)
+    for (int extent = XMax(texture.Width, texture.Height, texture.Depth); extent > 1; extent >>= 1)
         ++levels;
     if (!texture.GenerateMips && data.MipMapCount > unsigned(levels))
         return false;
@@ -147,7 +147,7 @@ bool CKWebGPURasterizerContext::StoreTexture(const CKTextureDesc *desc,
     CKDWORD handle = AllocateHandle();
     if (!texture.View || !handle || !m_PublicResources.InsertTexture(handle, data))
         return false;
-    m_Textures.emplace(handle, std::move(texture));
+    m_Textures.Insert(handle, std::move(texture));
     *out = handle;
     return true;
 }
@@ -158,10 +158,10 @@ void CKWebGPURasterizerContext::GenerateMips(CKWebGPUTexture &texture)
         return;
     for (int i = 1; i < texture.Levels; i++) {
         CKWebGPUSurface dst;
-        dst.Width = std::max(1, texture.Width >> i);
-        dst.Height = std::max(1, texture.Height >> i);
+        dst.Width = XMax(1, texture.Width >> i);
+        dst.Height = XMax(1, texture.Height >> i);
         dst.Format = texture.Format;
-        int count = texture.Cube ? 6 : std::max(1, texture.Depth >> i);
+        int count = texture.Cube ? 6 : XMax(1, texture.Depth >> i);
         for (int layer = 0; layer < count; ++layer) {
             auto src = CreateTextureView(texture.Name.get(), i - 1, texture.Cube ? layer : 0);
             dst.View = CreateTextureView(texture.Name.get(), i, texture.Cube ? layer : 0);
@@ -180,22 +180,22 @@ CKBOOL CKWebGPURasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescE
 {
     if (!Ready())
         return FALSE;
-    auto it = m_Textures.find(handle);
-    if (it == m_Textures.end()) {
+    auto it = m_Textures.Find(handle);
+    if (it == m_Textures.End()) {
         RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return FALSE;
     }
-    CKWebGPUTexture &texture = it->second;
+    CKWebGPUTexture &texture = *it;
     if (m_BackBufferTexture && texture.Name == m_BackBuffer.Color) {
         RecordDiagnostic(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
     }
     if (!image.Image || mip < 0 || mip >= texture.Levels || (mip && texture.GenerateMips))
         return FALSE;
-    const int width = std::max(1, texture.Width >> mip), height = std::max(1, texture.Height >> mip);
+    const int width = XMax(1, texture.Width >> mip), height = XMax(1, texture.Height >> mip);
     const int imageWidth = image.Width, imageHeight = image.Height;
     CKRECT rect = region ? *region : CKFFMakeRect(imageWidth, imageHeight);
-    const int layers = texture.Cube ? 6 : std::max(1, texture.Depth >> mip);
+    const int layers = texture.Cube ? 6 : XMax(1, texture.Depth >> mip);
     if (unsigned(face) >= unsigned(layers) || !CKFFValidateRect(&rect, width, height) ||
         rect.right - rect.left != imageWidth || rect.bottom - rect.top != imageHeight ||
         size_t(imageWidth) * imageHeight > INT_MAX / 4)
@@ -269,7 +269,7 @@ CKBOOL CKWebGPURasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescE
                     return FALSE;
                 CKFFUnpackBump(image, pitch, pixels);
                 for (int i = 0; i < imageWidth * imageHeight * 4; i += 4)
-                    std::swap(pixels[i], pixels[i + 2]);
+                    XSwap(pixels[i], pixels[i + 2]);
             } else {
                 VxImageDescEx input = image, output;
                 input.BytesPerLine = int(pitch);
@@ -284,7 +284,7 @@ CKBOOL CKWebGPURasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescE
         }
         if (texture.Format == WGPUTextureFormat_RGBA8Unorm)
             for (int i = 0; i < imageWidth * imageHeight * 4; i += 4)
-                std::swap(pixels[i], pixels[i + 2]);
+                XSwap(pixels[i], pixels[i + 2]);
         layout.bytesPerRow = imageWidth * bytes;
     }
     if (!(wgpuTextureGetUsage(dest.texture) & WGPUTextureUsage_CopyDst))

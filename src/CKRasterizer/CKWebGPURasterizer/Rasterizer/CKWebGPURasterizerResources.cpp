@@ -8,34 +8,34 @@ CKDWORD CKWebGPURasterizerContext::AllocateHandle()
 
 CKERROR CKWebGPURasterizerContext::CreateBuffer(const CKBufferDesc *desc, CKDWORD *handle)
 {
-    if (!desc->Size || !(*handle = AllocateHandle()))
+    if (!desc->Size || desc->Size > INT_MAX - 3 || !(*handle = AllocateHandle()))
         return CKERR_INVALIDPARAMETER;
-    CKWebGPUBuffer buffer;
-    buffer.Bytes.resize((size_t(desc->Size) + 3) & ~size_t(3));
-    buffer.Handle =
-        CreateNativeBuffer(buffer.Bytes.size(), WGPUBufferUsage_CopyDst | (desc->Kind == CKRST_BUFFER_VERTEX
-                                                                               ? WGPUBufferUsage_Vertex
-                                                                               : WGPUBufferUsage_Index));
-    if (!buffer.Handle)
+    const int size = (int(desc->Size) + 3) & ~3;
+    const auto usage = desc->Kind == CKRST_BUFFER_VERTEX ? WGPUBufferUsage_Vertex : WGPUBufferUsage_Index;
+    auto native = CreateNativeBuffer(size, WGPUBufferUsage_CopyDst | usage);
+    if (!native)
         return CKERR_OUTOFMEMORY;
+    auto &buffer = m_Buffers[*handle];
+    buffer.Handle = std::move(native);
+    buffer.Bytes.Resize(size);
+    buffer.Bytes.Memset(0);
     if (desc->InitialData) {
-        memcpy(buffer.Bytes.data(), desc->InitialData, desc->Size);
-        wgpuQueueWriteBuffer(m_Queue.get(), buffer.Handle.get(), 0, buffer.Bytes.data(),
-                             buffer.Bytes.size());
+        memcpy(buffer.Bytes.Begin(), desc->InitialData, desc->Size);
+        wgpuQueueWriteBuffer(m_Queue.get(), buffer.Handle.get(), 0, buffer.Bytes.Begin(),
+                             buffer.Bytes.Size());
     }
-    m_Buffers.emplace(*handle, std::move(buffer));
     return CK_OK;
 }
 
 CKERROR CKWebGPURasterizerContext::UpdateBuffer(const CKBufferUpdateDesc *update)
 {
-    auto &buffer = m_Buffers.at(update->Buffer);
-    if (size_t(update->Offset) + update->Size > buffer.Bytes.size())
+    auto *buffer = m_Buffers.FindPtr(update->Buffer);
+    if (!buffer || CKQWORD(update->Offset) + update->Size > CKQWORD(buffer->Bytes.Size()))
         return CKERR_INVALIDPARAMETER;
     Submit();
-    memcpy(buffer.Bytes.data() + update->Offset, update->Data, update->Size);
+    memcpy(buffer->Bytes.Begin() + update->Offset, update->Data, update->Size);
     auto first = update->Offset & ~3u;
-    wgpuQueueWriteBuffer(m_Queue.get(), buffer.Handle.get(), first, buffer.Bytes.data() + first,
+    wgpuQueueWriteBuffer(m_Queue.get(), buffer->Handle.get(), first, buffer->Bytes.Begin() + first,
                          ((update->Offset + update->Size + 3) & ~3u) - first);
     return CK_OK;
 }
@@ -44,14 +44,12 @@ CKERROR CKWebGPURasterizerContext::DestroyObject(CKDWORD handle, CKRST_OBJECTTYP
 {
     if (type == CKRST_OBJ_TEXTURE) {
         EndPass();
-        for (auto target = m_RenderTargets.lower_bound({handle, 0});
-             target != m_RenderTargets.end() && target->first.first == handle;)
-            target = m_RenderTargets.erase(target);
-        for (auto &[key, program] : m_Programs)
-            program.Groups.clear();
-        m_Textures.erase(handle);
+        m_RenderTargets.Remove(handle);
+        for (auto it = m_Programs.Begin(); it != m_Programs.End(); ++it)
+            (*it).Groups.Clear();
+        m_Textures.Remove(handle);
     } else
-        m_Buffers.erase(handle);
+        m_Buffers.Remove(handle);
     return CK_OK;
 }
 
@@ -60,10 +58,17 @@ CKBOOL CKWebGPURasterizerContext::SetResourceName(CKRST_HANDLE handle, CKRST_OBJ
     if (!Ready() || !name || !m_PublicResources.IsAlive(handle, type))
         return FALSE;
 #ifndef CKWEBGPU_NATIVE
-    if (type == CKRST_OBJ_TEXTURE)
-        wgpuTextureSetLabel(m_Textures.at(handle).Name.get(), CKWebGPUStringView(name));
-    else
-        wgpuBufferSetLabel(m_Buffers.at(handle).Handle.get(), CKWebGPUStringView(name));
+    if (type == CKRST_OBJ_TEXTURE) {
+        const auto *texture = m_Textures.FindPtr(handle);
+        if (!texture)
+            return FALSE;
+        wgpuTextureSetLabel(texture->Name.get(), CKWebGPUStringView(name));
+    } else {
+        const auto *buffer = m_Buffers.FindPtr(handle);
+        if (!buffer)
+            return FALSE;
+        wgpuBufferSetLabel(buffer->Handle.get(), CKWebGPUStringView(name));
+    }
 #endif
     return TRUE;
 }

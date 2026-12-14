@@ -5,10 +5,10 @@ CKBOOL CKGLRasterizerContext::CopyToTexture(CKDWORD handle, const VxRect *src, c
                                             CKRST_CUBEFACE face)
 {
     Access access(*this);
-    auto it = m_Textures.find(handle);
-    if (!access || it == m_Textures.end() || !PrepareFrameTarget())
+    auto it = m_Textures.Find(handle);
+    if (!access || it == m_Textures.End() || !PrepareFrameTarget())
         return FALSE;
-    auto &texture = it->second;
+    auto &texture = *it;
     if (m_BackBufferTexture && texture.Name == m_BackBuffer.Color) {
         RecordDiagnostic(CKRST_DIAG_INVALID_TARGET);
         return FALSE;

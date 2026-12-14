@@ -2,54 +2,67 @@
 #include "CKBuiltinShaderIdentity.h"
 #include "CKGLShaders.h"
 #include "CKGLProgramCache.h"
+#include "XUtil.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
 namespace {
 
-uint64_t CacheKey(const std::string &driver, const std::string &vertex, const std::string &fragment,
-                  const std::string &geometry)
+uint64_t CacheKey(const XString &driver, const CKGLShaderSource &vertex, const CKGLShaderSource &fragment,
+                  const CKGLShaderSource &geometry)
 {
     uint64_t hash = 14695981039346656037ull;
-    const auto abi =
-        std::to_string(CKFF_SHADER_ABI_VERSION) + "/" + std::to_string(CKFF_SHADER_NATIVE_INTERFACE_HASH);
-    for (auto *part : {&driver, &vertex, &fragment, &abi}) {
-        for (unsigned char byte : *part)
-            hash = (hash ^ byte) * 1099511628211ull;
-        hash *= 1099511628211ull;
-    }
-    for (unsigned char byte : geometry)
-        hash = (hash ^ byte) * 1099511628211ull;
+    auto append = [&](const char *text) {
+        while (*text)
+            hash = (hash ^ static_cast<unsigned char>(*text++)) * 1099511628211ull;
+    };
+    auto appendShader = [&](const CKGLShaderSource &shader) {
+        append(shader.Prefix);
+        append(shader.Body);
+    };
+
+    // Preserve the separators in the on-disk cache key across source chunks.
+    append(driver.CStr());
+    hash *= 1099511628211ull;
+    appendShader(vertex);
+    hash *= 1099511628211ull;
+    appendShader(fragment);
+    hash *= 1099511628211ull;
+    char abi[32];
+    SDL_snprintf(abi, sizeof(abi), "%u/%u", unsigned(CKFF_SHADER_ABI_VERSION),
+                 unsigned(CKFF_SHADER_NATIVE_INTERFACE_HASH));
+    append(abi);
+    hash *= 1099511628211ull;
+    appendShader(geometry);
     return hash;
 }
 
-bool LoadBinary(CKGLFunctions &gl, GLuint program, const std::string &path, uint64_t key,
-                const std::vector<GLint> &formats)
+bool LoadBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_t key,
+                const XArray<GLint> &formats)
 {
     using namespace CKGLProgramCache;
     SDL_PathInfo info{};
-    if (!SDL_GetPathInfo(path.c_str(), &info) || info.type != SDL_PATHTYPE_FILE ||
+    if (!SDL_GetPathInfo(path.CStr(), &info) || info.type != SDL_PATHTYPE_FILE ||
         info.size <= sizeof(Header) || info.size > MaxBytes + sizeof(Header))
         return false;
-    auto *file = SDL_IOFromFile(path.c_str(), "rb");
+    auto *file = SDL_IOFromFile(path.CStr(), "rb");
     if (!file)
         return false;
-    std::vector<unsigned char> data(size_t(info.size));
-    const auto count = SDL_ReadIO(file, data.data(), data.size());
+    XArray<unsigned char> data;
+    data.Resize(int(info.size));
+    const auto count = SDL_ReadIO(file, data.Begin(), data.Size());
     SDL_CloseIO(file);
     Header header;
-    if (count != data.size() || !Validate(data, key, header) ||
-        std::find(formats.begin(), formats.end(), GLint(header.Format)) == formats.end())
+    if (count != data.Size() || !Validate(data, key, header) || !formats.IsHere(GLint(header.Format)))
         return false;
-    gl.ProgramBinary(program, header.Format, data.data() + sizeof(Header), GLsizei(header.Length));
+    gl.ProgramBinary(program, header.Format, data.Begin() + sizeof(Header), GLsizei(header.Length));
     GLint success = GL_FALSE;
     gl.GetProgramiv(program, GL_LINK_STATUS, &success);
     return gl.GetError() == GL_NO_ERROR && success == GL_TRUE;
 }
 
-void StoreBinary(CKGLFunctions &gl, GLuint program, const std::string &path, uint64_t key)
+void StoreBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_t key)
 {
     using namespace CKGLProgramCache;
     GLint capacity = 0;
@@ -58,25 +71,26 @@ void StoreBinary(CKGLFunctions &gl, GLuint program, const std::string &path, uin
         return;
     GLenum format = 0;
     GLsizei length = 0;
-    std::vector<unsigned char> data(sizeof(Header) + capacity);
-    gl.GetProgramBinary(program, capacity, &length, &format, data.data() + sizeof(Header));
+    XArray<unsigned char> data;
+    data.Resize(int(sizeof(Header)) + capacity);
+    gl.GetProgramBinary(program, capacity, &length, &format, data.Begin() + sizeof(Header));
     if (gl.GetError() != GL_NO_ERROR || length <= 0 || length > capacity)
         return;
-    data.resize(sizeof(Header) + length);
+    data.Resize(sizeof(Header) + length);
     Seal(data, key, format);
-    const std::string temp = path + "." + std::to_string(SDL_GetPerformanceCounter());
-    if (!SDL_SaveFile(temp.c_str(), data.data(), data.size()) ||
-        !SDL_RenamePath(temp.c_str(), path.c_str()))
-        SDL_RemovePath(temp.c_str());
+    XString temp;
+    temp.Format("%s.%llu", path.CStr(), static_cast<unsigned long long>(SDL_GetPerformanceCounter()));
+    if (!SDL_SaveFile(temp.CStr(), data.Begin(), data.Size()) || !SDL_RenamePath(temp.CStr(), path.CStr()))
+        SDL_RemovePath(temp.CStr());
 }
 
-bool Compile(CKGLFunctions &gl, GLuint program, GLenum stage, const std::string &source)
+bool Compile(CKGLFunctions &gl, GLuint program, GLenum stage, const CKGLShaderSource &source)
 {
-    const char *text = source.c_str();
+    const char *text[] = {source.Prefix, source.Body};
     const GLuint shader = gl.CreateShader(stage);
     if (!shader)
         return false;
-    gl.ShaderSource(shader, 1, &text, nullptr);
+    gl.ShaderSource(shader, 2, text, nullptr);
     gl.CompileShader(shader);
     GLint success;
     gl.GetShaderiv(shader, GL_COMPILE_STATUS, &success);
@@ -101,14 +115,15 @@ void CKGLRasterizerContext::BindProgram(GLuint program)
     m_Bound.Program = program;
 }
 
-bool CKGLRasterizerContext::Link(CKGLProgram &program, const std::string &vertex,
-                                 const std::string &fragment, const std::string &geometry)
+bool CKGLRasterizerContext::Link(CKGLProgram &program, const CKGLShaderSource &vertex,
+                                 const CKGLShaderSource &fragment, const CKGLShaderSource &geometry)
 {
     const Uint64 start = SDL_GetTicksNS();
     const uint64_t key =
         m_SupportsProgramBinaries ? CacheKey(m_Fingerprint, vertex, fragment, geometry) : 0;
-    const auto path =
-        m_SupportsProgramBinaries ? m_CacheDirectory + "/" + std::to_string(key) + ".bin" : "";
+    XString path;
+    if (m_SupportsProgramBinaries)
+        path.Format("%s/%llu.bin", m_CacheDirectory.CStr(), static_cast<unsigned long long>(key));
     GLuint name = m_GL.CreateProgram();
     if (!name)
         return false;
@@ -128,7 +143,7 @@ bool CKGLRasterizerContext::Link(CKGLProgram &program, const std::string &vertex
     }
     if (!cached) {
         if (!Compile(m_GL, name, GL_VERTEX_SHADER, vertex) ||
-            (!geometry.empty() && !Compile(m_GL, name, GL_GEOMETRY_SHADER, geometry)) ||
+            (*geometry.Body && !Compile(m_GL, name, GL_GEOMETRY_SHADER, geometry)) ||
             !Compile(m_GL, name, GL_FRAGMENT_SHADER, fragment)) {
             m_GL.DeleteProgram(name);
             return false;
@@ -161,16 +176,21 @@ bool CKGLRasterizerContext::Link(CKGLProgram &program, const std::string &vertex
 
 bool CKGLRasterizerContext::ConfigureProgram(CKGLProgram &program, GLuint name)
 {
-    for (unsigned i = 0; i < std::size(CKGLShaders::Attributes); ++i) {
+    for (unsigned i = 0; i < SDL_arraysize(CKGLShaders::Attributes); ++i) {
         const auto *attribute = CKGLShaders::Attributes[i];
         const GLint location = m_GL.GetAttribLocation(name, attribute);
         if (location >= 0 && unsigned(location) != i)
             return SDL_SetError("Invalid GLSL attribute location for %s (%d)", attribute, location);
     }
+    char uniformName[48];
+    auto indexedName = [&](const char *format, unsigned index) {
+        SDL_snprintf(uniformName, sizeof(uniformName), format, index);
+        return uniformName;
+    };
     GLint activeBlocks = 0;
     m_GL.GetProgramiv(name, GL_ACTIVE_UNIFORM_BLOCKS, &activeBlocks);
     for (unsigned i = 0; i < CKRST_BLOCK_COUNT; ++i) {
-        const auto block = m_GL.GetUniformBlockIndex(name, ("Block" + std::to_string(i)).c_str());
+        const auto block = m_GL.GetUniformBlockIndex(name, indexedName("Block%u", i));
         if (block == GL_INVALID_INDEX)
             continue;
         const auto &desc = CKFFConstantBlockInfo(CKFFConstantBlock(i));
@@ -187,13 +207,11 @@ bool CKGLRasterizerContext::ConfigureProgram(CKGLProgram &program, GLuint name)
         return SDL_SetError("Unexpected GLSL uniform blocks");
     BindProgram(name);
     for (int i = 0; i < 16; ++i) {
-        program.CubeFilter[i] =
-            m_GL.GetUniformLocation(name, ("cubeFilter[" + std::to_string(i) + "]").c_str());
-        program.CubeLod[i] = m_GL.GetUniformLocation(name, ("cubeLod[" + std::to_string(i) + "]").c_str());
-        program.Taps[i] = m_GL.GetUniformLocation(name, ("taps[" + std::to_string(i) + "]").c_str());
-        program.ShadowBorder[i] =
-            m_GL.GetUniformLocation(name, ("shadowBorder[" + std::to_string(i) + "]").c_str());
-        GLint slot = m_GL.GetUniformLocation(name, ("tex" + std::to_string(i)).c_str());
+        program.CubeFilter[i] = m_GL.GetUniformLocation(name, indexedName("cubeFilter[%u]", i));
+        program.CubeLod[i] = m_GL.GetUniformLocation(name, indexedName("cubeLod[%u]", i));
+        program.Taps[i] = m_GL.GetUniformLocation(name, indexedName("taps[%u]", i));
+        program.ShadowBorder[i] = m_GL.GetUniformLocation(name, indexedName("shadowBorder[%u]", i));
+        GLint slot = m_GL.GetUniformLocation(name, indexedName("tex%u", i));
         if (slot >= 0) {
             m_GL.Uniform1i(slot, i);
             program.SamplerMask |= 1u << i;
@@ -218,7 +236,7 @@ CKGLProgram *CKGLRasterizerContext::SelectProgram(bool positionT, bool clip,
     unsigned layout = plan.Layout;
     if (!plan.CompareSamplerCount && textures.NativeSlotMask < 4)
         layout = 3 + (textures.NativeSlotMask >= 2 ? 2 : textures.NativeSlotMask);
-    const bool apple = m_Fingerprint.rfind("Apple|", 0) == 0;
+    const bool apple = m_Fingerprint.StartsWith("Apple|");
     const auto cube =
         apple && drawKey
             ? CKFFSelectCubeProgram(*drawKey, m_FFP.GetRenderState(VXRENDERSTATE_TEXTUREPERSPECTIVE) != 0)
@@ -226,28 +244,36 @@ CKGLProgram *CKGLRasterizerContext::SelectProgram(bool positionT, bool clip,
     const unsigned key = (unsigned(shaderTriangleClip) << 15) | (unsigned(shaderScissor) << 14) |
                          (unsigned(cube) << 12) | (layout << 8) | (plan.CompareSamplerCount << 2) |
                          (unsigned(clip) << 1) | unsigned(positionT);
-    auto existing = m_Programs.find(key);
-    if (existing != m_Programs.end())
-        return &existing->second;
+    if (auto *existing = m_Programs.FindPtr(key))
+        return existing;
 
     using namespace CKGLShaders;
     const char *sources[] = {Layout0, Layout1, Layout2, Simple0, Simple1, Simple2};
-    const std::string version = "#version 330 core\n";
-    const auto vertexPrefix = version + "#define CKFF_VS_CLIP_DISTANCE " + (clip ? "1\n" : "0\n");
-    const auto vertex = vertexPrefix + (shaderTriangleClip ? "#define CKGL_CLIP_TRIANGLES 1\n" : "") +
-                        (positionT ? PositionT : Vertex);
+    const char *version = "#version 330 core\n";
+    XString vertexPrefix(version);
+    vertexPrefix += "#define CKFF_VS_CLIP_DISTANCE ";
+    vertexPrefix += clip ? "1\n" : "0\n";
+    XString vertexDefines(vertexPrefix);
+    if (shaderTriangleClip)
+        vertexDefines += "#define CKGL_CLIP_TRIANGLES 1\n";
+    const CKGLShaderSource vertex{vertexDefines.CStr(), positionT ? PositionT : Vertex};
     const char *cubeLod = apple ? "#define CKGL_APPLE_CUBE_LOD 1\n" : "";
     const char *coverage = cube == CKFFCubeProgram::Compact     ? "#define CKFF_CUBE_COMPACT 1\n"
                            : cube == CKFFCubeProgram::NoDiscard ? "#define CKFF_CUBE_NO_DISCARD 1\n"
                                                                 : "";
     const char *scissor = shaderScissor ? "#define CKGL_SHADER_SCISSOR 1\n" : "";
-    const auto fragment = version + cubeLod + coverage + scissor + "#define COMPARE_COUNT " +
-                          std::to_string(plan.CompareSamplerCount) + "\n" + sources[layout] + Fragment;
+    XString fragmentPrefix;
+    fragmentPrefix.Format("%s%s%s%s#define COMPARE_COUNT %u\n%s", version, cubeLod, coverage, scissor,
+                          unsigned(plan.CompareSamplerCount), sources[layout]);
+    const CKGLShaderSource fragment{fragmentPrefix.CStr(), Fragment};
+    const CKGLShaderSource geometry =
+        shaderTriangleClip ? CKGLShaderSource{vertexPrefix.CStr(), ClipTriangles} : CKGLShaderSource{};
     CKGLProgram program;
-    const auto geometry = shaderTriangleClip ? vertexPrefix + ClipTriangles : std::string();
     if (!Link(program, vertex, fragment, geometry))
         return nullptr;
-    return &m_Programs.emplace(key, program).first->second;
+    auto &cached = m_Programs[key];
+    cached = program;
+    return &cached;
 }
 
 bool CKGLRasterizerContext::BindConstants(const CKGLProgram &program, const CKFFConstantSet &constants)
@@ -263,7 +289,7 @@ bool CKGLRasterizerContext::BindConstants(const CKGLProgram &program, const CKFF
         if (!stream.Name)
             m_GL.GenBuffers(1, &stream.Name);
         m_GL.BindBuffer(GL_ARRAY_BUFFER, stream.Name);
-        stream.Capacity = std::max<size_t>(1024 * 1024, reserve);
+        stream.Capacity = XMax<size_t>(1024 * 1024, reserve);
         m_GL.BufferData(GL_ARRAY_BUFFER, stream.Capacity, nullptr, GL_STREAM_DRAW);
         stream.Used = 0;
         m_Bound.ValidBlocks = 0;

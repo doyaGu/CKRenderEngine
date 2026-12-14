@@ -1,6 +1,5 @@
 #include "CKWebGPURasterizerContext.h"
-
-#include <algorithm>
+#include "XUtil.h"
 
 CKBOOL CKWebGPURasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, CKDWORD stencil, int count,
                                         CKRECT *rects)
@@ -14,12 +13,12 @@ CKBOOL CKWebGPURasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, C
                              int(vp.ViewY + vp.ViewHeight)};
     const float rgba[] = {((color >> 16) & 255) / 255.f, ((color >> 8) & 255) / 255.f,
                           (color & 255) / 255.f, m_ActiveTarget ? (color >> 24) / 255.f : 1.f};
-    for (int i = 0; i < std::max(count, 1); ++i) {
+    for (int i = 0; i < XMax(count, 1); ++i) {
         CKRECT rect = count > 0 ? rects[i] : viewport;
-        rect.left = std::max(0, rect.left);
-        rect.top = std::max(0, rect.top);
-        rect.right = std::min(logical.right, rect.right);
-        rect.bottom = std::min(logical.bottom, rect.bottom);
+        rect.left = XMax(0, rect.left);
+        rect.top = XMax(0, rect.top);
+        rect.right = XMin(logical.right, rect.right);
+        rect.bottom = XMin(logical.bottom, rect.bottom);
         if (rect.left >= rect.right || rect.top >= rect.bottom)
             continue;
         rect = CKFFScaleRect(rect, logical, CKFFMakeRect(surface.Width, surface.Height));
@@ -119,7 +118,8 @@ CKBOOL CKWebGPURasterizerContext::BackToFront(CKBOOL vsync)
     bool ok = true;
     if (m_ActiveTarget) {
         Resolve(*m_ActiveTarget);
-        GenerateMips(m_Textures.at(m_TargetState.Texture));
+        if (auto *texture = m_Textures.FindPtr(m_TargetState.Texture))
+            GenerateMips(*texture);
     } else if (m_FrameState.Open) {
         ok = Composite();
         if (ok && !m_BackBufferTexture)

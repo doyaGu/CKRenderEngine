@@ -1,7 +1,6 @@
 #include "CKGLRasterizerContext.h"
 #include "CKGLShaders.h"
-
-#include <algorithm>
+#include "XUtil.h"
 
 bool CKGLRasterizerContext::ProbeSamples(int maximum)
 {
@@ -14,11 +13,12 @@ bool CKGLRasterizerContext::ProbeSamples(int maximum)
     if (!buffer)
         return SDL_SetError("Could not allocate OpenGL MSAA probe");
     m_GL.BindRenderbuffer(GL_RENDERBUFFER, buffer);
-    for (int requested : {2, 4, 8, 16}) {
+    constexpr GLenum formats[] = {GL_RGBA8, GL_DEPTH24_STENCIL8};
+    for (int requested = 2; requested <= 16; requested *= 2) {
         if (requested > maximum)
             break;
         bool supported = true;
-        for (GLenum format : {GL_RGBA8, GL_DEPTH24_STENCIL8}) {
+        for (GLenum format : formats) {
             GLint actual = 0;
             m_GL.RenderbufferStorageMultisample(GL_RENDERBUFFER, requested, format, 1, 1);
             m_GL.GetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &actual);
@@ -75,7 +75,7 @@ bool CKGLRasterizerContext::CreateSurface(CKGLSurface &surface, int width, int h
     CKGLSurface next;
     next.Width = width;
     next.Height = height;
-    next.Samples = std::max(1, samples);
+    next.Samples = XMax(1, samples);
     next.Owned = !texture;
     bool depthOnly = texture && texture->Format == GL_DEPTH_COMPONENT24;
     m_GL.GenFramebuffers(1, &next.FBO);
@@ -156,7 +156,8 @@ void CKGLRasterizerContext::Resolve(CKGLSurface &surface)
 void CKGLRasterizerContext::ScreenPass(GLuint program, GLuint texture)
 {
     m_GL.SetBlendEnabled(false);
-    for (GLenum flag : {GL_DEPTH_TEST, GL_STENCIL_TEST, GL_SCISSOR_TEST, GL_CULL_FACE})
+    constexpr GLenum flags[] = {GL_DEPTH_TEST, GL_STENCIL_TEST, GL_SCISSOR_TEST, GL_CULL_FACE};
+    for (GLenum flag : flags)
         m_GL.Disable(flag);
     for (int i = 0; i < 8; ++i)
         m_GL.Disable(GL_CLIP_DISTANCE0 + i);
@@ -177,8 +178,8 @@ void CKGLRasterizerContext::ScreenPass(GLuint program, GLuint texture)
 bool CKGLRasterizerContext::Quantize(CKFFColorTargetFormat format, bool enabled, unsigned writes)
 {
     if (!m_Dither.Name) {
-        const std::string version = "#version 330 core\n";
-        if (!Link(m_Dither, version + CKGLShaders::Screen, version + CKGLShaders::Dither))
+        const char *version = "#version 330 core\n";
+        if (!Link(m_Dither, {version, CKGLShaders::Screen}, {version, CKGLShaders::Dither}))
             return false;
     }
     auto &surface = CurrentSurface();

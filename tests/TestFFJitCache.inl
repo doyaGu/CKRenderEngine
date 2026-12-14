@@ -55,7 +55,7 @@ void CheckFFJitCachePressure()
     RemoveManifestDirectory(directory);
     const char *cache = SDL_getenv("CKRE_SDL_GPU_FF_JIT_CACHE");
     const bool restore = cache != nullptr;
-    const std::string previous = cache ? cache : "";
+    const XString previous = cache ? cache : "";
     SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", directory, 1);
     Backend backend;
     TestCheck(OpenBackend(backend, kWidth, kHeight), "open cache stress context");
@@ -199,7 +199,7 @@ void CheckFFJitCachePressure()
               "the late hot key is fully prewarmed after restart");
     CloseBackend(backend);
     RemoveManifestDirectory(directory);
-    if (restore) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", previous.c_str(), 1);
+    if (restore) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", previous.CStr(), 1);
     else SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE");
     printf("  FF JIT cache: 256 residents, bounded queue, late hot admission, retained draws and frequency-ranked prewarm passed\n");
 }

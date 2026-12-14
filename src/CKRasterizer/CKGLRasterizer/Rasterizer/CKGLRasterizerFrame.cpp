@@ -1,6 +1,5 @@
 #include "CKGLRasterizerContext.h"
-
-#include <algorithm>
+#include "XUtil.h"
 
 CKBOOL CKGLRasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, CKDWORD stencil, int count,
                                     CKRECT *rects)
@@ -20,12 +19,12 @@ CKBOOL CKGLRasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, CKDWO
     m_GL.DepthMask(GL_TRUE);
     m_GL.StencilMaskSeparate(GL_FRONT_AND_BACK, ~0u);
     m_Bound.ValidPipeline = false;
-    for (int i = 0; i < std::max(count, 1); ++i) {
+    for (int i = 0; i < XMax(count, 1); ++i) {
         CKRECT rect = count > 0 ? rects[i] : viewport;
-        rect.left = std::max(0, rect.left);
-        rect.top = std::max(0, rect.top);
-        rect.right = std::min(logical.right, rect.right);
-        rect.bottom = std::min(logical.bottom, rect.bottom);
+        rect.left = XMax(0, rect.left);
+        rect.top = XMax(0, rect.top);
+        rect.right = XMin(logical.right, rect.right);
+        rect.bottom = XMin(logical.bottom, rect.bottom);
         if (rect.left >= rect.right || rect.top >= rect.bottom)
             continue;
         rect = CKFFScaleRect(rect, logical, CKFFMakeRect(surface.Width, surface.Height));
@@ -144,7 +143,8 @@ CKBOOL CKGLRasterizerContext::BackToFront(CKBOOL vsync)
     bool ok = true;
     if (m_ActiveTarget) {
         Resolve(*m_ActiveTarget);
-        GenerateMips(m_Textures.at(m_TargetState.Texture));
+        if (auto *texture = m_Textures.FindPtr(m_TargetState.Texture))
+            GenerateMips(*texture);
     } else if (m_FrameState.Open) {
         ok = Composite();
         if (ok && !m_BackBufferTexture) {

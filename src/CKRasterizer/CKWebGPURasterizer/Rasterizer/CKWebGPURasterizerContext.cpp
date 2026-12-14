@@ -102,14 +102,14 @@ CKBOOL CKWebGPURasterizerContext::BeginShutdown()
     CancelReadbacks();
     EndPass();
     m_CommandEncoder.reset();
-    m_Programs.clear();
-    m_ScreenPipelines.clear();
-    m_Samplers.clear();
+    m_Programs.Clear();
+    m_ScreenPipelines.Clear();
+    m_Samplers.Clear();
     m_ScreenShader.reset();
     m_ConstantLayout.reset();
-    m_Textures.clear();
-    m_RenderTargets.clear();
-    m_Buffers.clear();
+    m_Textures.Clear();
+    m_RenderTargets.Clear();
+    m_Buffers.Clear();
     m_BackBuffer = {};
     m_SceneTarget = {};
     for (auto &page : m_UploadPages)

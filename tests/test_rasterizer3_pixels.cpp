@@ -8,6 +8,9 @@
 // SDL_gpu driver.
 
 #include "CKRasterizer.h"
+#include "XArray.h"
+#include "XClassArray.h"
+#include "XString.h"
 #ifdef CKRE_PIXEL_SDL_GPU
 #include "CKSdlGpuRasterizerContext.h"
 #include "CKSdlGpuRasterizer.h"
@@ -30,9 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <string>
 #include <thread>
-#include <vector>
 
 
 namespace {
@@ -876,11 +877,13 @@ void RunPixelCases(CKRasterizerContext *ctx, const char *mode, Samples &samples)
                                 CKRST_DP_MATRIXPAL | CKRST_DP_DIFFUSE;
     CKRSTVertexLayout blendLayout;
     const CKDWORD blendStride = CKRSTGetVertexLayout(blendFormat, NULL, &blendLayout);
-    std::vector<CKBYTE> blendVertices(blendStride * 3, 0);
+    XArray<CKBYTE> blendVertices;
+    blendVertices.Resize(blendStride * 3);
+    blendVertices.Fill(0);
     for (CKDWORD i = 0; i < 3; ++i) {
         const float weight = 0.5f;
         const CKDWORD matrixIndices = 0x00000100u;
-        CKBYTE *vertex = blendVertices.data() + i * blendStride;
+        CKBYTE *vertex = blendVertices.Begin() + i * blendStride;
         memcpy(vertex + blendLayout.PositionOffset, &kCenterTriangle[i], sizeof(VxVector));
         memcpy(vertex + blendLayout.WeightOffset, &weight, sizeof(weight));
         memcpy(vertex + blendLayout.BlendIndexOffset, &matrixIndices, sizeof(matrixIndices));
@@ -891,7 +894,7 @@ void RunPixelCases(CKRasterizerContext *ctx, const char *mode, Samples &samples)
     blendVBDesc.m_MaxVertexCount = 3;
     blendVBDesc.m_Flags = CKRST_VB_WRITEONLY;
     CKDWORD blendVB = 0;
-    TestCheck(ctx->CreateVertexBuffer(&blendVBDesc, blendVertices.data(), &blendVB),
+    TestCheck(ctx->CreateVertexBuffer(&blendVBDesc, blendVertices.Begin(), &blendVB),
               "create indexed-blend write-only VB");
     CKIndexBufferDesc blendIBDesc;
     blendIBDesc.m_MaxIndexCount = 3;
@@ -3497,9 +3500,11 @@ void CheckCubeBoundaries(Backend &b)
         desc.Format.BytesPerLine = size * 4;
         TestCheck(ctx->CreateTexture(&desc, &texture), "create anisotropic cube");
         for (int face = 0; face < 6; ++face) {
-            std::vector<CKDWORD> texels(size * size, 0xff000000u | ((face + 1) * 32u << 8));
+            XArray<CKDWORD> texels;
+            texels.Resize(size * size);
+            texels.Fill(0xff000000u | ((face + 1) * 32u << 8));
             VxImageDescEx image = desc.Format;
-            image.Image = reinterpret_cast<CKBYTE *>(texels.data());
+            image.Image = reinterpret_cast<CKBYTE *>(texels.Begin());
             TestCheck(ctx->LoadTexture(texture, image, 0, CKRST_CUBEFACE(face), nullptr),
                       "upload solid cube face");
         }
@@ -3628,11 +3633,13 @@ void CheckAnisotropyLimit(Backend &b)
     const CKDWORD mipColors[] = {0xffff0000, 0xff00ff00, 0xff0000ff};
     for (unsigned mip = 0; mip < 7; ++mip) {
         const unsigned side = 64u >> mip;
-        std::vector<CKDWORD> source(side * side, mipColors[mip < 2 ? mip : 2]);
+        XArray<CKDWORD> source;
+        source.Resize(side * side);
+        source.Fill(mipColors[mip < 2 ? mip : 2]);
         VxImageDescEx image = desc.Format;
         image.Width = image.Height = side;
         image.BytesPerLine = side * 4;
-        image.Image = reinterpret_cast<CKBYTE *>(source.data());
+        image.Image = reinterpret_cast<CKBYTE *>(source.Begin());
         TestCheck(ctx->LoadTexture(texture, image, mip, CKRST_CUBEFACE_XPOS, NULL),
                   "upload anisotropy mip");
     }
@@ -3692,12 +3699,13 @@ void CheckLayeredAnisotropyLimit(Backend &b)
                   "create layered anisotropy mip chain");
         for (unsigned mip = 0; mip < 7; ++mip) {
             const unsigned side = 64u >> mip;
-            std::vector<CKDWORD> source(side * side,
-                                        mip ? 0xff0000ff : 0xffff0000);
+            XArray<CKDWORD> source;
+            source.Resize(side * side);
+            source.Fill(mip ? 0xff0000ff : 0xffff0000);
             VxImageDescEx image = desc.Format;
             image.Width = image.Height = side;
             image.BytesPerLine = side * 4;
-            image.Image = reinterpret_cast<CKBYTE *>(source.data());
+            image.Image = reinterpret_cast<CKBYTE *>(source.Begin());
             const unsigned layers = volume ? (mip == 0 ? 2u : 1u) : 6u;
             for (unsigned layer = 0; layer < layers; ++layer)
                 TestCheck(ctx->LoadTexture(texture, image, mip,
@@ -5405,14 +5413,16 @@ void BackendRendersFixedFunctionSemantics([[maybe_unused]] bool includePipelineC
     auto replayCases = MakeFFReplayCases();
     const auto replayTextures = MakeFFReplayTextures();
     if (const char *selected = GetEnvValue("CKRE_FF_JIT_REPLAY_CASE")) {
-        replayCases.erase(std::remove_if(replayCases.begin(), replayCases.end(),
-            [&](const FFReplayCase &fixture) { return strcmp(fixture.Name, selected) != 0; }), replayCases.end());
-        TestCheck(!replayCases.empty(), "named replay case exists");
+        for (int i = replayCases.Size() - 1; i >= 0; --i) {
+            if (strcmp(replayCases[i].Name, selected) != 0)
+                replayCases.RemoveAt(i);
+        }
+        TestCheck(replayCases.Size() != 0, "named replay case exists");
     }
     FFReplayImages replayReference;
     const char *jitSetting = SDL_getenv("CKRE_SDL_GPU_FF_JIT");
     const bool hadJitSetting = jitSetting != nullptr;
-    const std::string savedJitSetting = jitSetting ? jitSetting : "";
+    const XString savedJitSetting = jitSetting ? jitSetting : "";
     SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", "0", 1);
     Backend reference;
     if (OpenBackend(reference, kWidth, kHeight)) {
@@ -5425,7 +5435,7 @@ void BackendRendersFixedFunctionSemantics([[maybe_unused]] bool includePipelineC
                       stats.PipelineSelections == 0, "reference context runs exclusively precompiled programs");
     }
     CloseBackend(reference);
-    if (hadJitSetting) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", savedJitSetting.c_str(), 1);
+    if (hadJitSetting) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", savedJitSetting.CStr(), 1);
     else SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT");
     Backend backend;
     const CKBOOL opened = OpenBackend(backend, kWidth, kHeight);

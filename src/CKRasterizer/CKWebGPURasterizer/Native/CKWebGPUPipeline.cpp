@@ -4,7 +4,6 @@
 #include "CKFFNative3dJit.h"
 
 #include <cstring>
-#include <iterator>
 
 namespace {
 
@@ -26,9 +25,9 @@ WGPUBlendComponent BlendComponent(unsigned src, unsigned dst, unsigned operation
     component.operation =
         operation >= 1 && operation <= 5 ? WGPUBlendOperation(operation) : WGPUBlendOperation_Add;
     component.srcFactor =
-        (src >= std::size(factors) || operation >= 4) ? WGPUBlendFactor_One : factors[src];
+        (src >= SDL_arraysize(factors) || operation >= 4) ? WGPUBlendFactor_One : factors[src];
     component.dstFactor =
-        (dst >= std::size(factors) || operation >= 4) ? WGPUBlendFactor_One : factors[dst];
+        (dst >= SDL_arraysize(factors) || operation >= 4) ? WGPUBlendFactor_One : factors[dst];
     return component;
 }
 
@@ -137,13 +136,14 @@ bool CKWebGPURasterizerContext::BuildPipeline(CKWebGPUProgram &program, const CK
     auto &state = draw.Pipeline;
     program.Layout.clampDepth = !m_SupportsDepthClipControl && !state.DepthClipEnabled;
     program.Layout.nativeClip = m_SupportsClipDistances;
-    std::string source;
+    XArray<char> source;
     if (!CKJitEmitWGSL(vs, fs, program.Layout, source))
         return SDL_SetError("WGSL emission failed for vertex format %x", unsigned(draw.VertexFormat));
-    const auto label = std::string("CKFF ") + std::to_string(std::hash<std::string>{}(source)) +
-                       " format=" + std::to_string(draw.VertexFormat) +
-                       " state=" + std::to_string(state.State.Lo) + "/" + std::to_string(state.State.Mid);
-    auto shader = CreateShaderModule(source.c_str(), label.c_str());
+    char label[128];
+    SDL_snprintf(label, sizeof(label), "CKFF %u format=%u state=%u/%u",
+                 SDL_crc32(0, source.Begin(), source.Size() - 1), unsigned(draw.VertexFormat),
+                 unsigned(state.State.Lo), unsigned(state.State.Mid));
+    auto shader = CreateShaderModule(source.Begin(), label);
     if (!shader)
         return false;
     CreateTextureBindings(m_Device.get(), program);
@@ -217,7 +217,7 @@ bool CKWebGPURasterizerContext::BuildPipeline(CKWebGPUProgram &program, const CK
         fragment.targetCount = 1;
         fragment.targets = &color;
     }
-    pipelineDesc.label = CKWebGPUStringView(label.c_str());
+    pipelineDesc.label = CKWebGPUStringView(label);
     program.Pipeline.reset(wgpuDeviceCreateRenderPipeline(m_Device.get(), &pipelineDesc),
                            wgpuRenderPipelineRelease);
     return bool(program.Pipeline);

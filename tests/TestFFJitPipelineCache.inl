@@ -28,10 +28,10 @@ void CheckFFJitPipelineCache()
     const char *jit = GetEnvValue("CKRE_SDL_GPU_FF_JIT");
     const bool enabled = !jit || strcmp(jit, "0") != 0;
     const bool restoreJit = jit != nullptr;
-    const std::string previousJit = jit ? jit : "";
+    const XString previousJit = jit ? jit : "";
     const char *cache = SDL_getenv("CKRE_SDL_GPU_FF_JIT_CACHE");
     const bool restoreCache = cache != nullptr;
-    const std::string previousCache = cache ? cache : "";
+    const XString previousCache = cache ? cache : "";
     SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", "0", 1);
 
     const CKDWORD clear = CKRST_CTXCLEAR_COLOR | CKRST_CTXCLEAR_DEPTH | CKRST_CTXCLEAR_STENCIL;
@@ -53,7 +53,7 @@ void CheckFFJitPipelineCache()
     RenderAndRead(backend.Context, clear, NULL, [&]() { DrawPipelineVariant(backend.Context, 14); }, expected);
     RenderAndRead(backend.Context, clear, NULL, [&]() { DrawPipelineVariant(backend.Context, hotVariant); }, hotExpected);
     CloseBackend(backend);
-    if (restoreJit) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", previousJit.c_str(), 1);
+    if (restoreJit) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", previousJit.CStr(), 1);
     else SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT");
 
     TestCheck(OpenBackend(backend, kWidth, kHeight), "open resident pipeline pressure context");
@@ -134,7 +134,7 @@ void CheckFFJitPipelineCache()
     TestCheck(ctx->SetTargetTexture(0, 0, 0, CKRST_CUBEFACE_XPOS), "release pipeline cache target");
     TestCheck(ctx->DeleteObject(target, CKRST_OBJ_TEXTURE), "delete pipeline cache target");
     CloseBackend(backend);
-    if (restoreCache) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", previousCache.c_str(), 1);
+    if (restoreCache) SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE", previousCache.CStr(), 1);
     else SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT_CACHE");
     printf("  PSO cache: %u global slots, fenced eviction, hot retention and recreation passed (JIT %s)\n",
            limit, enabled ? "on" : "off");

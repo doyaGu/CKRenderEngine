@@ -1,15 +1,14 @@
 #include "CKWebGPURasterizerContext.h"
 #include "CKFFShaderABI.h"
+#include "XUtil.h"
 
-#include <algorithm>
-#include <array>
 #include <cstring>
 
 CKWebGPURef<WGPUSampler> CKWebGPURasterizerContext::Sampler(const CKSamplerDesc &desc, bool comparison)
 {
-    for (auto &[cachedDesc, sampler] : m_Samplers)
-        if (!memcmp(&cachedDesc, &desc, sizeof(desc)))
-            return sampler;
+    for (int i = 0; i < m_Samplers.Size(); ++i)
+        if (!std::memcmp(&m_Samplers[i].Desc, &desc, sizeof(desc)))
+            return m_Samplers[i].Handle;
     WGPUSamplerDescriptor samplerDesc = WGPU_SAMPLER_DESCRIPTOR_INIT;
     auto addressMode = [](auto mode) {
         return mode == CKRST_ADDRESS_WRAP     ? WGPUAddressMode_Repeat
@@ -33,7 +32,7 @@ CKWebGPURef<WGPUSampler> CKWebGPURasterizerContext::Sampler(const CKSamplerDesc 
         desc.MaxAnisotropy > 1) {
         samplerDesc.minFilter = samplerDesc.magFilter = WGPUFilterMode_Linear;
         samplerDesc.mipmapFilter = WGPUMipmapFilterMode_Linear;
-        samplerDesc.maxAnisotropy = uint16_t(std::min(unsigned(desc.MaxAnisotropy), 16u));
+        samplerDesc.maxAnisotropy = uint16_t(XMin(unsigned(desc.MaxAnisotropy), 16u));
     }
     if (comparison) {
         constexpr unsigned table[] = {8, 2, 4, 3, 7, 5, 6, 1, 8};
@@ -41,9 +40,9 @@ CKWebGPURef<WGPUSampler> CKWebGPURasterizerContext::Sampler(const CKSamplerDesc 
     }
     CKWebGPURef<WGPUSampler> result(wgpuDeviceCreateSampler(m_Device.get(), &samplerDesc),
                                     wgpuSamplerRelease);
-    if (m_Samplers.size() >= 256)
-        m_Samplers.clear();
-    m_Samplers.emplace_back(desc, result);
+    if (m_Samplers.Size() >= 256)
+        m_Samplers.Clear();
+    m_Samplers.PushBack({desc, result});
     return result;
 }
 
@@ -53,7 +52,7 @@ unsigned CKWebGPURasterizerContext::Upload(CKWebGPUUploadStream &stream, WGPUBuf
     size_t offset = (stream.Offset + alignment - 1) & ~size_t(alignment - 1);
     unsigned bytes = (size + 3) & ~3u;
     if (offset + bytes > stream.Capacity) {
-        stream.Capacity = std::max(1u << 20, bytes);
+        stream.Capacity = XMax(1u << 20, bytes);
         stream.Buffer = CreateNativeBuffer(stream.Capacity, usage | WGPUBufferUsage_CopyDst);
         stream.Group.reset();
         offset = 0;
@@ -83,24 +82,22 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
         if (offset + uniform.Size() > range)
             return false;
         if (data.Size())
-            memcpy(bytes + offset, data.Begin(), std::min(size_t(data.Size()), size_t(uniform.Size())));
+            memcpy(bytes + offset, data.Begin(), XMin(size_t(data.Size()), size_t(uniform.Size())));
     }
     // An insertion can evict samplers chosen for earlier slots of this draw.
     // Keep every handle alive until the bind group owns its references.
-    std::array<CKWebGPURef<WGPUSampler>, 16> activeSamplers;
+    CKWebGPURef<WGPUSampler> activeSamplers[16];
     WGPUBindGroupEntry entries[32];
-    std::vector<unsigned> key;
+    CKWebGPUKey key;
     unsigned count = 0;
     for (unsigned i = 0; i < 16; i++) {
         if (!(program.Layout.textures & (1u << i)))
             continue;
 
         auto &slot = draw.Textures->NativeBindings[i];
-        auto it = m_Textures.find(slot.Texture);
-        if (it == m_Textures.end() || it->second.Name == CurrentSurface().Color ||
-            it->second.Name == CurrentSurface().Depth)
+        const auto *texture = m_Textures.FindPtr(slot.Texture);
+        if (!texture || texture->Name == CurrentSurface().Color || texture->Name == CurrentSurface().Depth)
             return false;
-        auto &texture = it->second;
         auto &sampler = slot.Sampler;
         const auto &decl = program.Desc.Samplers[i];
         auto metadata = bytes + 16 * program.Layout.rows[1][decl.MetadataBufferSlot];
@@ -111,16 +108,16 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
                               (unsigned(sampler.AddressW) << 8)),
                         float(sampler.MinFilter), float(sampler.MagFilter),
                         float(CKFFPackNativeSamplerLod(sampler.MipFilter, sampler.MaxAnisotropy,
-                                                       texture.Cube ? sampler.MinMipLevel : 0,
-                                                       texture.Cube ? texture.Levels : 1,
-                                                       texture.Cube && sampler.MaxAnisotropy > 1))};
+                                                       texture->Cube ? sampler.MinMipLevel : 0,
+                                                       texture->Cube ? texture->Levels : 1,
+                                                       texture->Cube && sampler.MaxAnisotropy > 1))};
         memcpy(metadata + decl.BorderColorOffset, rgba, 16);
         memcpy(metadata + decl.SamplerStateOffset, info, 16);
         auto &textureEntry = entries[count++];
         textureEntry = WGPU_BIND_GROUP_ENTRY_INIT;
         textureEntry.binding = i * 2;
-        textureEntry.textureView = texture.View.get();
-        key.push_back(slot.Texture);
+        textureEntry.textureView = texture->View.get();
+        key.Append(slot.Texture);
         if (program.Layout.samplers & (1u << i)) {
             auto &samplerEntry = entries[count++];
             samplerEntry = WGPU_BIND_GROUP_ENTRY_INIT;
@@ -128,7 +125,7 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
             // The cube IR performs its own anisotropic taps. Hardware filtering
             // the taps again would cross face boundaries.
             auto desc = sampler;
-            if (texture.Cube && sampler.MaxAnisotropy > 1 &&
+            if (texture->Cube && sampler.MaxAnisotropy > 1 &&
                 sampler.MinFilter == CKRST_FILTER_ANISOTROPIC) {
                 desc.MinFilter = desc.MagFilter = desc.MipFilter = CKRST_FILTER_NEAREST;
                 desc.MinMipLevel = 0;
@@ -140,13 +137,11 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
             if (!activeSamplers[i])
                 return false;
             samplerEntry.sampler = activeSamplers[i].get();
-            auto keyOffset = key.size();
-            key.resize(keyOffset + (sizeof(sampler) + sizeof(unsigned) - 1) / sizeof(unsigned));
-            memcpy(key.data() + keyOffset, &sampler, sizeof(sampler));
+            key.Append(sampler);
         }
     }
-    if (program.Groups.size() >= 128)
-        program.Groups.clear();
+    if (program.Groups.Size() >= 128)
+        program.Groups.Clear();
     auto &group = program.Groups[key];
     WGPUBindGroupDescriptor groupDesc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     if (!group) {

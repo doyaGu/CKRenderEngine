@@ -5,9 +5,19 @@
 #include "CKRasterizer.h"
 #include "CKFFDrawTypes.h"
 #include "CKFFShaderInterface.h"
+#include "XArray.h"
+#include "XClassArray.h"
+#include "XNHashTable.h"
 
-#include <array>
-#include <vector>
+struct CKGLSampler {
+    CKSamplerDesc Desc;
+    GLuint Name;
+};
+
+struct CKGLShaderSource {
+    const char *Prefix = "";
+    const char *Body = "";
+};
 
 struct CKGLTexture {
     GLuint Name = 0;
@@ -19,7 +29,7 @@ struct CKGLTexture {
     int Levels = 1;
     bool Borrowed = false;
     bool GenerateMips = false;
-    std::vector<XArray<CKBYTE>> CubeBases;
+    XClassArray<XArray<CKBYTE>> CubeBases{};
 };
 
 struct CKGLSurface {
@@ -46,7 +56,7 @@ struct CKGLProgram {
     GLint CubeFilter[16] = {};
     GLint CubeLod[16] = {};
     GLint ShadowBorder[16] = {};
-    std::array<GLfloat, 4> AppliedShadowBorder[16] = {};
+    GLfloat AppliedShadowBorder[16][4] = {};
 
     struct CubeState {
         CK_FILTER_MODE Min;

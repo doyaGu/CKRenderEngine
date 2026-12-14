@@ -3,20 +3,22 @@ void CheckGLProgramCache()
 {
     using namespace CKGLProgramCache;
     Header header{};
-    std::vector<unsigned char> data(sizeof(Header) + 16, 0x5a);
+    XArray<unsigned char> data;
+    data.Resize(sizeof(Header) + 16);
+    data.Memset(0x5a);
     Seal(data, 123, 7);
     TestCheck(Validate(data, 123, header) && header.Length == 16 && header.Format == 7, "valid binary");
     TestCheck(!Validate(data, 124, header), "binary moved to another shader key");
-    for (size_t i = 0; i < data.size(); ++i) {
+    for (int i = 0; i < data.Size(); ++i) {
         data[i] ^= 1;
         TestCheck(!Validate(data, 123, header), "damaged header or payload");
         data[i] ^= 1;
     }
-    data.push_back(0);
+    data.PushBack(0);
     TestCheck(!Validate(data, 123, header), "trailing data");
-    data.resize(data.size() - 2);
+    data.Resize(data.Size() - 2);
     TestCheck(!Validate(data, 123, header), "truncated payload");
-    data.resize(4);
+    data.Resize(4);
     TestCheck(!Validate(data, 123, header), "legacy format");
 }
 

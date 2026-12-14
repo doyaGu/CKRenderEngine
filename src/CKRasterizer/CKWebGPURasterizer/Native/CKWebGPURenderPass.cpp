@@ -1,6 +1,5 @@
 #include "CKWebGPURasterizerContext.h"
-
-#include <algorithm>
+#include "XUtil.h"
 
 bool CKWebGPURasterizerContext::CreateSurface(CKWebGPUSurface &surface, int width, int height, int samples,
                                               const CKWebGPUTexture *texture, int layer)
@@ -9,7 +8,7 @@ bool CKWebGPURasterizerContext::CreateSurface(CKWebGPUSurface &surface, int widt
     CKWebGPUSurface next;
     next.Width = width;
     next.Height = height;
-    next.Samples = std::max(samples, 1);
+    next.Samples = XMax(samples, 1);
     next.Owned = !texture;
     next.DepthOnly = texture && texture->Format == WGPUTextureFormat_Depth32Float;
     if (!next.DepthOnly) {
@@ -84,15 +83,15 @@ bool CKWebGPURasterizerContext::DrawScreenPass(CKWebGPUSurface &surface, WGPUTex
                                                CKRECT rect, unsigned flags, unsigned stencil)
 {
     EndPass();
-    const std::string entryPoint(entry);
+    const XString entryPoint(entry);
     bool clear = entryPoint == "clear" || entryPoint == "clearZ", volume = entryPoint == "mip3";
     bool needsSampler = entryPoint == "post" || entryPoint == "present" || entryPoint == "mip" || volume;
     bool needsUniform = entryPoint != "present" && entryPoint != "mip";
-    auto key = entryPoint + ":" + std::to_string(surface.Format) + ":" + std::to_string(surface.Samples) +
-               ":" + std::to_string(flags) +
-               (surface.DepthOnly   ? "depth"
-                : surface.DepthView ? "z"
-                                    : "");
+    XString key;
+    key.Format("%s:%u:%u:%u%s", entry, unsigned(surface.Format), unsigned(surface.Samples), flags,
+               surface.DepthOnly   ? "depth"
+               : surface.DepthView ? "z"
+                                   : "");
     auto &pipeline = m_ScreenPipelines[key];
     if (!pipeline) {
         WGPURenderPipelineDescriptor pipelineDesc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;

@@ -1442,8 +1442,8 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
                 ticket->Fence = fence;
     }
     ++LastSubmitId;
-    Submissions.emplace_back();
-    CKSdlGpuSubmission &submission = Submissions.back();
+    Submissions.PushBack(CKSdlGpuSubmission());
+    CKSdlGpuSubmission &submission = Submissions.Back();
     submission.Fence.swap(fence);
     submission.Pipelines.Swap(PendingPipelines);
     submission.Geometry.Swap(PendingGeometry);
@@ -1468,10 +1468,10 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     Collect();
     // No pass is open, so completed jobs may change what later draws use.
     CollectJobs(kFrameJobBudgetNs);
-    CKRE_PROFILE_VALUE("CKRE.Queue.PendingSubmissions", Submissions.size());
-    if (Submissions.size() > 3) {
+    CKRE_PROFILE_VALUE("CKRE.Queue.PendingSubmissions", Submissions.Size());
+    if (Submissions.Size() > 3) {
         CKRE_PROFILE_SCOPE("CKRE.SDL.WaitInflight");
-        SDL_GPUFence *oldest = Submissions[0].Fence.get();
+        SDL_GPUFence *oldest = Submissions.Front().Fence.get();
         if (!SDL_WaitForGPUFences(Device, true, &oldest, 1))
             return Fail("WaitForGPUFences.inflight");
         Collect();

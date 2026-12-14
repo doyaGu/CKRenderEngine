@@ -349,8 +349,8 @@ void CKSdlGpuRasterizerContext::Collect()
         ticket->Complete = TRUE;
         Readbacks.RemoveAt(i);
     }
-    while (!Submissions.empty()) {
-        CKSdlGpuSubmission &submission = Submissions[0];
+    while (!Submissions.IsEmpty()) {
+        CKSdlGpuSubmission &submission = Submissions.Front();
         if (submission.Fence && !SDL_QueryGPUFence(Device, submission.Fence.get()))
             break;
         for (auto &page : submission.Geometry) {
@@ -371,7 +371,7 @@ void CKSdlGpuRasterizerContext::Collect()
             }
         }
         CompletedSubmitId = submission.SubmitId;
-        Submissions.pop_front();
+        Submissions.PopFront();
     }
 }
 
@@ -444,12 +444,12 @@ CKBOOL CKSdlGpuRasterizerContext::FinishBackgroundWorkForTests(Sint32 timeoutMs)
 
 CKBOOL CKSdlGpuRasterizerContext::CompleteEmptySubmissionsForTests()
 {
-    Submissions.emplace_back();
-    Submissions.back().SubmitId = 7;
-    Submissions.emplace_back();
-    Submissions.back().SubmitId = 8;
+    Submissions.PushBack(CKSdlGpuSubmission());
+    Submissions.Back().SubmitId = 7;
+    Submissions.PushBack(CKSdlGpuSubmission());
+    Submissions.Back().SubmitId = 8;
     Collect();
-    return Submissions.empty() && CompletedSubmitId == 8;
+    return Submissions.IsEmpty() && CompletedSubmitId == 8;
 }
 
 CKBOOL CKSdlGpuRasterizerContext::CollectJobsWithinBudgetForTests()
@@ -504,7 +504,7 @@ void CKSdlGpuRasterizerContext::Shutdown()
         ticket->Fence.reset();
     }
     Readbacks.Clear();
-    Submissions.clear();
+    Submissions.Clear();
     PendingPipelines.Clear();
     PipelineSlots.Clear();
     PipelineClock = 0;

@@ -1,7 +1,6 @@
 #include "CKRenderDiagnosticsContext.h"
 #include "CKRenderSettings.h"
 #include "CKDebugLogger.h"
-#include <array>
 #include <atomic>
 #include <cassert>
 #include <cstring>
@@ -21,8 +20,8 @@ struct CKRenderDiagnosticsContext::Storage {
         void operator()(void *pointer) const { ::operator delete(pointer); }
     };
 
-    std::array<std::unique_ptr<void, DeleteState>, CK_DIAGNOSTIC_SLOT_COUNT> Data;
-    std::array<size_t, CK_DIAGNOSTIC_SLOT_COUNT> Sizes = {};
+    std::unique_ptr<void, DeleteState> Data[CK_DIAGNOSTIC_SLOT_COUNT];
+    size_t Sizes[CK_DIAGNOSTIC_SLOT_COUNT] = {};
 
     explicit Storage(bool legacy) : Output(legacy)
     {
@@ -68,7 +67,8 @@ void CKRenderDiagnosticsContext::Configure(CKRenderSettingsState *settings)
     m_Storage->Configuration = settings;
     for (auto &data : m_Storage->Data)
         data.reset();
-    m_Storage->Sizes.fill(0);
+    for (auto &size : m_Storage->Sizes)
+        size = 0;
     CKRenderSettingsView debug(CKRenderSettingsSection::Debug,
                                settings ? &settings->Configuration : nullptr);
     XString path;

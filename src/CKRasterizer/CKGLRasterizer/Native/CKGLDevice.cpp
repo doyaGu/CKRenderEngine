@@ -2,8 +2,8 @@
 #include "CKGLShaders.h"
 #include "CKRenderDiagnosticsContext.h"
 #include "CKRenderSettings.h"
+#include "XUtil.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -77,17 +77,21 @@ bool CKGLRasterizerContext::InitDevice()
     if (major * 10 + minor < 33 || !(profile & GL_CONTEXT_CORE_PROFILE_BIT) ||
         glslMajor * 100 + glslMinor < 330)
         return SDL_SetError("OpenGL 3.3 Core and GLSL 330 required, got %s", string(GL_VERSION));
-    m_Fingerprint = std::string(string(GL_VENDOR)) + "|" + string(GL_RENDERER) + "|" + string(GL_VERSION) +
+    m_Fingerprint = XString(string(GL_VENDOR)) + "|" + string(GL_RENDERER) + "|" + string(GL_VERSION) +
                     "|" + string(GL_SHADING_LANGUAGE_VERSION);
-    SDL_Log("OpenGL: %s", m_Fingerprint.c_str());
+    SDL_Log("OpenGL: %s", m_Fingerprint.CStr());
     m_AppleSoftwareRenderer = strcmp(string(GL_RENDERER), "Apple Software Renderer") == 0;
-    for (auto [limit, minimum] : {std::pair<GLenum, GLint>{GL_MAX_TEXTURE_IMAGE_UNITS, 16},
-                                  {GL_MAX_VERTEX_ATTRIBS, 16},
-                                  {GL_MAX_VERTEX_UNIFORM_BLOCKS, 9},
-                                  {GL_MAX_UNIFORM_BUFFER_BINDINGS, CKRST_BLOCK_COUNT},
-                                  {GL_MAX_UNIFORM_BLOCK_SIZE, 896},
-                                  {GL_MAX_CLIP_DISTANCES, 6},
-                                  {GL_MAX_COLOR_ATTACHMENTS, 1}}) {
+
+    static constexpr struct {
+        GLenum Limit;
+        GLint Minimum;
+    } requirements[] = {
+        {GL_MAX_TEXTURE_IMAGE_UNITS, 16},  {GL_MAX_VERTEX_ATTRIBS, 16},
+        {GL_MAX_VERTEX_UNIFORM_BLOCKS, 9}, {GL_MAX_UNIFORM_BUFFER_BINDINGS, CKRST_BLOCK_COUNT},
+        {GL_MAX_UNIFORM_BLOCK_SIZE, 896},  {GL_MAX_CLIP_DISTANCES, 6},
+        {GL_MAX_COLOR_ATTACHMENTS, 1}};
+
+    for (auto [limit, minimum] : requirements) {
         GLint actual = 0;
         m_GL.GetIntegerv(limit, &actual);
         if (actual < minimum)
@@ -101,7 +105,7 @@ bool CKGLRasterizerContext::InitDevice()
     GLint viewportLimits[2] = {};
     m_GL.GetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &m_MaxTargetSize);
     m_GL.GetIntegerv(GL_MAX_VIEWPORT_DIMS, viewportLimits);
-    m_MaxTargetSize = std::min({maxTexture, m_MaxTargetSize, viewportLimits[0], viewportLimits[1]});
+    m_MaxTargetSize = XMin(XMin(maxTexture, m_MaxTargetSize), XMin(viewportLimits[0], viewportLimits[1]));
     if (m_MaxTargetSize <= 0)
         return SDL_SetError("No usable OpenGL framebuffer size");
     m_GL.GetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &m_UniformAlignment);
@@ -125,14 +129,14 @@ bool CKGLRasterizerContext::InitDevice()
     m_SupportsProgramBinaries =
         formats > 0 && settings.GetBool("ProgramCache", CKRenderSettingsParseBool(
                                                             SDL_getenv("CKRE_GL_PROGRAM_CACHE"), true));
-    m_BinaryFormats.clear();
+    m_BinaryFormats.Clear();
     if (m_SupportsProgramBinaries) {
-        m_BinaryFormats.resize(formats);
-        m_GL.GetIntegerv(GL_PROGRAM_BINARY_FORMATS, m_BinaryFormats.data());
+        m_BinaryFormats.Resize(formats);
+        m_GL.GetIntegerv(GL_PROGRAM_BINARY_FORMATS, m_BinaryFormats.Begin());
         const auto path = CKRenderUserFile(&CKGLShaders::Screen, "CKGLCache");
         m_CacheDirectory = path.IsEmpty() ? "" : path.CStr();
         m_SupportsProgramBinaries =
-            !m_CacheDirectory.empty() && SDL_CreateDirectory(m_CacheDirectory.c_str());
+            !m_CacheDirectory.IsEmpty() && SDL_CreateDirectory(m_CacheDirectory.CStr());
     }
     m_Caps.ShaderFormat = CKRST_SHADER_FORMAT_GLSL;
     m_Caps.ShaderProfile = CKRST_SHADER_PROFILE_GLSL;
@@ -186,8 +190,8 @@ bool CKGLRasterizerContext::InitDevice()
     for (const auto &input : desc.VertexInputs)
         std::memcpy(values[input.Location], input.DefaultValue, 16);
     m_GL.BufferData(GL_ARRAY_BUFFER, sizeof(values), values, GL_STATIC_DRAW);
-    const std::string version = "#version 330 core\n";
-    if (!Link(m_Post, version + CKGLShaders::Screen, version + CKGLShaders::Post))
+    const char *version = "#version 330 core\n";
+    if (!Link(m_Post, {version, CKGLShaders::Screen}, {version, CKGLShaders::Post}))
         return false;
     m_PostParams = m_GL.GetUniformLocation(m_Post.Name, "u_postParams");
     CKFFTextureBindingSet basic;
@@ -202,37 +206,51 @@ bool CKGLRasterizerContext::InitDevice()
 
 void CKGLRasterizerContext::DestroyDevice()
 {
-    for (const auto &item : m_Readbacks) {
+    for (auto it = m_Readbacks.Begin(); it != m_Readbacks.End(); ++it) {
+        auto &item = *it;
         m_GL.DeleteSync(item.Fence);
         m_GL.DeleteBuffers(1, &item.Buffer);
     }
-    m_Readbacks.clear();
-    for (auto &[id, surface] : m_RenderTargets)
-        DeleteSurface(surface);
-    m_RenderTargets.clear();
+    m_Readbacks.Clear();
+    for (auto it = m_RenderTargets.Begin(); it != m_RenderTargets.End(); ++it) {
+        auto &layers = *it;
+        for (auto layer = layers.Begin(); layer != layers.End(); ++layer)
+            DeleteSurface(*layer);
+    }
+    m_RenderTargets.Clear();
     DeleteSurface(m_BackBuffer);
     DeleteSurface(m_SceneTarget);
-    for (auto &[id, texture] : m_Textures)
+    for (auto it = m_Textures.Begin(); it != m_Textures.End(); ++it) {
+        auto &texture = *it;
         if (!texture.Borrowed)
             m_GL.DeleteTextures(1, &texture.Name);
-    m_Textures.clear();
+    }
+    m_Textures.Clear();
     for (auto &padding : m_Padding) {
         m_GL.DeleteTextures(1, &padding.Name);
         padding = {};
     }
     m_NeutralSampler = 0;
-    for (auto &[id, buffer] : m_Buffers)
+    for (auto it = m_Buffers.Begin(); it != m_Buffers.End(); ++it) {
+        auto &buffer = *it;
         m_GL.DeleteBuffers(1, &buffer);
-    m_Buffers.clear();
-    for (auto &[id, vao] : m_VertexArrays)
+    }
+    m_Buffers.Clear();
+    for (auto it = m_VertexArrays.Begin(); it != m_VertexArrays.End(); ++it) {
+        auto &vao = *it;
         m_GL.DeleteVertexArrays(1, &vao.Name);
-    m_VertexArrays.clear();
-    for (auto &entry : m_Samplers)
-        m_GL.DeleteSamplers(1, &entry.second);
-    m_Samplers.clear();
-    for (auto &[key, program] : m_Programs)
+    }
+    m_VertexArrays.Clear();
+    for (auto it = m_Samplers.Begin(); it != m_Samplers.End(); ++it) {
+        auto &entry = *it;
+        m_GL.DeleteSamplers(1, &entry.Name);
+    }
+    m_Samplers.Clear();
+    for (auto it = m_Programs.Begin(); it != m_Programs.End(); ++it) {
+        auto &program = *it;
         m_GL.DeleteProgram(program.Name);
-    m_Programs.clear();
+    }
+    m_Programs.Clear();
     DeleteSurface(m_Scratch);
     if (m_Dither.Name)
         m_GL.DeleteProgram(m_Dither.Name);
@@ -246,7 +264,8 @@ void CKGLRasterizerContext::DestroyDevice()
     for (auto &page : m_UploadPages) {
         if (page.Fence)
             m_GL.DeleteSync(page.Fence);
-        for (auto *stream : {&page.Vertices, &page.Indices, &page.Constants})
+        CKGLUploadStream *streams[] = {&page.Vertices, &page.Indices, &page.Constants};
+        for (auto *stream : streams)
             m_GL.DeleteBuffers(1, &stream->Name);
         page = {};
     }

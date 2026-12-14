@@ -13,7 +13,6 @@
 #include "CKRenderProfile.h"
 
 #include <cstring>
-#include <array>
 
 // CKSdlGpuRasterizerContext runtime compilation of fixed-function fragment
 // programs and eligible vertex companions. A precompiled artifact decodes the
@@ -540,11 +539,10 @@ bool CKSdlGpuRasterizerContext::SubmitFFJitProgram(FFJitProgram &Entry,
 {
     FFJitJob *job = new FFJitJob(*this, Entry.Key, Fragment, Layout);
     const std::shared_ptr<CKSdlGpuShader> shader = job->Shader;
-    const auto vertex = std::array<std::shared_ptr<CKSdlGpuShader>, 2>{job->Vertex[0], job->Vertex[1]};
-    const auto depthPad =
-        std::array<std::shared_ptr<CKSdlGpuShader>, 2>{job->DepthPad[0], job->DepthPad[1]};
-    const auto unlit = std::array<std::shared_ptr<CKSdlGpuShader>, 2>{job->Unlit[0], job->Unlit[1]};
-    const auto lit = std::array<std::shared_ptr<CKSdlGpuShader>, 2>{job->Lit[0], job->Lit[1]};
+    const std::shared_ptr<CKSdlGpuShader> vertex[2] = {job->Vertex[0], job->Vertex[1]};
+    const std::shared_ptr<CKSdlGpuShader> depthPad[2] = {job->DepthPad[0], job->DepthPad[1]};
+    const std::shared_ptr<CKSdlGpuShader> unlit[2] = {job->Unlit[0], job->Unlit[1]};
+    const std::shared_ptr<CKSdlGpuShader> lit[2] = {job->Lit[0], job->Lit[1]};
     // Compilations run after the job creating the precompiled shaders of the
     // manifest, so that the pipelines waiting for them find those too. A
     // draw waiting for one promotes that job as well.

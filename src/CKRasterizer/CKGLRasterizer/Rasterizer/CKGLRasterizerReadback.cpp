@@ -82,7 +82,7 @@ CKBOOL CKGLRasterizerContext::RequestReadback(const CKRECT *rect, VXBUFFER_TYPE 
         m_GL.DeleteBuffers(1, &item.Buffer);
         return FALSE;
     }
-    m_Readbacks.push_back(item);
+    m_Readbacks.PushBack(item);
     return TRUE;
 }
 
@@ -91,7 +91,8 @@ void CKGLRasterizerContext::CancelReadbacks()
     // Cancellation has no GL dependency. Retain only the native handles
     // until DestroyDevice can run, even if the first bind attempt fails.
     m_DeliveringReadbacks = true;
-    for (auto &item : m_Readbacks) {
+    for (auto it = m_Readbacks.Begin(); it != m_Readbacks.End(); ++it) {
+        auto &item = *it;
         if (!item.Callback)
             continue;
         auto callback = item.Callback;
@@ -106,12 +107,12 @@ void CKGLRasterizerContext::DeliverReadbacks()
     if (m_DeliveringReadbacks)
         return;
     m_DeliveringReadbacks = true;
-    while (!m_Readbacks.empty()) {
-        auto item = m_Readbacks.front();
+    while (!m_Readbacks.IsEmpty()) {
+        auto item = m_Readbacks.Front();
         const GLenum status = m_GL.ClientWaitSync(item.Fence, 0, 0);
         if (status == GL_TIMEOUT_EXPIRED)
             break;
-        m_Readbacks.pop_front();
+        m_Readbacks.PopFront();
         m_GL.DeleteSync(item.Fence);
         VxImageDescEx image;
         XArray<CKBYTE> pixels;

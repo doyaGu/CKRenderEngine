@@ -166,9 +166,9 @@ void CheckUnlitJitTransitions()
     const char *vertex = GetEnvValue("CKRE_SDL_GPU_FF_VERTEX_JIT");
     if ((jit && strcmp(jit, "0") == 0) || (vertex && strcmp(vertex, "0") == 0)) return;
     const bool hadSetting = jit != nullptr;
-    const std::string setting = jit ? jit : "";
-    auto replay = [](CKSdlGpuRasterizerContext *ctx, std::vector<Pixels> &images) {
-        images.clear();
+    const XString setting = jit ? jit : "";
+    auto replay = [](CKSdlGpuRasterizerContext *ctx, XClassArray<Pixels> &images) {
+        images.Clear();
         for (unsigned mode : {0u, 1u, 0u, 2u, 3u, 4u, 0u}) {
             SetDiffuseState(ctx);
             ctx->SetRenderState(VXRENDERSTATE_LIGHTING, mode == 1 || mode == 3);
@@ -191,16 +191,16 @@ void CheckUnlitJitTransitions()
             EndFrame(ctx);
             Pixels image;
             ReadBackbuffer(ctx, image);
-            images.push_back(image);
+            images.PushBack(image);
         }
     };
     SetEnvValue("CKRE_SDL_GPU_FF_JIT", "0");
     Backend reference;
     TestCheck(OpenBackend(reference, kWidth, kHeight), "open unlit transition reference");
-    std::vector<Pixels> expected, actual;
+    XClassArray<Pixels> expected, actual;
     replay(static_cast<CKSdlGpuRasterizerContext *>(reference.Context), expected);
     CloseBackend(reference);
-    if (hadSetting) SetEnvValue("CKRE_SDL_GPU_FF_JIT", setting.c_str());
+    if (hadSetting) SetEnvValue("CKRE_SDL_GPU_FF_JIT", setting.CStr());
     else SDL_unsetenv_unsafe("CKRE_SDL_GPU_FF_JIT");
     TestCheck(!PixelNear(expected[1], kWidth / 2, kHeight / 2, 255, 255, 255), "lighting reference changes the color");
     TestCheck(!PixelNear(expected[3], kWidth / 2, kHeight * 4 / 5, 255, 255, 255), "tween reference moves the triangle");
@@ -215,7 +215,7 @@ void CheckUnlitJitTransitions()
                   counts.LitPrograms == 1 && counts.LitPipelines == 2,
               "one fragment key has shared ordinary/tween lit and unlit bindings and matrix blending");
     replay(ctx, actual);
-    for (unsigned i = 0; i < actual.size(); ++i)
+    for (unsigned i = 0; i < unsigned(actual.Size()); ++i)
         CheckMatchingImage("unlit/lighting/tween A-B-A", actual[i], expected[i], 1);
     const auto after = ctx->GetFFJitStats();
     TestCheck(before.CompileQueued == after.CompileQueued && before.PipelineQueued == after.PipelineQueued &&

@@ -5,20 +5,20 @@ void CheckDepthPadScene()
 {
     constexpr int width = 640, height = 480, size = 160, frames = 6;
     const char *names[] = {"CKRE_SDL_GPU_FF_JIT", "CKRE_SDL_GPU_FF_VERTEX_JIT", "CKRE_SDL_GPU_FF_JIT_CACHE"};
-    std::string previous[3];
+    XString previous[3];
     bool existed[3];
     for (unsigned i = 0; i < 3; ++i) {
         const char *value = SDL_getenv(names[i]);
         existed[i] = value != nullptr;
         previous[i] = value ? value : "";
     }
-    const std::string directory = std::string(SDL_GetBasePath()) + "ffjit-depth-pad-test";
-    RemoveManifestDirectory(directory.c_str());
+    const XString directory = XString(SDL_GetBasePath()) + "ffjit-depth-pad-test";
+    RemoveManifestDirectory(directory.CStr());
     Pixels reference[frames];
     for (unsigned mode = 0; mode < 4; ++mode) {
         SDL_setenv_unsafe(names[0], mode ? "1" : "0", 1);
         SDL_setenv_unsafe(names[1], mode >= 2 ? "1" : "0", 1);
-        SDL_setenv_unsafe(names[2], mode >= 2 ? directory.c_str() : "0", 1);
+        SDL_setenv_unsafe(names[2], mode >= 2 ? directory.CStr() : "0", 1);
         Backend backend;
         TestCheck(OpenBackend(backend, width, height), "open depth-pad scene");
         auto *ctx = static_cast<CKSdlGpuRasterizerContext *>(backend.Context);
@@ -200,9 +200,9 @@ void CheckDepthPadScene()
         TestCheck(ctx->DeleteObject(colorTexture, CKRST_OBJ_TEXTURE), "destroy scene color");
         CloseBackend(backend);
     }
-    RemoveManifestDirectory(directory.c_str());
+    RemoveManifestDirectory(directory.CStr());
     for (unsigned i = 0; i < 3; ++i) {
-        if (existed[i]) SDL_setenv_unsafe(names[i], previous[i].c_str(), 1);
+        if (existed[i]) SDL_setenv_unsafe(names[i], previous[i].CStr(), 1);
         else SDL_unsetenv_unsafe(names[i]);
     }
     printf("  depth-pad scene: six animated frames, off/fragment/on/prewarmed, full-image comparisons passed\n");

@@ -1,5 +1,6 @@
 #include "CKWebGPURasterizerContext.h"
 #include "CKFFImage.h"
+#include "XUtil.h"
 
 #include <cstring>
 
@@ -91,7 +92,7 @@ bool CKWebGPURasterizerContext::ReadPixels(CKWebGPUReadback &item, VxImageDescEx
         memcpy(row, src + size_t(item.Pitch) * y, image.BytesPerLine);
         if (item.RGBA)
             for (int x = 0; x < image.Width; x++)
-                std::swap(row[x * 4], row[x * 4 + 2]);
+                XSwap(row[x * 4], row[x * 4 + 2]);
     }
     wgpuBufferUnmap(item.Handle.get());
     return true;
@@ -135,17 +136,19 @@ CKBOOL CKWebGPURasterizerContext::RequestReadback(const CKRECT *rect, VXBUFFER_T
         return FALSE;
     item->Callback = cb;
     item->User = user;
-    m_Readbacks.push_back(item);
+    m_Readbacks.PushBack(item);
     return TRUE;
 }
 
 void CKWebGPURasterizerContext::CancelReadbacks()
 {
-    auto pending = std::move(m_Readbacks);
-    m_Readbacks.clear();
-    for (auto &item : pending)
+    XList<std::shared_ptr<CKWebGPUReadback>> pending;
+    pending.Swap(m_Readbacks);
+    for (auto it = pending.Begin(); it != pending.End(); ++it) {
+        const auto &item = *it;
         item->Callback(item->User, item->Cropped ? &item->Rect : nullptr, VXBUFFER_BACKBUFFER, nullptr,
                        FALSE);
+    }
 }
 
 void CKWebGPURasterizerContext::DeliverReadbacks()
@@ -154,12 +157,13 @@ void CKWebGPURasterizerContext::DeliverReadbacks()
         return;
     m_DeliveringReadbacks = true;
     ProcessDeviceEvents();
-    while (!m_Readbacks.empty() && m_Readbacks.front()->Status) {
-        auto item = m_Readbacks.front();
-        m_Readbacks.pop_front();
+    while (!m_Readbacks.IsEmpty() && m_Readbacks.Front()->Status) {
+        auto item = m_Readbacks.Front();
+        m_Readbacks.PopFront();
         VxImageDescEx image;
-        std::vector<CKBYTE> data(DescribeReadback(item->Rect, image));
-        image.Image = data.data();
+        XArray<CKBYTE> data;
+        data.Resize(DescribeReadback(item->Rect, image));
+        image.Image = data.Begin();
         bool ok = ReadPixels(*item, image);
         item->Callback(item->User, item->Cropped ? &item->Rect : nullptr, VXBUFFER_BACKBUFFER,
                        ok ? &image : nullptr, ok);

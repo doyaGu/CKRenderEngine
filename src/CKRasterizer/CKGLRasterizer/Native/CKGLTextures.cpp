@@ -1,8 +1,8 @@
 #include "CKGLRasterizerContext.h"
 #include "CKFFImage.h"
 #include "CKFFTextureData.h"
+#include "XUtil.h"
 
-#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -42,9 +42,9 @@ GLenum FaceTarget(GLenum target, int layer)
 
 GLuint CKGLRasterizerContext::Sampler(const CKSamplerDesc &desc)
 {
-    for (auto &[cachedDesc, name] : m_Samplers)
-        if (!std::memcmp(&cachedDesc, &desc, sizeof(desc)))
-            return name;
+    for (int i = 0; i < m_Samplers.Size(); ++i)
+        if (!std::memcmp(&m_Samplers[i].Desc, &desc, sizeof(desc)))
+            return m_Samplers[i].Name;
     GLuint name;
     m_GL.GenSamplers(1, &name);
     const bool linear = desc.MinFilter != CKRST_FILTER_NEAREST;
@@ -63,7 +63,7 @@ GLuint CKGLRasterizerContext::Sampler(const CKSamplerDesc &desc)
     m_GL.SamplerParameterf(name, GL_TEXTURE_MIN_LOD, float(desc.MinMipLevel));
     if (m_MaxAnisotropy > 1 && !desc.ShaderAnisotropy && desc.MinFilter == CKRST_FILTER_ANISOTROPIC) {
         const int anisotropy =
-            desc.MaxAnisotropy ? std::min(int(desc.MaxAnisotropy), m_MaxAnisotropy) : m_MaxAnisotropy;
+            desc.MaxAnisotropy ? XMin(int(desc.MaxAnisotropy), m_MaxAnisotropy) : m_MaxAnisotropy;
         m_GL.SamplerParameterf(name, GL_TEXTURE_MAX_ANISOTROPY_EXT, float(anisotropy));
     }
     const CKDWORD color = desc.BorderColor;
@@ -76,7 +76,7 @@ GLuint CKGLRasterizerContext::Sampler(const CKSamplerDesc &desc)
         m_GL.SamplerParameteri(name, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
         m_GL.SamplerParameteri(name, GL_TEXTURE_COMPARE_FUNC, funcs[desc.CompareFunc]);
     }
-    m_Samplers.emplace_back(desc, name);
+    m_Samplers.PushBack({desc, name});
     return name;
 }
 
@@ -91,15 +91,15 @@ void CKGLRasterizerContext::ApplyTextures(CKGLProgram &program, const CKFFTextur
         const auto &slot = set.NativeBindings[i];
         // A statically referenced sampler must have a complete texture of
         // its declared type even if the current material skips that stage.
-        const auto it = (set.NativeSlotMask & (1u << i)) ? m_Textures.find(slot.Texture) : m_Textures.end();
-        const bool active = it != m_Textures.end() && it->second.Name != CurrentSurface().Color;
-        const auto &texture = active ? it->second : m_Padding[i < cube ? 0 : i < volume ? 1 : 2];
+        const auto *bound = (set.NativeSlotMask & (1u << i)) ? m_Textures.FindPtr(slot.Texture) : nullptr;
+        const bool active = bound && bound->Name != CurrentSurface().Color;
+        const auto &texture = active ? *bound : m_Padding[i < cube ? 0 : i < volume ? 1 : 2];
         if (texture.Name != m_Bound.Textures[i]) {
             m_GL.ActiveTexture(GL_TEXTURE0 + i);
             m_GL.BindTexture(texture.Target, texture.Name);
             m_Bound.Textures[i] = texture.Name;
         }
-        int taps = slot.Sampler.ShaderAnisotropy ? std::min(16, int(slot.Sampler.MaxAnisotropy)) : 0;
+        int taps = slot.Sampler.ShaderAnisotropy ? XMin(16, int(slot.Sampler.MaxAnisotropy)) : 0;
         if (taps != program.AppliedTaps[i]) {
             m_GL.Uniform1i(program.Taps[i], taps);
             program.AppliedTaps[i] = taps;
@@ -139,19 +139,19 @@ void CKGLRasterizerContext::ApplyTextures(CKGLProgram &program, const CKFFTextur
         if (active && texture.Levels == 1)
             desc.MipFilter = CKRST_FILTER_NONE;
         if (program.ShadowBorder[i] >= 0) {
-            std::array<GLfloat, 4> border = {};
+            GLfloat border[4] = {};
             if (active && texture.Levels == 1 && desc.CompareFunc && desc.MinFilter == desc.MagFilter &&
                 (desc.MinFilter == CKRST_FILTER_LINEAR || desc.MinFilter == CKRST_FILTER_NEAREST)) {
-                border = {float(desc.AddressU == CKRST_ADDRESS_BORDER),
-                          float(desc.AddressV == CKRST_ADDRESS_BORDER),
-                          float(desc.MinFilter == CKRST_FILTER_LINEAR),
-                          float((desc.BorderColor >> 16) & 255) / 255.f};
-                if (border[0] == 0.f && border[1] == 0.f)
-                    border = {};
+                border[0] = float(desc.AddressU == CKRST_ADDRESS_BORDER);
+                border[1] = float(desc.AddressV == CKRST_ADDRESS_BORDER);
+                if (border[0] || border[1]) {
+                    border[2] = float(desc.MinFilter == CKRST_FILTER_LINEAR);
+                    border[3] = float((desc.BorderColor >> 16) & 255) / 255.f;
+                }
             }
-            if (border != program.AppliedShadowBorder[i]) {
+            if (std::memcmp(border, program.AppliedShadowBorder[i], sizeof(border))) {
                 m_GL.Uniform4f(program.ShadowBorder[i], border[0], border[1], border[2], border[3]);
-                program.AppliedShadowBorder[i] = border;
+                std::memcpy(program.AppliedShadowBorder[i], border, sizeof(border));
             }
         }
         GLuint sampler = active ? Sampler(desc) : m_NeutralSampler;
@@ -219,7 +219,7 @@ bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc, const CKGLTe
         return false;
     }
     int levels = 1;
-    for (int extent = std::max({texture.Width, texture.Height, texture.Depth}); extent > 1; extent >>= 1)
+    for (int extent = XMax(texture.Width, texture.Height, texture.Depth); extent > 1; extent >>= 1)
         ++levels;
     if (!texture.GenerateMips && data.MipMapCount > unsigned(levels))
         return false;
@@ -263,8 +263,8 @@ bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc, const CKGLTe
     } else
         m_GL.TexParameteri(texture.Target, GL_TEXTURE_MAX_LEVEL, texture.Levels - 1);
     for (int level = 0; level < texture.Levels; ++level) {
-        int w = std::max(1, texture.Width >> level), h = std::max(1, texture.Height >> level);
-        int layers = std::max(1, texture.Depth >> level);
+        int w = XMax(1, texture.Width >> level), h = XMax(1, texture.Height >> level);
+        int layers = XMax(1, texture.Depth >> level);
         for (int face = 0; face < (cube ? 6 : 1); ++face) {
             GLenum side = FaceTarget(texture.Target, face);
             bool generated = false;
@@ -296,7 +296,7 @@ bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc, const CKGLTe
             m_GL.DeleteTextures(1, &texture.Name);
         return false;
     }
-    m_Textures.emplace(handle, texture);
+    m_Textures.Insert(handle, texture);
     *out = handle;
     return true;
 }
@@ -306,7 +306,7 @@ void CKGLRasterizerContext::GenerateMips(CKGLTexture &texture)
     if (!texture.GenerateMips || texture.Levels <= 1)
         return;
     // GPU writes and copies invalidate the CPU upload history.
-    texture.CubeBases.clear();
+    texture.CubeBases.Clear();
     m_GL.ActiveTexture(GL_TEXTURE0);
     m_Bound.Textures[0] = 0;
     m_GL.BindTexture(texture.Target, texture.Name);
@@ -319,22 +319,22 @@ CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &i
     Access access(*this);
     if (!access)
         return FALSE;
-    auto it = m_Textures.find(handle);
-    if (it == m_Textures.end()) {
+    auto it = m_Textures.Find(handle);
+    if (it == m_Textures.End()) {
         RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return FALSE;
     }
-    CKGLTexture &texture = it->second;
+    CKGLTexture &texture = *it;
     if (m_BackBufferTexture && texture.Name == m_BackBuffer.Color) {
         RecordDiagnostic(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
     }
     if (!image.Image || mip < 0 || mip >= texture.Levels || (mip && texture.GenerateMips))
         return FALSE;
-    const int width = std::max(1, texture.Width >> mip), height = std::max(1, texture.Height >> mip);
+    const int width = XMax(1, texture.Width >> mip), height = XMax(1, texture.Height >> mip);
     const int w = image.Width, h = image.Height;
     CKRECT rect = region ? *region : CKFFMakeRect(w, h);
-    const int layers = texture.Target == GL_TEXTURE_CUBE_MAP ? 6 : std::max(1, texture.Depth >> mip);
+    const int layers = texture.Target == GL_TEXTURE_CUBE_MAP ? 6 : XMax(1, texture.Depth >> mip);
     if (unsigned(face) >= unsigned(layers) || !CKFFValidateRect(&rect, width, height) ||
         rect.right - rect.left != w || rect.bottom - rect.top != h || size_t(w) * h > INT_MAX / 4)
         return FALSE;
@@ -403,8 +403,8 @@ CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &i
             !texture.Borrowed && (dst == _32_ARGB8888 || dst == _32_ABGR8888) && !(width & (width - 1))) {
             // Keep the base for later patches. Never rebuild a GPU-written
             // face from a partial upload without a complete CPU copy.
-            if (texture.CubeBases.empty())
-                texture.CubeBases.resize(6);
+            if (!texture.CubeBases.Size())
+                texture.CubeBases.Resize(6);
             auto &base = texture.CubeBases[face];
             if (w == width && h == height)
                 base.Swap(pixels);

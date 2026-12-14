@@ -1,6 +1,5 @@
 #include "CKGLRasterizerContext.h"
-
-#include <algorithm>
+#include "XUtil.h"
 
 CKGLSurface &CKGLRasterizerContext::CurrentSurface()
 {
@@ -38,10 +37,10 @@ bool CKGLRasterizerContext::ConfigureWindowTargets(int width, int height, CKDWOR
         return false;
     const int w = CKFFScaledDimension(width, m_Options.RenderScale, m_MaxTargetSize);
     const int h = CKFFScaledDimension(height, m_Options.RenderScale, m_MaxTargetSize);
-    const int samples = std::max(1, int(m_Options.MSAASamples));
+    const int samples = XMax(1, int(m_Options.MSAASamples));
     const bool separate =
         samples > 1 || m_Options.FXAA || m_Options.Sharpness > 0 || w != width || h != height;
-    const auto *external = backBuffer ? &m_Textures.at(backBuffer) : nullptr;
+    const auto *external = backBuffer ? m_Textures.FindPtr(backBuffer) : nullptr;
     const bool replaceNative = m_BackBuffer.Width != width || m_BackBuffer.Height != height ||
                                (external ? m_BackBuffer.Color != external->Name : !m_BackBuffer.Owned);
     const bool replaceScene = separate && (m_SceneTarget.Width != w || m_SceneTarget.Height != h ||
@@ -164,12 +163,13 @@ CKBOOL CKGLRasterizerContext::SetBackBufferTexture(CKDWORD handle)
         return TRUE;
     if (handle) {
         const auto *desc = m_PublicResources.FindTexture(handle);
-        if (!desc || !(desc->Flags & CKRST_TEXTURE_RENDERTARGET) ||
+        const auto *texture = m_Textures.FindPtr(handle);
+        if (!desc || !texture || !(desc->Flags & CKRST_TEXTURE_RENDERTARGET) ||
             (desc->Flags &
              (CKRST_TEXTURE_DEPTHSTENCIL | CKRST_TEXTURE_CUBEMAP | CKRST_TEXTURE_VOLUMEMAP)) ||
             desc->Depth > 1 || desc->MipMapCount != 1 || CKRSTTextureMSAASamples(desc->Flags) > 1 ||
             desc->Format.Width != int(m_Width) || desc->Format.Height != int(m_Height) ||
-            (m_ActiveTarget && m_ActiveTarget->Color == m_Textures.at(handle).Name)) {
+            (m_ActiveTarget && m_ActiveTarget->Color == texture->Name)) {
             RecordDiagnostic(CKRST_DIAG_INVALID_TARGET);
             return FALSE;
         }
@@ -197,7 +197,8 @@ CKBOOL CKGLRasterizerContext::SetTargetTexture(CKDWORD handle, int width, int he
     CKGLSurface *surface = nullptr;
     if (handle) {
         const auto *desc = m_PublicResources.FindTexture(handle);
-        if (!desc || (m_BackBufferTexture && m_Textures.at(handle).Name == m_BackBuffer.Color))
+        const auto *texture = m_Textures.FindPtr(handle);
+        if (!desc || !texture || (m_BackBufferTexture && texture->Name == m_BackBuffer.Color))
             return invalid();
         bool volume = desc->Flags & CKRST_TEXTURE_VOLUMEMAP;
         if ((volume && unsigned(face) >= desc->Depth) ||
@@ -205,10 +206,9 @@ CKBOOL CKGLRasterizerContext::SetTargetTexture(CKDWORD handle, int width, int he
             return invalid();
         }
         next.Face = face;
-        surface = &m_RenderTargets[{handle, int(face)}];
-        if (!surface->FBO &&
-            !CreateSurface(*surface, next.Width, next.Height, CKRSTTextureMSAASamples(desc->Flags),
-                           &m_Textures.at(handle), face))
+        surface = &m_RenderTargets[handle][int(face)];
+        if (!surface->FBO && !CreateSurface(*surface, next.Width, next.Height,
+                                            CKRSTTextureMSAASamples(desc->Flags), texture, face))
             return invalid();
     } else if (!m_FrameState.TargetDecided &&
                !ConfigureWindowTargets(m_Width, m_Height, m_BackBufferTexture)) {
@@ -216,7 +216,8 @@ CKBOOL CKGLRasterizerContext::SetTargetTexture(CKDWORD handle, int width, int he
     }
     if (m_ActiveTarget) {
         Resolve(*m_ActiveTarget);
-        GenerateMips(m_Textures.at(m_TargetState.Texture));
+        if (auto *previous = m_Textures.FindPtr(m_TargetState.Texture))
+            GenerateMips(*previous);
     }
     m_ActiveTarget = surface;
     m_TargetState = next;

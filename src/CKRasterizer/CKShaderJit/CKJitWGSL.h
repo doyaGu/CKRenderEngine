@@ -1,6 +1,8 @@
-#pragma once
+#ifndef CKJITWGSL_H
+#define CKJITWGSL_H
+
 #include "CKJitIR.h"
-#include <string>
+#include "XArray.h"
 
 struct CKJitWGSLLayout {
     uint32_t rows[2][CKJIT_MAX_UNIFORM_BUFFERS]{};
@@ -12,5 +14,8 @@ struct CKJitWGSLLayout {
     bool clampDepth = false, nativeClip = false;
 };
 
+// Emits null-terminated WGSL. Complete programs can exceed XString's 16-bit length.
 bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, CKJitWGSLLayout &layout,
-                   std::string &source);
+                   XArray<char> &source);
+
+#endif // CKJITWGSL_H

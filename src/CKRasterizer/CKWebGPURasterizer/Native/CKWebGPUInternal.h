@@ -4,13 +4,15 @@
 #include "CKWebGPURasterizer.h"
 #include "CKFFShaderInterface.h"
 #include "CKJitWGSL.h"
+#include "XArray.h"
+#include "XClassArray.h"
+#include "XNHashTable.h"
 
+#include <SDL3/SDL_stdinc.h>
 #include <atomic>
 #include <cstring>
-#include <map>
 #include <memory>
 #include <type_traits>
-#include <vector>
 
 template <class T>
 using CKWebGPURef = std::shared_ptr<std::remove_pointer_t<T>>;
@@ -19,6 +21,44 @@ inline WGPUStringView CKWebGPUStringView(const char *text)
 {
     return {text, strlen(text)};
 }
+
+struct CKWebGPUSampler {
+    CKSamplerDesc Desc;
+    CKWebGPURef<WGPUSampler> Handle;
+};
+
+// Pipeline and bind group keys contain embedded zeros. Compare the complete
+// byte sequence, including when two different descriptors have the same hash.
+class CKWebGPUKey {
+public:
+    template <class T>
+    void Append(const T &value)
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        const int offset = m_Bytes.Size();
+        const int size = offset + int(sizeof(T));
+        if (size > m_Bytes.Allocated())
+            m_Bytes.Reserve(size * 2);
+        m_Bytes.Resize(size);
+        memcpy(m_Bytes.Begin() + offset, &value, sizeof(T));
+    }
+
+    bool operator==(const CKWebGPUKey &other) const
+    {
+        return m_Bytes.Size() == other.m_Bytes.Size() &&
+               (!m_Bytes.Size() || !memcmp(m_Bytes.Begin(), other.m_Bytes.Begin(), m_Bytes.Size()));
+    }
+
+    struct Hash {
+        int operator()(const CKWebGPUKey &key) const
+        {
+            return int(SDL_crc32(0, key.m_Bytes.Begin(), key.m_Bytes.Size()));
+        }
+    };
+
+private:
+    XArray<CKBYTE> m_Bytes;
+};
 
 struct CKWebGPUTexture {
     CKWebGPURef<WGPUTexture> Name;
@@ -51,7 +91,7 @@ struct CKWebGPUSurface {
 
 struct CKWebGPUBuffer {
     CKWebGPURef<WGPUBuffer> Handle;
-    std::vector<unsigned char> Bytes;
+    XArray<CKBYTE> Bytes;
 };
 
 struct CKWebGPUReadback {
@@ -70,7 +110,7 @@ struct CKWebGPUProgram {
     CKFFProgramDesc Desc;
     CKWebGPURef<WGPURenderPipeline> Pipeline;
     CKWebGPURef<WGPUBindGroupLayout> Bindings;
-    std::map<std::vector<unsigned>, CKWebGPURef<WGPUBindGroup>> Groups;
+    XNHashTable<CKWebGPURef<WGPUBindGroup>, CKWebGPUKey, CKWebGPUKey::Hash> Groups;
 };
 
 struct CKWebGPUUploadStream {

@@ -1,46 +1,91 @@
 #include "CKJitWGSL.h"
-#include <bit>
-#include <vector>
+#include "XString.h"
+
+#include <cstring>
 
 namespace {
-using S = std::string;
-using std::to_string;
 
-S Type(CKJitType type, bool u = false)
+// Keep individual expressions in XString and stream the complete program
+// into a growable byte array without truncating large fixed-function shaders.
+class WGSLWriter {
+public:
+    explicit WGSLWriter(XArray<char> &source) : m_Source(source) { m_Source.Resize(0); }
+
+    void operator+=(const char *text) { Append(text, int(std::strlen(text))); }
+
+    void operator+=(const XString &text) { Append(text.CStr(), text.Length()); }
+
+private:
+    void Append(const char *text, int count)
+    {
+        if (!count)
+            return;
+        int offset = m_Source.Size();
+        if (offset + count > m_Source.Allocated())
+            m_Source.Reserve(2 * (offset + count));
+        m_Source.Resize(offset + count);
+        std::memcpy(m_Source.Begin() + offset, text, count);
+    }
+
+    XArray<char> &m_Source;
+};
+
+XString operator+(const char *prefix, const XString &suffix)
 {
-    S scalar = u ? "u32" : CKJitIsBool(type) ? "bool" : CKJitIsInt(type) ? "i32" : "f32";
+    XString text(prefix);
+    text += suffix;
+    return text;
+}
+
+XString Number(unsigned value)
+{
+    XString result;
+    result << value;
+    return result;
+}
+
+XString FloatLiteral(float value)
+{
+    XString result;
+    result.Format("%.6f", double(value));
+    return result;
+}
+
+XString Type(CKJitType type, bool u = false)
+{
+    XString scalar = u ? "u32" : CKJitIsBool(type) ? "bool" : CKJitIsInt(type) ? "i32" : "f32";
     unsigned width = CKJitComponentCount(type);
-    return width == 1 ? scalar : "vec" + to_string(width) + "<" + scalar + ">";
+    return width == 1 ? scalar : "vec" + Number(width) + "<" + scalar + ">";
 }
 
-S V(unsigned i)
+XString V(unsigned i)
 {
-    return "n" + to_string(i);
+    return "n" + Number(i);
 }
 
-S Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
+XString Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
 {
     const auto *op = n.Operands, *imm = n.Imm;
-    S a = V(op[0]), b = V(op[1]), c = V(op[2]), t = Type(n.Type);
+    XString a = V(op[0]), b = V(op[1]), c = V(op[2]), t = Type(n.Type);
     unsigned w = CKJitComponentCount(n.Type);
-    S slot = to_string(imm[0]), tex = "tex" + slot, args = tex + ",smp" + slot + "," + a;
+    XString slot = Number(imm[0]), tex = "tex" + slot, args = tex + ",smp" + slot + "," + a;
     switch (n.Op) {
     case CKJIT_OP_CONSTANT: {
-        S result = t + "(";
+        XString result = t + "(";
         for (unsigned j = 0; j < w; ++j) {
             if (j)
                 result += ",";
             if (CKJitIsBool(n.Type))
                 result += imm[j] ? "true" : "false";
             else
-                result += "bitcast<" + Type(CKJitScalarOf(n.Type)) + ">(" + to_string(imm[j]) + "u)";
+                result += "bitcast<" + Type(CKJitScalarOf(n.Type)) + ">(" + Number(imm[j]) + "u)";
         }
         return result + ")";
     }
     case CKJIT_OP_INPUT:
         return "in" + slot;
     case CKJIT_OP_UNIFORM:
-        return "data[" + to_string(rows[imm[1]] + imm[0]) + "]";
+        return "data[" + Number(rows[imm[1]] + imm[0]) + "]";
     case CKJIT_OP_SWIZZLE: {
         if (CKJitComponentCount(shader.Nodes[op[0]].Type) == 1)
             return t + "(" + a + ")";
@@ -50,7 +95,7 @@ S Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
         return a;
     }
     case CKJIT_OP_CONSTRUCT: {
-        S x = t + "(" + a;
+        XString x = t + "(" + a;
         for (int j = 1; j < n.OperandCount; ++j)
             x += "," + V(op[j]);
         return x + ")";
@@ -149,15 +194,15 @@ S Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
     case CKJIT_OP_SIZE:
         return t + "(textureDimensions(" + tex + "," + a + "))";
     case CKJIT_OP_LOAD: {
-        S val = "textureLoad(" + tex + "," + a + (imm[1] == CKJIT_SAMPLER_3D ? ".xyz," : ".xy,") + a +
-                (imm[1] == CKJIT_SAMPLER_3D ? ".w)" : ".z)");
+        XString val = "textureLoad(" + tex + "," + a + (imm[1] == CKJIT_SAMPLER_3D ? ".xyz," : ".xy,") + a +
+                      (imm[1] == CKJIT_SAMPLER_3D ? ".w)" : ".z)");
         return imm[1] == CKJIT_SAMPLER_2D_COMPARE ? "vec4f(" + val + ")" : val;
     }
     case CKJIT_OP_CALC_LOD: {
-        S size = "textureDimensions(" + tex + ",0)";
+        XString size = "textureDimensions(" + tex + ",0)";
         if (imm[1] == CKJIT_SAMPLER_CUBE)
             return "cubeLod(" + a + ",f32(" + size + ".x))";
-        S coords = a + "*" + (imm[1] == CKJIT_SAMPLER_3D ? "vec3f(" : "vec2f(") + size + ")";
+        XString coords = a + "*" + (imm[1] == CKJIT_SAMPLER_3D ? "vec3f(" : "vec2f(") + size + ")";
         return "log2(max(length(dpdx(" + coords + ")),length(dpdy(" + coords + "))))";
     }
     default:
@@ -167,10 +212,12 @@ S Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
 
 // Region results need storage in the enclosing scope. Commit loop carries in
 // parallel so that a subsequent result can still reference the previous value.
-bool Body(const CKJitShader &s, const uint32_t *rows, S &out)
+bool Body(const CKJitShader &s, const uint32_t *rows, WGSLWriter &out)
 {
     const auto &nodes = s.Nodes;
-    std::vector<int> ends(nodes.Size());
+    XArray<int> ends;
+    ends.Resize(nodes.Size());
+    ends.Memset(0);
     for (int i = 0; i < nodes.Size(); ++i) {
         const auto &n = nodes[i];
         if (n.Op == CKJIT_OP_ENDIF)
@@ -191,11 +238,11 @@ bool Body(const CKJitShader &s, const uint32_t *rows, S &out)
                     out += "=" + V(nodes[r.Operands[0]].Operands[0]);
                 out += ";\n";
             }
-            S k = "k" + to_string(i);
+            XString k = "k" + Number(i);
             if (n.Op == CKJIT_OP_IF)
                 out += "if (" + V(a) + "){\n";
             else
-                out += "for(var " + k + "=0;" + k + "<min(" + V(a) + "," + to_string(n.Imm[0]) + ");" + k +
+                out += "for(var " + k + "=0;" + k + "<min(" + V(a) + "," + Number(n.Imm[0]) + ");" + k +
                        "++){\n";
         } else if (n.Op == CKJIT_OP_ELSE || n.Op == CKJIT_OP_ENDIF) {
             for (int j = (n.Op == CKJIT_OP_ELSE ? ends[a] : i) + 1;
@@ -210,14 +257,14 @@ bool Body(const CKJitShader &s, const uint32_t *rows, S &out)
                 return false;
             out += "let " + V(i) + "=" + V(j) + ";\n";
         } else if (n.Op == CKJIT_OP_INDEX)
-            out += "let " + V(i) + "=k" + to_string(a) + ";\n";
+            out += "let " + V(i) + "=k" + Number(a) + ";\n";
         else if (n.Op == CKJIT_OP_ENDLOOP) {
             for (int j = i + 1; j < nodes.Size() && nodes[j].Op == CKJIT_OP_RESULT; ++j)
                 out += V(j) + "=" + V(nodes[j].Operands[1]) + ";\n";
             out += "}\n";
         } else if (n.Op != CKJIT_OP_PHI && n.Op != CKJIT_OP_RESULT) {
-            S expr = Expr(s, n, rows);
-            if (expr.empty())
+            XString expr = Expr(s, n, rows);
+            if (expr.IsEmpty())
                 return false;
             out += "let " + V(i) + ":" + Type(n.Type) + "=" + expr + ";\n";
         }
@@ -226,7 +273,8 @@ bool Body(const CKJitShader &s, const uint32_t *rows, S &out)
 }
 } // namespace
 
-bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, CKJitWGSLLayout &l, S &src)
+bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, CKJitWGSLLayout &l,
+                   XArray<char> &source)
 {
     if (!CKJitVerify(vs) || !CKJitVerify(fs))
         return false;
@@ -251,16 +299,17 @@ bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, C
     }
     unsigned clips = vs.ClipDistances.Size();
     bool native = clips && l.nativeClip;
-    src = native ? "enable clip_distances;\n" : "";
+    WGSLWriter src(source);
+    src += native ? "enable clip_distances;\n" : "";
     if (l.totalRows)
-        src += "@group(0) @binding(0) var<uniform> data:array<vec4f," + to_string(l.totalRows) + ">;\n";
+        src += "@group(0) @binding(0) var<uniform> data:array<vec4f," + Number(l.totalRows) + ">;\n";
     for (unsigned i = 0; i < 16; i++)
         if (l.textures & (1u << i)) {
             static const char *dims[] = {"2d<f32>", "cube<f32>", "3d<f32>", "depth_2d"};
-            src += "@group(1) @binding(" + to_string(i * 2) + ") var tex" + to_string(i) + ":texture_" +
+            src += "@group(1) @binding(" + Number(i * 2) + ") var tex" + Number(i) + ":texture_" +
                    dims[l.dimensions[i]] + ";\n";
             if (l.samplers & (1u << i))
-                src += "@group(1) @binding(" + to_string(i * 2 + 1) + ") var smp" + to_string(i) +
+                src += "@group(1) @binding(" + Number(i * 2 + 1) + ") var smp" + Number(i) +
                        (l.dimensions[i] == 3 ? ":sampler_comparison;\n" : ":sampler;\n");
         }
     src += R"(fn cubeLod(d:vec3f, size:f32)->f32{
@@ -274,14 +323,14 @@ bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, C
     return log2(max(max(length(gx),length(gy))*0.5*size/abs(major),0.000001));
 }
 )";
-    S fields, assign, input, check, params, init;
+    XString fields, assign, input, check, params, init;
     unsigned location = 0;
-    auto field = [&]() { return "@location(" + to_string(location++) + ") "; };
+    auto field = [&]() { return "@location(" + Number(location++) + ") "; };
     for (auto &node : fs.Nodes)
         if (node.Op == CKJIT_OP_INPUT) {
             auto i = node.Imm[0];
             auto &attr = fs.Inputs[i];
-            S name = "in" + to_string(i);
+            XString name = "in" + Number(i);
             if (attr.Kind == CKJIT_INPUT_FRAG_COORD) {
                 input += "let " + name + "=f.pos;\n";
                 continue;
@@ -298,13 +347,13 @@ bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, C
             input += "let " + name + "=f." + name + ";\n";
         }
     if (native) {
-        assign += "f.distances=array<f32," + to_string(clips) + ">(";
+        assign += "f.distances=array<f32," + Number(clips) + ">(";
         for (auto v : vs.ClipDistances)
             assign += V(v.Id) + ",";
         assign += ");\n";
     } else
         for (unsigned i = 0; i < clips; i += 4) {
-            S name = "plane" + to_string(i);
+            XString name = "plane" + Number(i);
             fields += field() + name + ":vec4f,\n";
             assign += "f." + name + "=vec4f(";
             for (unsigned j = 0; j < 4; ++j)
@@ -318,7 +367,7 @@ bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, C
     }
     src += "struct VOut { @builtin(position) pos:vec4f,\n" + fields;
     if (native)
-        src += "@builtin(clip_distances) distances:array<f32," + to_string(clips) + ">,";
+        src += "@builtin(clip_distances) distances:array<f32," + Number(clips) + ">,";
     src += "}\nstruct FIn { @builtin(position) pos:vec4f,\n" + fields + "}\n";
     for (auto &node : vs.Nodes)
         if (node.Op == CKJIT_OP_INPUT) {
@@ -328,19 +377,19 @@ bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, C
             if (index >= 16)
                 return false;
             unsigned size = l.attributes[index];
-            S name = "a" + to_string(index);
+            XString name = "a" + Number(index);
             if (size)
-                params += "@location(" + to_string(index) + ") " + name + ":" +
+                params += "@location(" + Number(index) + ") " + name + ":" +
                           Type(CKJitFloatType(size), a.Scalar == CKJIT_INPUT_UINT) + ",";
-            init += "let in" + to_string(i) + "=" + Type(a.Type()) + "(";
+            init += "let in" + Number(i) + "=" + Type(a.Type()) + "(";
             for (unsigned j = 0; j < a.Components; ++j) {
                 if (j < size)
                     init += (a.Scalar == CKJIT_INPUT_UINT ? "i32(" : "f32(") + name +
-                            (size > 1 ? "." + S(1, "xyzw"[j]) : "") + "),";
+                            (size > 1 ? XString(".") + "xyzw"[j] : "") + "),";
                 else
                     init += a.Scalar == CKJIT_INPUT_UINT
                                 ? "0,"
-                                : to_string(size ? float(j == 3) : l.defaults[index][j]) + ",";
+                                : FloatLiteral(size ? float(j == 3) : l.defaults[index][j]) + ",";
             }
             init += ");\n";
         }
@@ -357,5 +406,6 @@ bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, C
     if (fs.Discard.IsValid())
         check += "if(" + V(fs.Discard.Id) + "){discard;}\n";
     src += check + "return FOut(" + V(fs.Color.Id) + (l.clampDepth ? ",saturate(f.z)" : "") + ");}\n";
+    source.PushBack('\0');
     return true;
 }

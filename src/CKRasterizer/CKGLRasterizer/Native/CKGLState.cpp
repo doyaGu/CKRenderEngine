@@ -1,7 +1,5 @@
 #include "CKGLState.h"
 
-#include <iterator>
-
 void CKGLState::Save(const CKGLFunctions &gl)
 {
     gl.GetIntegerv(GL_CURRENT_PROGRAM, &Program);
@@ -31,9 +29,9 @@ void CKGLState::Save(const CKGLFunctions &gl)
     Blend = gl.IsEnabledi(GL_BLEND, 0);
     gl.GetBooleanv(GL_DEPTH_WRITEMASK, &DepthMask);
     gl.GetFloatv(GL_DEPTH_RANGE, Range);
-    for (unsigned i = 0; i < std::size(Features); ++i)
+    for (unsigned i = 0; i < SDL_arraysize(Features); ++i)
         Enabled[i] = gl.IsEnabled(Features[i]);
-    for (unsigned i = 0; i < std::size(PixelStore); ++i)
+    for (unsigned i = 0; i < SDL_arraysize(PixelStore); ++i)
         gl.GetIntegerv(PixelStore[i], &Pixel[i]);
     for (unsigned i = 0; i < 2; ++i) {
         gl.GetIntegerv(i ? GL_STENCIL_BACK_FUNC : GL_STENCIL_FUNC, &StencilFaces[i].Func);
@@ -46,14 +44,14 @@ void CKGLState::Save(const CKGLFunctions &gl)
         gl.GetIntegerv(i ? GL_STENCIL_BACK_PASS_DEPTH_PASS : GL_STENCIL_PASS_DEPTH_PASS,
                        &StencilFaces[i].Pass);
     }
-    for (unsigned i = 0; i < std::size(Units); ++i) {
+    for (unsigned i = 0; i < SDL_arraysize(Units); ++i) {
         gl.ActiveTexture(GL_TEXTURE0 + i);
         gl.GetIntegerv(GL_TEXTURE_BINDING_2D, &Units[i].Texture2D);
         gl.GetIntegerv(GL_TEXTURE_BINDING_3D, &Units[i].Volume);
         gl.GetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &Units[i].Cube);
         gl.GetIntegerv(GL_SAMPLER_BINDING, &Units[i].Sampler);
     }
-    for (unsigned i = 0; i < std::size(Blocks); ++i) {
+    for (unsigned i = 0; i < SDL_arraysize(Blocks); ++i) {
         gl.GetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, i, &Blocks[i].Name);
         gl.GetInteger64i_v(GL_UNIFORM_BUFFER_START, i, &Blocks[i].Start);
         gl.GetInteger64i_v(GL_UNIFORM_BUFFER_SIZE, i, &Blocks[i].Size);
@@ -84,7 +82,7 @@ void CKGLState::Restore(const CKGLFunctions &gl) const
     gl.BindBuffer(GL_ARRAY_BUFFER, ArrayBuffer);
     gl.BindBuffer(GL_PIXEL_PACK_BUFFER, PixelPackBuffer);
     gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, PixelUnpackBuffer);
-    for (unsigned i = 0; i < std::size(Blocks); ++i) {
+    for (unsigned i = 0; i < SDL_arraysize(Blocks); ++i) {
         const auto &block = Blocks[i];
         if (block.Name && block.Size)
             gl.BindBufferRange(GL_UNIFORM_BUFFER, i, block.Name, GLintptr(block.Start),
@@ -93,7 +91,7 @@ void CKGLState::Restore(const CKGLFunctions &gl) const
             gl.BindBufferBase(GL_UNIFORM_BUFFER, i, block.Name);
     }
     gl.BindBuffer(GL_UNIFORM_BUFFER, UniformBuffer);
-    for (unsigned i = 0; i < std::size(Units); ++i) {
+    for (unsigned i = 0; i < SDL_arraysize(Units); ++i) {
         gl.ActiveTexture(GL_TEXTURE0 + i);
         gl.BindTexture(GL_TEXTURE_2D, Units[i].Texture2D);
         gl.BindTexture(GL_TEXTURE_3D, Units[i].Volume);
@@ -101,9 +99,9 @@ void CKGLState::Restore(const CKGLFunctions &gl) const
         gl.BindSampler(i, Units[i].Sampler);
     }
     gl.ActiveTexture(ActiveTexture);
-    for (unsigned i = 0; i < std::size(PixelStore); ++i)
+    for (unsigned i = 0; i < SDL_arraysize(PixelStore); ++i)
         gl.PixelStorei(PixelStore[i], Pixel[i]);
-    for (unsigned i = 0; i < std::size(Features); ++i)
+    for (unsigned i = 0; i < SDL_arraysize(Features); ++i)
         gl.Toggle(Features[i], Enabled[i]);
     gl.Viewport(Viewport[0], Viewport[1], Viewport[2], Viewport[3]);
     gl.Scissor(Scissor[0], Scissor[1], Scissor[2], Scissor[3]);

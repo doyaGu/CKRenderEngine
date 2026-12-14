@@ -1,7 +1,7 @@
 #include "CKGLRasterizerContext.h"
 #include "CKVertexLayoutCache.h"
+#include "XUtil.h"
 
-#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -51,7 +51,7 @@ GLenum StencilOp(unsigned code)
 {
     constexpr GLenum modes[] = {GL_KEEP, GL_KEEP,   GL_ZERO,      GL_REPLACE,  GL_INCR,
                                 GL_DECR, GL_INVERT, GL_INCR_WRAP, GL_DECR_WRAP};
-    return code < std::size(modes) ? modes[code] : GL_KEEP;
+    return code < SDL_arraysize(modes) ? modes[code] : GL_KEEP;
 }
 
 GLenum Factor(unsigned code)
@@ -68,14 +68,14 @@ GLenum Factor(unsigned code)
                                 GL_DST_COLOR,
                                 GL_ONE_MINUS_DST_COLOR,
                                 GL_SRC_ALPHA_SATURATE};
-    return code < std::size(modes) ? modes[code] : GL_ONE;
+    return code < SDL_arraysize(modes) ? modes[code] : GL_ONE;
 }
 
 GLenum Equation(unsigned code)
 {
     constexpr GLenum modes[] = {GL_FUNC_ADD, GL_FUNC_ADD, GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT,
                                 GL_MIN,      GL_MAX};
-    return code < std::size(modes) ? modes[code] : GL_FUNC_ADD;
+    return code < SDL_arraysize(modes) ? modes[code] : GL_FUNC_ADD;
 }
 }
 
@@ -95,7 +95,8 @@ void CKGLRasterizerContext::ApplyPipeline(const CKFFPipelineState &pipeline)
     m_GL.DepthMask((lo & CKRST_STATE_DEPTH_WRITE) != 0);
     m_GL.DepthFunc(Compare((lo >> 6) & 15));
     m_GL.Toggle(GL_STENCIL_TEST, (mid & CKRST_STENCIL_ENABLE) != 0);
-    for (GLenum face : {GL_FRONT, GL_BACK}) {
+    constexpr GLenum faces[] = {GL_FRONT, GL_BACK};
+    for (GLenum face : faces) {
         const auto ops = face == GL_BACK && (hi & 0xffff) ? hi : mid >> 10;
         m_GL.StencilFuncSeparate(face, Compare(ops & 15), pipeline.StencilRef, pipeline.StencilReadMask);
         m_GL.StencilMaskSeparate(face, pipeline.StencilWriteMask);
@@ -132,7 +133,7 @@ bool CKGLRasterizerContext::WaitForPage(CKGLUploadPage &page, bool block)
         m_DeviceLost = true;
         return SDL_SetError("OpenGL frame fence wait failed (0x%x)", status);
     }
-    m_Completed = std::max(m_Completed, page.Submission);
+    m_Completed = XMax(m_Completed, page.Submission);
     m_GL.DeleteSync(page.Fence);
     page.Fence = nullptr;
     return true;
@@ -148,7 +149,7 @@ CKQWORD CKGLRasterizerContext::GetCompletedSubmitId()
 
 CKGLUploadPage *CKGLRasterizerContext::PageForDraw()
 {
-    auto &page = m_UploadPages[m_Submitted % std::size(m_UploadPages)];
+    auto &page = m_UploadPages[m_Submitted % SDL_arraysize(m_UploadPages)];
     if (page.Submission) {
         if (!WaitForPage(page, true))
             return nullptr;
@@ -165,7 +166,7 @@ size_t CKGLRasterizerContext::Upload(CKGLUploadStream &stream, const void *data,
     m_GL.BindBuffer(GL_ARRAY_BUFFER, stream.Name);
     size_t offset = (stream.Used + align - 1) / align * align;
     if (offset + size > stream.Capacity) {
-        stream.Capacity = std::max<size_t>({256 * 1024, stream.Capacity * 2, size});
+        stream.Capacity = XMax<size_t>(256 * 1024, stream.Capacity * 2, size);
         m_GL.BufferData(GL_ARRAY_BUFFER, stream.Capacity, nullptr, GL_STREAM_DRAW);
         offset = 0;
     }
@@ -182,7 +183,7 @@ bool CKGLRasterizerContext::PrepareGeometry(const CKFFDraw &draw, size_t &indexO
     auto &vao = m_VertexArrays[draw.VertexFormat];
     const bool create = !vao.Name;
     if (create) {
-        if (!CKFFVertexLayout::BuildLayout(draw.VertexFormat, vao.Elements, std::size(vao.Elements),
+        if (!CKFFVertexLayout::BuildLayout(draw.VertexFormat, vao.Elements, SDL_arraysize(vao.Elements),
                                            vao.Layout))
             return false;
         m_GL.GenVertexArrays(1, &vao.Name);
@@ -225,10 +226,10 @@ bool CKGLRasterizerContext::PrepareGeometry(const CKFFDraw &draw, size_t &indexO
         offset = Upload(page->Vertices, draw.Vertices, size_t(draw.VertexCount) * layout.Stride, 4);
         vertexBuffer = page->Vertices.Name;
     } else {
-        const auto it = m_Buffers.find(draw.VertexBuffer);
-        if (it == m_Buffers.end())
+        const auto it = m_Buffers.Find(draw.VertexBuffer);
+        if (it == m_Buffers.End())
             return false;
-        vertexBuffer = it->second;
+        vertexBuffer = *it;
     }
     if (vao.VertexBuffer != vertexBuffer || vao.Offset != offset) {
         if (!draw.Vertices)
@@ -255,11 +256,11 @@ bool CKGLRasterizerContext::PrepareGeometry(const CKFFDraw &draw, size_t &indexO
         indexOffset = Upload(page->Indices, draw.Indices, size_t(draw.IndexCount) * bytes, bytes);
         indexBuffer = page->Indices.Name;
     } else if (draw.IndexBuffer) {
-        const auto it = m_Buffers.find(draw.IndexBuffer);
-        if (it == m_Buffers.end())
+        const auto it = m_Buffers.Find(draw.IndexBuffer);
+        if (it == m_Buffers.End())
             return false;
         indexOffset = size_t(draw.StartIndex) * bytes;
-        indexBuffer = it->second;
+        indexBuffer = *it;
     }
     if (indexBuffer && indexBuffer != vao.IndexBuffer) {
         m_GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
@@ -326,10 +327,10 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
             const auto &span = draw.LinePatternSpans[i];
             CKRECT rect = span.Scissor;
             if (draw.Pipeline.ScissorEnabled) {
-                rect.left = std::max(rect.left, draw.Pipeline.Scissor.left);
-                rect.right = std::min(rect.right, draw.Pipeline.Scissor.right);
-                rect.top = std::max(rect.top, draw.Pipeline.Scissor.top);
-                rect.bottom = std::min(rect.bottom, draw.Pipeline.Scissor.bottom);
+                rect.left = XMax(rect.left, draw.Pipeline.Scissor.left);
+                rect.right = XMin(rect.right, draw.Pipeline.Scissor.right);
+                rect.top = XMax(rect.top, draw.Pipeline.Scissor.top);
+                rect.bottom = XMin(rect.bottom, draw.Pipeline.Scissor.bottom);
             }
             if (rect.left >= rect.right || rect.top >= rect.bottom)
                 continue;

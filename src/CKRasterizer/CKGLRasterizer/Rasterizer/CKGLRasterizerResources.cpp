@@ -24,16 +24,16 @@ CKERROR CKGLRasterizerContext::CreateBuffer(const CKBufferDesc *desc, CKDWORD *h
         m_GL.DeleteBuffers(1, &name);
         return CKERR_OUTOFMEMORY;
     }
-    m_Buffers.emplace(*handle, name);
+    m_Buffers.Insert(*handle, name);
     return CK_OK;
 }
 
 CKERROR CKGLRasterizerContext::UpdateBuffer(const CKBufferUpdateDesc *update)
 {
-    auto found = m_Buffers.find(update->Buffer);
-    if (found == m_Buffers.end())
+    auto found = m_Buffers.Find(update->Buffer);
+    if (found == m_Buffers.End())
         return CKERR_INVALIDPARAMETER;
-    m_GL.BindBuffer(GL_ARRAY_BUFFER, found->second);
+    m_GL.BindBuffer(GL_ARRAY_BUFFER, *found);
     // GL orders the update with prior uses and preserves untouched ranges.
     m_GL.BufferSubData(GL_ARRAY_BUFFER, update->Offset, update->Size, update->Data);
     return Check("update buffer") ? CK_OK : CKERR_INVALIDOPERATION;
@@ -45,34 +45,34 @@ CKERROR CKGLRasterizerContext::DestroyObject(CKDWORD handle, CKRST_OBJECTTYPE ty
     if (!access)
         return CKERR_INVALIDOPERATION;
     if (type == CKRST_OBJ_TEXTURE) {
-        auto it = m_Textures.find(handle);
-        if (it == m_Textures.end())
+        const auto *texture = m_Textures.FindPtr(handle);
+        if (!texture)
             return CKERR_INVALIDPARAMETER;
-        for (auto i = m_RenderTargets.lower_bound({handle, 0});
-             i != m_RenderTargets.end() && i->first.first == handle;) {
-            DeleteSurface(i->second);
-            i = m_RenderTargets.erase(i);
+        if (auto *layers = m_RenderTargets.FindPtr(handle)) {
+            for (auto it = layers->Begin(); it != layers->End(); ++it)
+                DeleteSurface(*it);
+            m_RenderTargets.Remove(handle);
         }
-        if (!it->second.Borrowed)
-            m_GL.DeleteTextures(1, &it->second.Name);
-        m_Textures.erase(it);
+        if (!texture->Borrowed)
+            m_GL.DeleteTextures(1, &texture->Name);
+        m_Textures.Remove(handle);
     } else {
-        auto it = m_Buffers.find(handle);
-        if (it == m_Buffers.end())
+        const auto *buffer = m_Buffers.FindPtr(handle);
+        if (!buffer)
             return CKERR_INVALIDPARAMETER;
         // Unbound VAOs retain deleted buffers. Drop their pointers before a
         // driver can reuse the same numeric name for unrelated storage.
-        for (auto vao = m_VertexArrays.begin(); vao != m_VertexArrays.end();) {
-            const auto &state = vao->second;
-            if (state.VertexBuffer == it->second || state.IndexBuffer == it->second) {
+        for (auto vao = m_VertexArrays.Begin(); vao != m_VertexArrays.End();) {
+            const auto &state = *vao;
+            if (state.VertexBuffer == *buffer || state.IndexBuffer == *buffer) {
                 m_GL.DeleteVertexArrays(1, &state.Name);
-                vao = m_VertexArrays.erase(vao);
+                vao = m_VertexArrays.Remove(vao);
             } else {
                 ++vao;
             }
         }
-        m_GL.DeleteBuffers(1, &it->second);
-        m_Buffers.erase(it);
+        m_GL.DeleteBuffers(1, buffer);
+        m_Buffers.Remove(handle);
     }
     m_Bound = {};
     return CK_OK;
@@ -88,11 +88,16 @@ CKBOOL CKGLRasterizerContext::SetResourceName(CKRST_HANDLE handle, CKRST_OBJECTT
     if (!access)
         return FALSE;
     if (type == CKRST_OBJ_TEXTURE) {
-        const auto &texture = m_Textures.at(handle);
-        if (!texture.Borrowed)
-            m_GL.ObjectLabel(GL_TEXTURE, texture.Name, -1, name);
+        const auto *texture = m_Textures.FindPtr(handle);
+        if (!texture)
+            return FALSE;
+        if (!texture->Borrowed)
+            m_GL.ObjectLabel(GL_TEXTURE, texture->Name, -1, name);
     } else {
-        m_GL.ObjectLabel(GL_BUFFER, m_Buffers.at(handle), -1, name);
+        const auto *buffer = m_Buffers.FindPtr(handle);
+        if (!buffer)
+            return FALSE;
+        m_GL.ObjectLabel(GL_BUFFER, *buffer, -1, name);
     }
     return Check("label resource");
 }
