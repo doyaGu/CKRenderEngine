@@ -58,6 +58,7 @@ enum {
     kOpIMul = 132,
     kOpSRem = 138,
     kOpSMod = 139,
+    kOpVectorTimesMatrix = 144,
     kOpAny = 154,
     kOpAll = 155,
     kOpSelect = 169,
@@ -1042,6 +1043,8 @@ void TestVertexShaders() {
         const unsigned clipped = shader.ClipDistances.Size() != 0;
         TestCheck(module.Count(kOpDecorate, {kAny, kDecorationBuiltIn, 3}) == clipped &&
                   module.Count(kOpCapability, {32}) == clipped, "clip array has BuiltIn and required capability");
+        if (i == 1)
+            TestCheck(module.Count(kOpVectorTimesMatrix) == 1, "match the precompiled vertex transform");
         if (i == 6) {
             TestCheck(module.Count(21, {kAny, 32, 0}) == 1, "uint attributes declare an unsigned scalar");
             TestCheck(module.Count(124) == 4, "uint loads bitcast all widths into signed IR");

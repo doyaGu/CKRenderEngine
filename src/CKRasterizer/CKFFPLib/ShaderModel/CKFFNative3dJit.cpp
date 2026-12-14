@@ -121,12 +121,24 @@ static bool CompileNative3dProgram(const CKFFNativeFragmentKey &input, CKFFSampl
         return b.Uniform(row.Buffer, row.Index + offset);
     };
     const auto c = [&](CKJitValue value, uint32_t index) { return b.Component(value, index); };
-    // Match the precompiled vertex transform's accumulation order and rounding.
-    // Mesa lowers its OpVectorTimesMatrix from W back to X with weak FMAs.
-    // OpDot can choose different arithmetic, changing depth under EQUAL.
     const auto transformColumns = [&](const CKJitValue *columns, CKJitValue value, bool translate,
                                       bool homogeneous) {
-        if (referenceFormat != CKRST_SHADER_FORMAT_DXIL) {
+        if (referenceFormat == CKRST_SHADER_FORMAT_SPIRV) {
+            // Express the same row-vector product as DXC. The SPIR-V emitter
+            // groups these dots into one OpVectorTimesMatrix so each driver
+            // uses its own accumulation order in both vertex paths.
+            const CKJitValue vector = homogeneous
+                ? value
+                : b.Construct({b.Swizzle(value, "xyz"), b.Float(translate ? 1.0f : 0.0f)});
+            CKJitValue dots[4];
+            for (unsigned i = 0; i < 4; ++i) {
+                const CKJitValue column = b.Construct(
+                    {c(columns[0], i), c(columns[1], i), c(columns[2], i), c(columns[3], i)});
+                dots[i] = b.Dot(vector, column);
+            }
+            return b.Construct({dots[0], dots[1], dots[2], dots[3]});
+        }
+        if (referenceFormat == CKRST_SHADER_FORMAT_WGSL) {
             const CKJitValue w = homogeneous ? c(value, 3) : b.Float(translate ? 1.0f : 0.0f);
             CKJitValue result = b.Mul(columns[3], w);
             for (int axis = 2; axis >= 0; --axis)

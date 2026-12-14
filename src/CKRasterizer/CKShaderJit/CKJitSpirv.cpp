@@ -23,6 +23,7 @@ enum {
     SpvOpTypeInt = 21,
     SpvOpTypeFloat = 22,
     SpvOpTypeVector = 23,
+    SpvOpTypeMatrix = 24,
     SpvOpTypeImage = 25,
     SpvOpTypeSampledImage = 27,
     SpvOpTypeArray = 28,
@@ -65,6 +66,7 @@ enum {
     SpvOpFMul = 133,
     SpvOpFDiv = 136,
     SpvOpSRem = 138,
+    SpvOpVectorTimesMatrix = 144,
     SpvOpDot = 148,
     SpvOpAny = 154,
     SpvOpAll = 155,
@@ -292,6 +294,7 @@ private:
     uint32_t Translate(uint32_t index);
     uint32_t Control(uint32_t index);
     uint32_t Swizzle(const CKJitNode &node);
+    uint32_t VectorTimesMatrix(const CKJitNode &node);
     uint32_t Select(const CKJitNode &node);
     uint32_t Sample(const CKJitNode &node);
     uint32_t Load(const CKJitNode &node, uint32_t texel);
@@ -742,6 +745,33 @@ uint32_t SpirvEmitter::ShiftCount(uint32_t node)
     return Op(SpvOpBitwiseAnd, TypeOf(count.Type), {Value(node), ConstantSplat(count.Type, 31)});
 }
 
+// The builder canonicalizes each commutative dot independently. Find the
+// common vector on either side and preserve the order of the four columns.
+uint32_t SpirvEmitter::VectorTimesMatrix(const CKJitNode &node)
+{
+    const CKJitNode &first = m_Shader.Nodes[(int)node.Operands[0]];
+    if (first.Op != CKJIT_OP_DOT || m_Shader.Nodes[(int)first.Operands[0]].Type != CKJIT_TYPE_FLOAT4)
+        return 0;
+
+    for (unsigned side = 0; side < 2; ++side) {
+        const uint32_t vector = first.Operands[side];
+        uint32_t columns[4];
+        unsigned i = 0;
+        for (; i < 4; ++i) {
+            const CKJitNode &dot = m_Shader.Nodes[(int)node.Operands[i]];
+            if (dot.Op != CKJIT_OP_DOT || (dot.Operands[0] != vector && dot.Operands[1] != vector))
+                break;
+            columns[i] = Value(dot.Operands[0] == vector ? dot.Operands[1] : dot.Operands[0]);
+        }
+        if (i == 4) {
+            const uint32_t matrixType = DeclareType(SpvOpTypeMatrix, {FloatType(4), 4});
+            const uint32_t matrix = Op(SpvOpCompositeConstruct, matrixType, columns, 4);
+            return Op(SpvOpVectorTimesMatrix, FloatType(4), {Value(vector), matrix});
+        }
+    }
+    return 0;
+}
+
 uint32_t SpirvEmitter::Translate(uint32_t index)
 {
     const CKJitNode &node = m_Shader.Nodes[(int)index];
@@ -765,6 +795,10 @@ uint32_t SpirvEmitter::Translate(uint32_t index)
     case CKJIT_OP_SWIZZLE:
         return Swizzle(node);
     case CKJIT_OP_CONSTRUCT: {
+        if (m_Vertex && node.Type == CKJIT_TYPE_FLOAT4 && node.OperandCount == 4) {
+            if (uint32_t product = VectorTimesMatrix(node))
+                return product;
+        }
         uint32_t parts[4];
         for (uint32_t i = 0; i < node.OperandCount; ++i)
             parts[i] = Value(node.Operands[i]);
