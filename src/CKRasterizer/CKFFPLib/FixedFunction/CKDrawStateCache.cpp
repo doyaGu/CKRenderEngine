@@ -2,13 +2,15 @@
 #include "CKRasterizer.h"
 #include <string.h>
 
-static CKDWORD FloatState(float value) {
+static CKDWORD FloatState(float value)
+{
     CKDWORD bits = 0;
     memcpy(&bits, &value, sizeof(bits));
     return bits;
 }
 
-static CKDWORD RemapCullMode(CKDWORD mode) {
+static CKDWORD RemapCullMode(CKDWORD mode)
+{
     if (mode == VXCULL_NONE)
         return 0;
     if (mode == VXCULL_CW)
@@ -18,7 +20,8 @@ static CKDWORD RemapCullMode(CKDWORD mode) {
     return 2;
 }
 
-static CKDWORD RemapFillMode(CKDWORD mode) {
+static CKDWORD RemapFillMode(CKDWORD mode)
+{
     if (mode == VXFILL_WIREFRAME)
         return 1;
     if (mode == VXFILL_POINT)
@@ -26,7 +29,8 @@ static CKDWORD RemapFillMode(CKDWORD mode) {
     return 0;
 }
 
-static void FixupBlendPair(CKDWORD &src, CKDWORD &dst) {
+static void FixupBlendPair(CKDWORD &src, CKDWORD &dst)
+{
     if (src == VXBLEND_BOTHSRCALPHA) {
         src = VXBLEND_SRCALPHA;
         dst = VXBLEND_INVSRCALPHA;
@@ -37,15 +41,16 @@ static void FixupBlendPair(CKDWORD &src, CKDWORD &dst) {
 }
 
 CKDrawStateCache::CKDrawStateCache()
-    : m_DirtyMask(0xFFFFFFFF), m_LastTopology(VX_TRIANGLELIST),
-      m_BuildCacheHits(0), m_BuildRebuilds(0) {
+    : m_DirtyMask(0xFFFFFFFF), m_LastTopology(VX_TRIANGLELIST), m_BuildCacheHits(0), m_BuildRebuilds(0)
+{
     m_WindingFlip = FALSE;
     m_MultisampledTarget = FALSE;
     m_CachedState = {0, 0, 0};
     SetDefaults();
 }
 
-void CKDrawStateCache::SetDefaults() {
+void CKDrawStateCache::SetDefaults()
+{
     memset(m_States, 0, sizeof(m_States));
     m_States[VXRENDERSTATE_ZENABLE] = TRUE;
     m_States[VXRENDERSTATE_ZWRITEENABLE] = TRUE;
@@ -98,7 +103,8 @@ void CKDrawStateCache::SetDefaults() {
     m_DirtyMask = 0xFFFFFFFF;
 }
 
-void CKDrawStateCache::SetWindingFlip(CKBOOL flip) {
+void CKDrawStateCache::SetWindingFlip(CKBOOL flip)
+{
     flip = flip ? TRUE : FALSE;
     if (m_WindingFlip == flip)
         return;
@@ -106,7 +112,8 @@ void CKDrawStateCache::SetWindingFlip(CKBOOL flip) {
     m_DirtyMask |= CKFF_DIRTY_RASTER;
 }
 
-void CKDrawStateCache::SetMultisampledTarget(CKBOOL multisampled) {
+void CKDrawStateCache::SetMultisampledTarget(CKBOOL multisampled)
+{
     multisampled = multisampled ? TRUE : FALSE;
     if (m_MultisampledTarget == multisampled)
         return;
@@ -114,16 +121,19 @@ void CKDrawStateCache::SetMultisampledTarget(CKBOOL multisampled) {
     m_DirtyMask |= CKFF_DIRTY_RASTER;
 }
 
-void CKDrawStateCache::Reset() {
+void CKDrawStateCache::Reset()
+{
     SetDefaults();
 }
 
-void CKDrawStateCache::ResetBuildStats() {
+void CKDrawStateCache::ResetBuildStats()
+{
     m_BuildCacheHits = 0;
     m_BuildRebuilds = 0;
 }
 
-void CKDrawStateCache::SetRenderState(VXRENDERSTATETYPE state, CKDWORD value) {
+void CKDrawStateCache::SetRenderState(VXRENDERSTATETYPE state, CKDWORD value)
+{
     if ((CKDWORD)state >= VXRENDERSTATE_MAXSTATE)
         return;
 
@@ -169,41 +179,52 @@ void CKDrawStateCache::SetRenderState(VXRENDERSTATETYPE state, CKDWORD value) {
     }
 }
 
-CKDWORD CKDrawStateCache::GetRenderState(VXRENDERSTATETYPE state) const {
+CKDWORD CKDrawStateCache::GetRenderState(VXRENDERSTATETYPE state) const
+{
     if ((CKDWORD)state >= VXRENDERSTATE_MAXSTATE)
         return 0;
     return m_States[state];
 }
 
-void CKDrawStateCache::ResetQueryDefaults() {
+void CKDrawStateCache::ResetQueryDefaults()
+{
     for (CKDWORD state = 0; state < VXRENDERSTATE_MAXSTATE; ++state)
         m_QueryStates[state] = CKRSTDefaultRenderStateValue((VXRENDERSTATETYPE)state);
 }
 
-CKDWORD CKDrawStateCache::QueryRenderState(VXRENDERSTATETYPE state) const {
+CKDWORD CKDrawStateCache::QueryRenderState(VXRENDERSTATETYPE state) const
+{
     if ((CKDWORD)state >= VXRENDERSTATE_MAXSTATE)
         return 0;
     return m_QueryStates[state];
 }
 
-void CKDrawStateCache::SetColorWriteMask(CKBOOL r, CKBOOL g, CKBOOL b, CKBOOL a) {
+void CKDrawStateCache::SetColorWriteMask(CKBOOL r, CKBOOL g, CKBOOL b, CKBOOL a)
+{
     CKDWORD mask = 0;
-    if (r) mask |= CKRST_STATE_WRITE_R;
-    if (g) mask |= CKRST_STATE_WRITE_G;
-    if (b) mask |= CKRST_STATE_WRITE_B;
-    if (a) mask |= CKRST_STATE_WRITE_A;
+    if (r)
+        mask |= CKRST_STATE_WRITE_R;
+    if (g)
+        mask |= CKRST_STATE_WRITE_G;
+    if (b)
+        mask |= CKRST_STATE_WRITE_B;
+    if (a)
+        mask |= CKRST_STATE_WRITE_A;
     SetColorWriteMask(mask);
 }
 
-void CKDrawStateCache::SetColorWriteMask(CKDWORD mask) {
+void CKDrawStateCache::SetColorWriteMask(CKDWORD mask)
+{
     SetRenderState(VXRENDERSTATE_COLORWRITEENABLE, mask);
 }
 
-CKDWORD CKDrawStateCache::GetColorWriteMask() const {
+CKDWORD CKDrawStateCache::GetColorWriteMask() const
+{
     return m_States[VXRENDERSTATE_COLORWRITEENABLE] & CKRST_STATE_WRITE_RGBA;
 }
 
-CKDrawState CKDrawStateCache::BuildDrawState(VXPRIMITIVETYPE topology) {
+CKDrawState CKDrawStateCache::BuildDrawState(VXPRIMITIVETYPE topology)
+{
     if (m_DirtyMask == 0 && topology == m_LastTopology) {
         ++m_BuildCacheHits;
         return m_CachedState;
@@ -221,8 +242,7 @@ CKDrawState CKDrawStateCache::BuildDrawState(VXPRIMITIVETYPE topology) {
         lo |= CKRST_STATE_DEPTH_TEST;
         lo |= CKRST_STATE_DEPTH_FUNC(m_States[VXRENDERSTATE_ZFUNC]);
     }
-    if (m_States[VXRENDERSTATE_ZENABLE] &&
-        m_States[VXRENDERSTATE_ZWRITEENABLE])
+    if (m_States[VXRENDERSTATE_ZENABLE] && m_States[VXRENDERSTATE_ZWRITEENABLE])
         lo |= CKRST_STATE_DEPTH_WRITE;
 
     // Cull
@@ -237,11 +257,9 @@ CKDrawState CKDrawStateCache::BuildDrawState(VXPRIMITIVETYPE topology) {
 
     // D3D fill mode rasterizes triangle primitives. It must not change the
     // topology of an explicit line or point draw on either backend.
-    const CKBOOL triangles = topology == VX_TRIANGLELIST ||
-                             topology == VX_TRIANGLESTRIP ||
-                             topology == VX_TRIANGLEFAN;
-    lo |= CKRST_STATE_FILLMODE(triangles
-        ? RemapFillMode(m_States[VXRENDERSTATE_FILLMODE]) : 0);
+    const CKBOOL triangles =
+        topology == VX_TRIANGLELIST || topology == VX_TRIANGLESTRIP || topology == VX_TRIANGLEFAN;
+    lo |= CKRST_STATE_FILLMODE(triangles ? RemapFillMode(m_States[VXRENDERSTATE_FILLMODE]) : 0);
     if (m_States[VXRENDERSTATE_ANTIALIAS] || m_MultisampledTarget)
         lo |= CKRST_STATE_MSAA;
 
@@ -260,11 +278,8 @@ CKDrawState CKDrawStateCache::BuildDrawState(VXPRIMITIVETYPE topology) {
 
     // Stencil
     if (m_States[VXRENDERSTATE_STENCILENABLE]) {
-        mid |= CKRST_STENCIL_OPS(
-            m_States[VXRENDERSTATE_STENCILFUNC],
-            m_States[VXRENDERSTATE_STENCILFAIL],
-            m_States[VXRENDERSTATE_STENCILZFAIL],
-            m_States[VXRENDERSTATE_STENCILPASS]);
+        mid |= CKRST_STENCIL_OPS(m_States[VXRENDERSTATE_STENCILFUNC], m_States[VXRENDERSTATE_STENCILFAIL],
+                                 m_States[VXRENDERSTATE_STENCILZFAIL], m_States[VXRENDERSTATE_STENCILPASS]);
     }
 
     // Match D3D/Virtools winding: clockwise is front-facing by default.

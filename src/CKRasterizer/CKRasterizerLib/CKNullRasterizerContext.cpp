@@ -7,11 +7,7 @@
 
 namespace {
 
-enum CKNullFramePhase {
-    CKNULL_FRAME_IDLE = 0,
-    CKNULL_FRAME_SCENE,
-    CKNULL_FRAME_OVERLAY
-};
+enum CKNullFramePhase { CKNULL_FRAME_IDLE = 0, CKNULL_FRAME_SCENE, CKNULL_FRAME_OVERLAY };
 
 struct CKNullResource {
     CKRST_OBJECTTYPE Type = (CKRST_OBJECTTYPE)0;
@@ -37,26 +33,36 @@ struct CKNullReadback {
 static CKDWORD CKNullPrimitiveCount(VXPRIMITIVETYPE type, int elementCount)
 {
     switch (type) {
-    case VX_POINTLIST:     return (CKDWORD)elementCount;
-    case VX_LINELIST:      return (CKDWORD)(elementCount / 2);
-    case VX_LINESTRIP:     return (CKDWORD)(elementCount > 1 ? elementCount - 1 : 0);
-    case VX_TRIANGLELIST:  return (CKDWORD)(elementCount / 3);
+    case VX_POINTLIST:
+        return (CKDWORD)elementCount;
+    case VX_LINELIST:
+        return (CKDWORD)(elementCount / 2);
+    case VX_LINESTRIP:
+        return (CKDWORD)(elementCount > 1 ? elementCount - 1 : 0);
+    case VX_TRIANGLELIST:
+        return (CKDWORD)(elementCount / 3);
     case VX_TRIANGLESTRIP:
-    case VX_TRIANGLEFAN:   return (CKDWORD)(elementCount > 2 ? elementCount - 2 : 0);
-    default:               return 0;
+    case VX_TRIANGLEFAN:
+        return (CKDWORD)(elementCount > 2 ? elementCount - 2 : 0);
+    default:
+        return 0;
     }
 }
 
 static CKBOOL CKNullValidPrimitive(VXPRIMITIVETYPE type, int elementCount)
 {
     switch (type) {
-    case VX_POINTLIST:     return elementCount >= 1 ? TRUE : FALSE;
+    case VX_POINTLIST:
+        return elementCount >= 1 ? TRUE : FALSE;
     case VX_LINELIST:
-    case VX_LINESTRIP:     return elementCount >= 2 ? TRUE : FALSE;
+    case VX_LINESTRIP:
+        return elementCount >= 2 ? TRUE : FALSE;
     case VX_TRIANGLELIST:
     case VX_TRIANGLESTRIP:
-    case VX_TRIANGLEFAN:   return elementCount >= 3 ? TRUE : FALSE;
-    default:               return FALSE;
+    case VX_TRIANGLEFAN:
+        return elementCount >= 3 ? TRUE : FALSE;
+    default:
+        return FALSE;
     }
 }
 
@@ -81,11 +87,9 @@ static CKBOOL CKNullCheckedByteSize(CKDWORD count, CKDWORD stride, int *size)
 class CKNullRasterizerContext final : public CKRasterizerContext {
 public:
     explicit CKNullRasterizerContext(CKRasterizerDriver *driver)
-        : CKRasterizerContext(driver), m_Phase(CKNULL_FRAME_IDLE),
-          m_FrameOpen(FALSE), m_Target(0), m_TargetFace(CKRST_CUBEFACE_XPOS),
-          m_NextHandle(1), m_FrameDrawCalls(0), m_FramePrimitives(0),
-          m_FramePasses(0), m_FrameClears(0), m_FrameTextureUploads(0),
-          m_FrameBufferUploads(0)
+        : CKRasterizerContext(driver), m_Phase(CKNULL_FRAME_IDLE), m_FrameOpen(FALSE), m_Target(0),
+          m_TargetFace(CKRST_CUBEFACE_XPOS), m_NextHandle(1), m_FrameDrawCalls(0), m_FramePrimitives(0),
+          m_FramePasses(0), m_FrameClears(0), m_FrameTextureUploads(0), m_FrameBufferUploads(0)
     {
         std::memset(m_RenderStates, 0, sizeof(m_RenderStates));
         std::memset(m_StageStates, 0, sizeof(m_StageStates));
@@ -100,13 +104,10 @@ public:
         InitDefaultRenderStatesValue();
     }
 
-    ~CKNullRasterizerContext() override
-    {
-        BeginShutdown();
-    }
+    ~CKNullRasterizerContext() override { BeginShutdown(); }
 
-    CKBOOL Create(WIN_HANDLE window, int posX, int posY, int width, int height,
-                  int bpp, CKBOOL fullscreen, int refreshRate, int zBpp, int stencilBpp) override
+    CKBOOL Create(WIN_HANDLE window, int posX, int posY, int width, int height, int bpp, CKBOOL fullscreen,
+                  int refreshRate, int zBpp, int stencilBpp) override
     {
         if (m_Created || width <= 0 || height <= 0)
             return FALSE;
@@ -172,10 +173,7 @@ public:
         return TRUE;
     }
 
-    CKERROR GetDeviceStatus() const override
-    {
-        return CanWork() ? CK_OK : CKERR_INVALIDRENDERCONTEXT;
-    }
+    CKERROR GetDeviceStatus() const override { return CanWork() ? CK_OK : CKERR_INVALIDRENDERCONTEXT; }
 
     CKBOOL BeginShutdown() override
     {
@@ -191,10 +189,7 @@ public:
         return TRUE;
     }
 
-    CKBOOL IsIdle() const override
-    {
-        return m_Phase == CKNULL_FRAME_IDLE && !m_FrameOpen ? TRUE : FALSE;
-    }
+    CKBOOL IsIdle() const override { return m_Phase == CKNULL_FRAME_IDLE && !m_FrameOpen ? TRUE : FALSE; }
 
     CKBOOL Clear(CKDWORD flags, CKDWORD, float, CKDWORD, int rectCount, CKRECT *rects) override
     {
@@ -223,7 +218,8 @@ public:
     CKBOOL BeginScene() override
     {
         if (!CanWork() || m_Phase != CKNULL_FRAME_IDLE) {
-            if (CanWork()) Diag(CKRST_DIAG_REJECT_SCENE_STATE);
+            if (CanWork())
+                Diag(CKRST_DIAG_REJECT_SCENE_STATE);
             return FALSE;
         }
         DeliverReadbacks(TRUE);
@@ -236,7 +232,8 @@ public:
     CKBOOL EndScene() override
     {
         if (!CanWork() || m_Phase != CKNULL_FRAME_SCENE) {
-            if (CanWork()) Diag(CKRST_DIAG_REJECT_SCENE_STATE);
+            if (CanWork())
+                Diag(CKRST_DIAG_REJECT_SCENE_STATE);
             return FALSE;
         }
         m_Phase = CKNULL_FRAME_IDLE;
@@ -320,15 +317,16 @@ public:
         m_StageStates[stage][(CKDWORD)state] = value;
         m_StageQueryMasks[stage] |= bit;
         if (state == CKRST_TSS_ADDRESS) {
-            const CKRST_TEXTURESTAGESTATETYPE axes[] = {CKRST_TSS_ADDRESSU, CKRST_TSS_ADDRESSV, CKRST_TSS_ADDRESW};
+            const CKRST_TEXTURESTAGESTATETYPE axes[] = {CKRST_TSS_ADDRESSU, CKRST_TSS_ADDRESSV,
+                                                        CKRST_TSS_ADDRESW};
             for (CKRST_TEXTURESTAGESTATETYPE axis : axes) {
                 m_StageStates[stage][(CKDWORD)axis] = value;
                 m_StageQueryMasks[stage] |= UINT64_C(1) << (CKDWORD)axis;
             }
         } else if (state == CKRST_TSS_TEXTUREMAPBLEND) {
             const CKRST_TEXTURESTAGESTATETYPE combine[] = {
-                CKRST_TSS_OP, CKRST_TSS_ARG1, CKRST_TSS_ARG2,
-                CKRST_TSS_AOP, CKRST_TSS_AARG1, CKRST_TSS_AARG2,
+                CKRST_TSS_OP,        CKRST_TSS_ARG1,      CKRST_TSS_ARG2,
+                CKRST_TSS_AOP,       CKRST_TSS_AARG1,     CKRST_TSS_AARG2,
                 CKRST_TSS_COLORARG0, CKRST_TSS_ALPHAARG0, CKRST_TSS_RESULTARG0,
             };
             for (CKRST_TEXTURESTAGESTATETYPE entry : combine) {
@@ -356,9 +354,8 @@ public:
             return FALSE;
         }
         const uint64_t bit = UINT64_C(1) << (CKDWORD)state;
-        *value = (m_StageQueryMasks[stage] & bit) != 0
-            ? m_StageStates[stage][(CKDWORD)state]
-            : CKRSTDefaultTextureStageStateValue(stage, state);
+        *value = (m_StageQueryMasks[stage] & bit) != 0 ? m_StageStates[stage][(CKDWORD)state]
+                                                       : CKRSTDefaultTextureStageStateValue(stage, state);
         return TRUE;
     }
 
@@ -373,8 +370,8 @@ public:
             m_Textures[stage] = 0;
             std::memset(m_StageStates[stage], 0, sizeof(m_StageStates[stage]));
             m_StageStates[stage][CKRST_TSS_TEXCOORDINDEX] = (CKDWORD)stage;
-            m_StageQueryMasks[stage] = ((UINT64_C(1) << CKRST_TSS_MAXSTATE) - 1) &
-                                       ~((UINT64_C(1) << CKRST_TSS_OP) - 1);
+            m_StageQueryMasks[stage] =
+                ((UINT64_C(1) << CKRST_TSS_MAXSTATE) - 1) & ~((UINT64_C(1) << CKRST_TSS_OP) - 1);
             Vx3DMatrixIdentity(m_Matrices[MatrixSlot(VXMATRIX_TEXTURE(stage))]);
         }
         return TRUE;
@@ -528,8 +525,8 @@ public:
         return AcceptDraw(type, count);
     }
 
-    CKBOOL DrawPrimitiveVB(VXPRIMITIVETYPE type, CKDWORD vb, CKDWORD startVertex,
-                           CKDWORD vertexCount, CKWORD *indices, int indexCount) override
+    CKBOOL DrawPrimitiveVB(VXPRIMITIVETYPE type, CKDWORD vb, CKDWORD startVertex, CKDWORD vertexCount,
+                           CKWORD *indices, int indexCount) override
     {
         CKNullResource *resource = FindResource(CKRST_OBJ_VERTEXBUFFER, vb);
         if (!CanDraw() || !resource) {
@@ -544,9 +541,8 @@ public:
         return AcceptDraw(type, indices ? indexCount : (int)vertexCount);
     }
 
-    CKBOOL DrawPrimitiveVBIB(VXPRIMITIVETYPE type, CKDWORD vb, CKDWORD ib,
-                             CKDWORD minVertexIndex, CKDWORD vertexCount,
-                             CKDWORD startIndex, int indexCount) override
+    CKBOOL DrawPrimitiveVBIB(VXPRIMITIVETYPE type, CKDWORD vb, CKDWORD ib, CKDWORD minVertexIndex,
+                             CKDWORD vertexCount, CKDWORD startIndex, int indexCount) override
     {
         CKNullResource *vertices = FindResource(CKRST_OBJ_VERTEXBUFFER, vb);
         CKNullResource *indices = FindResource(CKRST_OBJ_INDEXBUFFER, ib);
@@ -567,7 +563,8 @@ public:
 
     CKBOOL CreateTexture(const CKTextureDesc *desc, CKDWORD *outHandle) override
     {
-        if (outHandle) *outHandle = 0;
+        if (outHandle)
+            *outHandle = 0;
         if (!CanWork() || !desc || !outHandle || desc->Format.Width <= 0 || desc->Format.Height <= 0 ||
             ((desc->Flags & CKRST_TEXTURE_CUBEMAP) && desc->Format.Width != desc->Format.Height)) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
@@ -577,13 +574,15 @@ public:
         resource.Type = CKRST_OBJ_TEXTURE;
         resource.Texture = *desc;
         resource.Texture.Flags |= CKRST_TEXTURE_VALID;
-        if (resource.Texture.Depth == 0) resource.Texture.Depth = 1;
-        if (resource.Texture.MipMapCount == 0) resource.Texture.MipMapCount = 1;
+        if (resource.Texture.Depth == 0)
+            resource.Texture.Depth = 1;
+        if (resource.Texture.MipMapCount == 0)
+            resource.Texture.MipMapCount = 1;
         return InsertResource(std::move(resource), outHandle);
     }
 
-    CKBOOL LoadTexture(CKDWORD texture, const VxImageDescEx &image, int mipLevel,
-                       CKRST_CUBEFACE face, const CKRECT *region) override
+    CKBOOL LoadTexture(CKDWORD texture, const VxImageDescEx &image, int mipLevel, CKRST_CUBEFACE face,
+                       const CKRECT *region) override
     {
         CKNullResource *resource = FindResource(CKRST_OBJ_TEXTURE, texture);
         if (!CanWork() || !resource) {
@@ -596,13 +595,15 @@ public:
         }
         const CKBOOL cube = (resource->Texture.Flags & CKRST_TEXTURE_CUBEMAP) != 0;
         const CKBOOL volume = (resource->Texture.Flags & CKRST_TEXTURE_VOLUMEMAP) != 0;
-        const CKDWORD layers = cube ? CKRST_CUBEFACE_COUNT :
-            (volume ? XMax<CKDWORD>(1, resource->Texture.Depth >> mipLevel) : 1);
+        const CKDWORD layers = cube ? CKRST_CUBEFACE_COUNT
+                                    : (volume ? XMax<CKDWORD>(1, resource->Texture.Depth >> mipLevel) : 1);
         const CKDWORD levels = resource->Texture.MipMapCount == CKRST_MIPMAP_GENERATE
-            ? 1 : XMax<CKDWORD>(1, resource->Texture.MipMapCount);
+                                   ? 1
+                                   : XMax<CKDWORD>(1, resource->Texture.MipMapCount);
         const CKDWORD width = XMax<CKDWORD>(1, (CKDWORD)resource->Texture.Format.Width >> mipLevel);
         const CKDWORD height = XMax<CKDWORD>(1, (CKDWORD)resource->Texture.Format.Height >> mipLevel);
-        if ((CKDWORD)face >= layers || (CKDWORD)mipLevel >= levels || !CKNullValidRect(region, width, height)) {
+        if ((CKDWORD)face >= layers || (CKDWORD)mipLevel >= levels ||
+            !CKNullValidRect(region, width, height)) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
             return FALSE;
         }
@@ -623,7 +624,8 @@ public:
 
     CKBOOL CreateVertexBuffer(const CKVertexBufferDesc *desc, const void *data, CKDWORD *outHandle) override
     {
-        if (outHandle) *outHandle = 0;
+        if (outHandle)
+            *outHandle = 0;
         if (!CanWork() || !desc || !outHandle || desc->m_MaxVertexCount == 0) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
             return FALSE;
@@ -663,7 +665,8 @@ public:
 
     CKBOOL CreateIndexBuffer(const CKIndexBufferDesc *desc, const void *data, CKDWORD *outHandle) override
     {
-        if (outHandle) *outHandle = 0;
+        if (outHandle)
+            *outHandle = 0;
         if (!CanWork() || !desc || !outHandle || desc->m_MaxIndexCount == 0) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
             return FALSE;
@@ -731,9 +734,11 @@ public:
             return FALSE;
         }
         if (type == CKRST_OBJ_TEXTURE) {
-            if (m_Target == handle) m_Target = 0;
+            if (m_Target == handle)
+                m_Target = 0;
             for (CKDWORD &texture : m_Textures)
-                if (texture == handle) texture = 0;
+                if (texture == handle)
+                    texture = 0;
         }
         m_Resources.Remove(handle);
         return TRUE;
@@ -795,7 +800,8 @@ public:
         return TRUE;
     }
 
-    CKBOOL CopyToTexture(CKDWORD texture, const VxRect *src, const VxRect *dst, CKRST_CUBEFACE face) override
+    CKBOOL CopyToTexture(CKDWORD texture, const VxRect *src, const VxRect *dst,
+                         CKRST_CUBEFACE face) override
     {
         CKNullResource *resource = FindResource(CKRST_OBJ_TEXTURE, texture);
         if (!CanWork() || !resource) {
@@ -808,12 +814,14 @@ public:
             return FALSE;
         }
         CKRECT source = TargetRect();
-        if (src) source = {(int)src->left, (int)src->top, (int)src->right, (int)src->bottom};
+        if (src)
+            source = {(int)src->left, (int)src->top, (int)src->right, (int)src->bottom};
         CKRECT destination = {0, 0, resource->Texture.Format.Width, resource->Texture.Format.Height};
-        if (dst) destination = {(int)dst->left, (int)dst->top, (int)dst->right, (int)dst->bottom};
+        if (dst)
+            destination = {(int)dst->left, (int)dst->top, (int)dst->right, (int)dst->bottom};
         if (!CKNullValidRect(&source, (CKDWORD)TargetRect().right, (CKDWORD)TargetRect().bottom) ||
             !CKNullValidRect(&destination, (CKDWORD)resource->Texture.Format.Width,
-                            (CKDWORD)resource->Texture.Format.Height)) {
+                             (CKDWORD)resource->Texture.Format.Height)) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
             return FALSE;
         }
@@ -844,7 +852,8 @@ public:
         image.BytesPerLine = (int)width * 4;
         const int size = image.BytesPerLine * image.Height;
         image.Image = destination;
-        if (destination) std::memset(destination, 0, (size_t)size);
+        if (destination)
+            std::memset(destination, 0, (size_t)size);
         return size;
     }
 
@@ -874,8 +883,8 @@ public:
         return width * height * 4;
     }
 
-    CKBOOL RequestReadback(const CKRECT *rect, VXBUFFER_TYPE buffer,
-                           CKReadbackCallback callback, void *user) override
+    CKBOOL RequestReadback(const CKRECT *rect, VXBUFFER_TYPE buffer, CKReadbackCallback callback,
+                           void *user) override
     {
         if (!CanWork() || buffer != VXBUFFER_BACKBUFFER || !callback) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
@@ -900,17 +909,22 @@ public:
 
 private:
     CKBOOL CanWork() const { return m_Created && !m_ShuttingDown ? TRUE : FALSE; }
+
     CKBOOL CanDraw() const { return CanWork(); }
 
     static int MatrixSlot(VXMATRIX_TYPE type)
     {
         const CKDWORD value = (CKDWORD)type;
-        if (value == (CKDWORD)VXMATRIX_WORLD || value == (CKDWORD)VXMATRIX_WMAT) return 0;
+        if (value == (CKDWORD)VXMATRIX_WORLD || value == (CKDWORD)VXMATRIX_WMAT)
+            return 0;
         if (value > (CKDWORD)VXMATRIX_WMAT && value < (CKDWORD)VXMATRIX_WMAT + CKRST_MAX_WORLD_MATRICES)
             return (int)(value - (CKDWORD)VXMATRIX_WMAT);
-        if (value == (CKDWORD)VXMATRIX_VIEW) return CKRST_MAX_WORLD_MATRICES;
-        if (value == (CKDWORD)VXMATRIX_PROJECTION) return CKRST_MAX_WORLD_MATRICES + 1;
-        if (value >= (CKDWORD)VXMATRIX_TEXTURE0 && value < (CKDWORD)VXMATRIX_TEXTURE0 + CKRST_MAX_TEXTURE_STAGES)
+        if (value == (CKDWORD)VXMATRIX_VIEW)
+            return CKRST_MAX_WORLD_MATRICES;
+        if (value == (CKDWORD)VXMATRIX_PROJECTION)
+            return CKRST_MAX_WORLD_MATRICES + 1;
+        if (value >= (CKDWORD)VXMATRIX_TEXTURE0 &&
+            value < (CKDWORD)VXMATRIX_TEXTURE0 + CKRST_MAX_TEXTURE_STAGES)
             return CKRST_MAX_WORLD_MATRICES + 2 + (int)(value - (CKDWORD)VXMATRIX_TEXTURE0);
         return -1;
     }
@@ -958,7 +972,8 @@ private:
         m_FrameOpen = TRUE;
         ++m_FrameDrawCalls;
         m_FramePrimitives += CKNullPrimitiveCount(type, elementCount);
-        if (m_FramePasses == 0) ++m_FramePasses;
+        if (m_FramePasses == 0)
+            ++m_FramePasses;
         m_Marker = "";
         return TRUE;
     }
@@ -977,26 +992,29 @@ private:
 
     CKNullResource *FindResource(CKRST_OBJECTTYPE type, CKRST_HANDLE handle)
     {
-        if (!handle) return NULL;
+        if (!handle)
+            return NULL;
         CKNullResource *resource = m_Resources.FindPtr(handle);
         return resource && resource->Type == type ? resource : NULL;
     }
 
     const CKNullResource *FindResource(CKRST_OBJECTTYPE type, CKRST_HANDLE handle) const
     {
-        if (!handle) return NULL;
+        if (!handle)
+            return NULL;
         const CKNullResource *resource = m_Resources.FindPtr(handle);
         return resource && resource->Type == type ? resource : NULL;
     }
 
-    void *LockResource(CKNullResource *resource, CKDWORD start, CKDWORD count,
-                       CKDWORD maximum, CKDWORD stride)
+    void *LockResource(CKNullResource *resource, CKDWORD start, CKDWORD count, CKDWORD maximum,
+                       CKDWORD stride)
     {
         if (!resource) {
             Diag(CKRST_DIAG_REJECT_INVALID_HANDLE);
             return NULL;
         }
-        if (count == 0) count = start < maximum ? maximum - start : 0;
+        if (count == 0)
+            count = start < maximum ? maximum - start : 0;
         if (resource->Locked || start >= maximum || count == 0 || count > maximum - start) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
             return NULL;
@@ -1030,26 +1048,32 @@ private:
         CKDWORD colorArg1 = CKRST_TA_TEXTURE;
         CKDWORD colorArg2 = CKRST_TA_CURRENT;
         if ((src == VXBLEND_ZERO && dst == VXBLEND_SRCCOLOR) ||
-            (src == VXBLEND_DESTCOLOR && dst == VXBLEND_ZERO)) colorOp = CKRST_TOP_MODULATE;
-        else if (src == VXBLEND_ONE && dst == VXBLEND_ONE) colorOp = CKRST_TOP_ADD;
-        else if (src == VXBLEND_ONE && dst == VXBLEND_ZERO) colorOp = CKRST_TOP_SELECTARG1;
-        else if (src == VXBLEND_ZERO && dst == VXBLEND_ONE) colorOp = CKRST_TOP_SELECTARG2;
-        else if (src == VXBLEND_SRCALPHA && dst == VXBLEND_INVSRCALPHA) colorOp = CKRST_TOP_BLENDTEXTUREALPHA;
-        else if (src == VXBLEND_SRCALPHA && dst == VXBLEND_ONE) colorOp = CKRST_TOP_MODULATEALPHA_ADDCOLOR;
-        else if (src == VXBLEND_ONE && dst == VXBLEND_INVSRCALPHA) colorOp = CKRST_TOP_BLENDTEXTUREALPHAPM;
-        else if (src == VXBLEND_DESTCOLOR && dst == VXBLEND_SRCCOLOR) colorOp = CKRST_TOP_MODULATE2X;
+            (src == VXBLEND_DESTCOLOR && dst == VXBLEND_ZERO))
+            colorOp = CKRST_TOP_MODULATE;
+        else if (src == VXBLEND_ONE && dst == VXBLEND_ONE)
+            colorOp = CKRST_TOP_ADD;
+        else if (src == VXBLEND_ONE && dst == VXBLEND_ZERO)
+            colorOp = CKRST_TOP_SELECTARG1;
+        else if (src == VXBLEND_ZERO && dst == VXBLEND_ONE)
+            colorOp = CKRST_TOP_SELECTARG2;
+        else if (src == VXBLEND_SRCALPHA && dst == VXBLEND_INVSRCALPHA)
+            colorOp = CKRST_TOP_BLENDTEXTUREALPHA;
+        else if (src == VXBLEND_SRCALPHA && dst == VXBLEND_ONE)
+            colorOp = CKRST_TOP_MODULATEALPHA_ADDCOLOR;
+        else if (src == VXBLEND_ONE && dst == VXBLEND_INVSRCALPHA)
+            colorOp = CKRST_TOP_BLENDTEXTUREALPHAPM;
+        else if (src == VXBLEND_DESTCOLOR && dst == VXBLEND_SRCCOLOR)
+            colorOp = CKRST_TOP_MODULATE2X;
         else if (src == VXBLEND_INVSRCALPHA && dst == VXBLEND_SRCALPHA) {
             colorOp = CKRST_TOP_BLENDTEXTUREALPHA;
             colorArg1 = CKRST_TA_CURRENT;
             colorArg2 = CKRST_TA_TEXTURE;
         }
         const CKRST_TEXTURESTAGESTATETYPE keys[] = {
-            CKRST_TSS_OP, CKRST_TSS_ARG1, CKRST_TSS_ARG2,
-            CKRST_TSS_AOP, CKRST_TSS_AARG1, CKRST_TSS_AARG2,
+            CKRST_TSS_OP, CKRST_TSS_ARG1, CKRST_TSS_ARG2, CKRST_TSS_AOP, CKRST_TSS_AARG1, CKRST_TSS_AARG2,
         };
         const CKDWORD values[] = {
-            colorOp, colorArg1, colorArg2,
-            CKRST_TOP_SELECTARG2, CKRST_TA_TEXTURE, CKRST_TA_CURRENT,
+            colorOp, colorArg1, colorArg2, CKRST_TOP_SELECTARG2, CKRST_TA_TEXTURE, CKRST_TA_CURRENT,
         };
         for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
             m_StageStates[stage][(CKDWORD)keys[i]] = values[i];
@@ -1064,8 +1088,8 @@ private:
         for (CKNullReadback *it = ready.Begin(); it != ready.End(); ++it) {
             CKNullReadback &readback = *it;
             if (!success) {
-                readback.Callback(readback.User, readback.HasRect ? &readback.Rect : NULL,
-                                  readback.Buffer, NULL, FALSE);
+                readback.Callback(readback.User, readback.HasRect ? &readback.Rect : NULL, readback.Buffer,
+                                  NULL, FALSE);
                 continue;
             }
             const CKRECT target = TargetRect();
@@ -1080,15 +1104,12 @@ private:
             image.Height = height;
             image.BytesPerLine = width * 4;
             image.Image = pixels.Begin();
-            readback.Callback(readback.User, readback.HasRect ? &readback.Rect : NULL,
-                              readback.Buffer, &image, TRUE);
+            readback.Callback(readback.User, readback.HasRect ? &readback.Rect : NULL, readback.Buffer,
+                              &image, TRUE);
         }
     }
 
-    void CancelReadbacks()
-    {
-        DeliverReadbacks(FALSE);
-    }
+    void CancelReadbacks() { DeliverReadbacks(FALSE); }
 
     CKNullFramePhase m_Phase;
     CKBOOL m_FrameOpen;

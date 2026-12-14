@@ -25,31 +25,32 @@
 
 class CKSdlGpuJob;
 
-template<int Count>
+template <int Count>
 struct CKSdlGpuFixedKey {
     CKDWORD Values[Count] = {};
 
-    bool operator==(const CKSdlGpuFixedKey &other) const {
+    bool operator==(const CKSdlGpuFixedKey &other) const
+    {
         return std::memcmp(Values, other.Values, sizeof(Values)) == 0;
     }
 };
 
-template<int Count>
+template <int Count>
 struct CKSdlGpuFixedKeyHash {
-    int operator()(const CKSdlGpuFixedKey<Count> &key) const {
+    int operator()(const CKSdlGpuFixedKey<Count> &key) const
+    {
         return (int)CKFFHashBytes(key.Values, sizeof(key.Values), 2166136261u);
     }
 };
 
 struct CKSdlGpuQwordHash {
-    int operator()(const uint64_t &key) const {
-        return (int)((uint32_t)key ^ (uint32_t)(key >> 32));
-    }
+    int operator()(const uint64_t &key) const { return (int)((uint32_t)key ^ (uint32_t)(key >> 32)); }
 };
 
 typedef CKSdlGpuFixedKey<11> CKSdlGpuPipelineKey;
 typedef CKSdlGpuFixedKey<9> CKSdlGpuSamplerKey;
 typedef CKSdlGpuFixedKey<64> CKSdlGpuDefaultVertexKey;
+
 // A program's pipeline for a key. Null while the worker creates it, or after
 // it failed to.
 struct CKSdlGpuPipelineEntry {
@@ -62,52 +63,69 @@ struct CKSdlGpuPipelineEntry {
     // A draw used it. The manifest records the precompiled programs' ones.
     bool Drawn = false;
 };
-typedef XSHashTable<CKSdlGpuPipelineEntry,
-                    CKSdlGpuPipelineKey,
-                    CKSdlGpuFixedKeyHash<11>> CKSdlGpuPipelineTable;
-typedef XSHashTable<std::weak_ptr<SDL_GPUBuffer>,
-                    CKSdlGpuDefaultVertexKey,
-                    CKSdlGpuFixedKeyHash<64>> CKSdlGpuDefaultVertexTable;
-typedef XSHashTable<std::shared_ptr<SDL_GPUSampler>,
-                    CKSdlGpuSamplerKey,
-                    CKSdlGpuFixedKeyHash<9>> CKSdlGpuSamplerTable;
+
+typedef XSHashTable<CKSdlGpuPipelineEntry, CKSdlGpuPipelineKey, CKSdlGpuFixedKeyHash<11>>
+    CKSdlGpuPipelineTable;
+typedef XSHashTable<std::weak_ptr<SDL_GPUBuffer>, CKSdlGpuDefaultVertexKey, CKSdlGpuFixedKeyHash<64>>
+    CKSdlGpuDefaultVertexTable;
+typedef XSHashTable<std::shared_ptr<SDL_GPUSampler>, CKSdlGpuSamplerKey, CKSdlGpuFixedKeyHash<9>>
+    CKSdlGpuSamplerTable;
 
 // Public handles identify logical resources, never SDL pointers. Generations
 // do not wrap: exhausted slots are retired for the life of the device.
-template<class T> class CKSdlGpuTable {
-    struct Slot { std::shared_ptr<T> Value; uint16_t Generation = 1; };
+template <class T>
+class CKSdlGpuTable {
+    struct Slot {
+        std::shared_ptr<T> Value;
+        uint16_t Generation = 1;
+    };
+
     XClassArray<Slot> Slots;
+
 public:
-    CKDWORD Add(std::shared_ptr<T> value) {
+    CKDWORD Add(std::shared_ptr<T> value)
+    {
         for (int i = 0; i < Slots.Size(); ++i)
             if (!Slots[i].Value && Slots[i].Generation) {
                 Slots[i].Value = std::move(value);
                 return (CKDWORD(Slots[i].Generation) << 16) | CKDWORD(i + 1);
             }
-        if (Slots.Size() == 65535) return 0;
+        if (Slots.Size() == 65535)
+            return 0;
         Slots.PushBack(Slot{std::move(value), 1});
         return 0x10000u | CKDWORD(Slots.Size());
     }
+
     // Borrow only until the next mutation of this table. Queued work must own
     // a copy (through Get or a batch resource group) before returning to callers.
-    const std::shared_ptr<T> &Borrow(CKDWORD handle) const {
+    const std::shared_ptr<T> &Borrow(CKDWORD handle) const
+    {
         static const std::shared_ptr<T> empty;
         const unsigned index = (handle & 65535u) - 1;
-        if (index >= (unsigned)Slots.Size() ||
-            Slots[index].Generation != (handle >> 16)) return empty;
+        if (index >= (unsigned)Slots.Size() || Slots[index].Generation != (handle >> 16))
+            return empty;
         return Slots[index].Value;
     }
+
     std::shared_ptr<T> Get(CKDWORD handle) const { return Borrow(handle); }
-    bool Remove(CKDWORD handle) {
-        if (!Get(handle)) return false;
+
+    bool Remove(CKDWORD handle)
+    {
+        if (!Get(handle))
+            return false;
         auto &slot = Slots[(handle & 65535u) - 1];
         slot.Value.reset();
         ++slot.Generation;
         return true;
     }
-    void Clear() {
+
+    void Clear()
+    {
         for (auto &slot : Slots) {
-            if (slot.Value) { slot.Value.reset(); ++slot.Generation; }
+            if (slot.Value) {
+                slot.Value.reset();
+                ++slot.Generation;
+            }
         }
     }
 };
@@ -130,6 +148,7 @@ struct CKSdlGpuTexture {
     XClassArray<XArray<CKBYTE>> BasePixels;
     XBitArray GpuMipBase;
 };
+
 struct CKSdlGpuDepthPad {
     std::weak_ptr<CKSdlGpuTexture> Source;
     std::shared_ptr<CKSdlGpuTexture> Texture;
@@ -137,8 +156,10 @@ struct CKSdlGpuDepthPad {
     bool PadU = false;
     bool PadV = false;
 };
-typedef XSHashTable<std::weak_ptr<CKSdlGpuTexture>, uint64_t,
-                    CKSdlGpuQwordHash> CKSdlGpuDefaultTextureTable;
+
+typedef XSHashTable<std::weak_ptr<CKSdlGpuTexture>, uint64_t, CKSdlGpuQwordHash>
+    CKSdlGpuDefaultTextureTable;
+
 struct CKSdlGpuBuffer {
     struct IndexRange {
         unsigned Start = 0, Count = 0, MaxIndex = 0;
@@ -146,6 +167,7 @@ struct CKSdlGpuBuffer {
         bool Index32 = false;
         bool Valid = false;
     };
+
     std::shared_ptr<SDL_GPUBuffer> Buffer;
     CKBufferDesc Desc;
     XArray<CKBYTE> IndexData;
@@ -153,16 +175,21 @@ struct CKSdlGpuBuffer {
     uint64_t IndexRangeClock = 0;
 
     bool FindMaxIndex(unsigned start, unsigned count, bool index32, unsigned &maximum);
-    void InvalidateIndexRanges() {
-        for (auto &range : IndexRanges) range.Valid = false;
+
+    void InvalidateIndexRanges()
+    {
+        for (auto &range : IndexRanges)
+            range.Valid = false;
         IndexRangeClock = 0;
     }
 };
+
 struct CKSdlGpuLayout {
     XArray<CKVertexElementDesc> Elements;
     unsigned Stride = 0;
 };
 class CKSdlGpuJob;
+
 struct CKSdlGpuShader {
     std::shared_ptr<SDL_GPUShader> Shader;
     CKShaderDesc Desc;
@@ -174,8 +201,10 @@ struct CKSdlGpuShader {
     // for, until the job is deleted. Used on the owner's thread only.
     const CKSdlGpuJob *Job = nullptr;
 };
+
 struct CKSdlGpuProgram : std::enable_shared_from_this<CKSdlGpuProgram> {
     enum VertexJitKind { PRECOMPILED_VERTEX, POSITIONT_VERTEX, UNLIT_VERTEX, LIT_VERTEX };
+
     VertexJitKind VertexJit = PRECOMPILED_VERTEX;
     bool UserClip = false;
     std::shared_ptr<CKSdlGpuShader> Vertex, Fragment;
@@ -208,36 +237,47 @@ struct CKSdlGpuProgram : std::enable_shared_from_this<CKSdlGpuProgram> {
     // fallback. They are only compared.
     XSHashTable<CKSdlGpuJob *, CKSdlGpuPipelineKey, CKSdlGpuFixedKeyHash<11>> IdlePipelines;
 };
+
 struct CKSdlGpuTarget {
     CKRenderTargetDesc Desc;
     std::shared_ptr<CKSdlGpuTexture> Color, Depth;
     std::shared_ptr<SDL_GPUTexture> VolumeSlice;
 };
+
 // How Draw adjusts a slot's sampler before creating the native object.
 enum CKSdlGpuSamplerMode : CKDWORD {
     CKSDLGPU_SAMPLER_NATIVE_COMPARE = 1u, // Keep the comparison function.
     CKSDLGPU_SAMPLER_VOLUME = 2u,         // The shader takes the anisotropic taps.
     CKSDLGPU_SAMPLER_CUBE_TEXELS = 4u,    // The shader filters face-local cube texels.
 };
+
 // The native sampler of one texture slot, keyed by the slot's source sampler
 // and adjustment mode so that unchanged draws skip the adjustment.
 struct CKSdlGpuBinding {
-    CKSamplerDesc Sampler = {CKRST_FILTER_LINEAR, CKRST_FILTER_LINEAR, CKRST_FILTER_NONE,
-        CKRST_ADDRESS_WRAP, CKRST_ADDRESS_WRAP, CKRST_ADDRESS_WRAP, 0, CKRST_COMPARE_NONE};
+    CKSamplerDesc Sampler = {CKRST_FILTER_LINEAR,
+                             CKRST_FILTER_LINEAR,
+                             CKRST_FILTER_NONE,
+                             CKRST_ADDRESS_WRAP,
+                             CKRST_ADDRESS_WRAP,
+                             CKRST_ADDRESS_WRAP,
+                             0,
+                             CKRST_COMPARE_NONE};
     CKDWORD Mode = 0;
     std::shared_ptr<SDL_GPUSampler> NativeSampler;
 };
 
 // Sampler descriptors are plain dwords. Draw compares several per binding, so
 // fold the words inline instead of calling memcmp for each one.
-inline bool CKSdlGpuSameSampler(const CKSamplerDesc &a, const CKSamplerDesc &b) {
+inline bool CKSdlGpuSameSampler(const CKSamplerDesc &a, const CKSamplerDesc &b)
+{
     static_assert(sizeof(CKSamplerDesc) == 12 * sizeof(CKDWORD),
                   "CKSamplerDesc must stay a packed dword record");
     CKDWORD wa[12], wb[12];
     std::memcpy(wa, &a, sizeof(wa));
     std::memcpy(wb, &b, sizeof(wb));
     CKDWORD diff = 0;
-    for (int i = 0; i < 12; ++i) diff |= wa[i] ^ wb[i];
+    for (int i = 0; i < 12; ++i)
+        diff |= wa[i] ^ wb[i];
     return diff == 0;
 }
 
@@ -245,26 +285,35 @@ inline bool CKSdlGpuSameSampler(const CKSamplerDesc &a, const CKSamplerDesc &b) 
 // return path. Ordinary draws borrow none, so they construct no owners.
 class CKSdlGpuOwnerScratch {
 public:
-    explicit CKSdlGpuOwnerScratch(std::shared_ptr<CKSdlGpuTexture> *owners)
-        : m_Owners(owners) {}
+    explicit CKSdlGpuOwnerScratch(std::shared_ptr<CKSdlGpuTexture> *owners) : m_Owners(owners) {}
+
     CKSdlGpuOwnerScratch(const CKSdlGpuOwnerScratch &) = delete;
     CKSdlGpuOwnerScratch &operator=(const CKSdlGpuOwnerScratch &) = delete;
-    ~CKSdlGpuOwnerScratch() {
+
+    ~CKSdlGpuOwnerScratch()
+    {
         for (unsigned slot = 0; m_Used != 0; ++slot, m_Used >>= 1)
-            if (m_Used & 1u) m_Owners[slot].reset();
+            if (m_Used & 1u)
+                m_Owners[slot].reset();
     }
-    std::shared_ptr<CKSdlGpuTexture> &Borrow(unsigned slot) {
+
+    std::shared_ptr<CKSdlGpuTexture> &Borrow(unsigned slot)
+    {
         m_Used |= 1u << slot;
         return m_Owners[slot];
     }
+
 private:
     std::shared_ptr<CKSdlGpuTexture> *m_Owners;
     CKDWORD m_Used = 0;
 };
 
 // Drops every retained reference but keeps the list storage for reuse.
-template<class T> inline void CKSdlGpuReleaseAll(XClassArray<std::shared_ptr<T>> &resources) {
-    for (auto &resource : resources) resource.reset();
+template <class T>
+inline void CKSdlGpuReleaseAll(XClassArray<std::shared_ptr<T>> &resources)
+{
+    for (auto &resource : resources)
+        resource.reset();
     resources.Resize(0);
 }
 
@@ -272,9 +321,11 @@ template<class T> inline void CKSdlGpuReleaseAll(XClassArray<std::shared_ptr<T>>
 // pointers only while this owner is alive, avoiding shared_ptr atomics per draw.
 class CKSdlGpuDrawResourceBatch {
 public:
-    template<class T> static T *RetainUnique(XClassArray<std::shared_ptr<T>> &resources,
-                                             const std::shared_ptr<T> &resource) {
-        if (!resource) return nullptr;
+    template <class T>
+    static T *RetainUnique(XClassArray<std::shared_ptr<T>> &resources, const std::shared_ptr<T> &resource)
+    {
+        if (!resource)
+            return nullptr;
         for (const auto &entry : resources) {
             if (entry.get() == resource.get())
                 return resource.get();
@@ -282,14 +333,21 @@ public:
         resources.PushBack(resource);
         return resource.get();
     }
-    CKSdlGpuProgram *Retain(const std::shared_ptr<CKSdlGpuProgram> &resource) {
-        if (!resource) return nullptr;
-        if (resource.get() == m_LastProgram) return m_LastProgram;
+
+    CKSdlGpuProgram *Retain(const std::shared_ptr<CKSdlGpuProgram> &resource)
+    {
+        if (!resource)
+            return nullptr;
+        if (resource.get() == m_LastProgram)
+            return m_LastProgram;
         m_LastProgram = RetainUnique(Programs, resource);
         return m_LastProgram;
     }
-    CKSdlGpuLayout *Retain(const std::shared_ptr<CKSdlGpuLayout> &resource) {
-        if (!resource) return nullptr;
+
+    CKSdlGpuLayout *Retain(const std::shared_ptr<CKSdlGpuLayout> &resource)
+    {
+        if (!resource)
+            return nullptr;
         for (CKSdlGpuLayout *recent : m_RecentLayouts) {
             if (resource.get() == recent)
                 return recent;
@@ -299,8 +357,11 @@ public:
         m_RecentLayouts[0] = retained;
         return retained;
     }
-    CKSdlGpuBuffer *Retain(const std::shared_ptr<CKSdlGpuBuffer> &resource) {
-        if (!resource) return nullptr;
+
+    CKSdlGpuBuffer *Retain(const std::shared_ptr<CKSdlGpuBuffer> &resource)
+    {
+        if (!resource)
+            return nullptr;
         for (CKSdlGpuBuffer *recent : m_RecentBuffers) {
             if (resource.get() == recent)
                 return recent;
@@ -311,23 +372,39 @@ public:
         m_RecentBuffers[0] = retained;
         return retained;
     }
-    SDL_GPUBuffer *Retain(const std::shared_ptr<SDL_GPUBuffer> &resource) {
+
+    SDL_GPUBuffer *Retain(const std::shared_ptr<SDL_GPUBuffer> &resource)
+    {
         return RetainUnique(NativeBuffers, resource);
     }
-    void Clear() {
+
+    void Clear()
+    {
         m_LastProgram = nullptr;
-        for (int i = 0; i < 2; ++i) m_RecentLayouts[i] = nullptr;
-        for (int i = 0; i < 3; ++i) m_RecentBuffers[i] = nullptr;
-        Programs.Clear(); Layouts.Clear(); Buffers.Clear(); NativeBuffers.Clear();
+        for (int i = 0; i < 2; ++i)
+            m_RecentLayouts[i] = nullptr;
+        for (int i = 0; i < 3; ++i)
+            m_RecentBuffers[i] = nullptr;
+        Programs.Clear();
+        Layouts.Clear();
+        Buffers.Clear();
+        NativeBuffers.Clear();
     }
+
     // Releases the batch references like Clear, keeping storage for the next batch.
-    void Reset() {
+    void Reset()
+    {
         m_LastProgram = nullptr;
-        for (int i = 0; i < 2; ++i) m_RecentLayouts[i] = nullptr;
-        for (int i = 0; i < 3; ++i) m_RecentBuffers[i] = nullptr;
-        CKSdlGpuReleaseAll(Programs); CKSdlGpuReleaseAll(Layouts);
-        CKSdlGpuReleaseAll(Buffers); CKSdlGpuReleaseAll(NativeBuffers);
+        for (int i = 0; i < 2; ++i)
+            m_RecentLayouts[i] = nullptr;
+        for (int i = 0; i < 3; ++i)
+            m_RecentBuffers[i] = nullptr;
+        CKSdlGpuReleaseAll(Programs);
+        CKSdlGpuReleaseAll(Layouts);
+        CKSdlGpuReleaseAll(Buffers);
+        CKSdlGpuReleaseAll(NativeBuffers);
     }
+
 private:
     XClassArray<std::shared_ptr<CKSdlGpuProgram>> Programs;
     XClassArray<std::shared_ptr<CKSdlGpuLayout>> Layouts;
@@ -351,6 +428,7 @@ public:
         const std::shared_ptr<SDL_GPUSampler> *SamplerOwners[32];
         size_t Hash = 0;
     };
+
     struct Group {
         CKDWORD Program = 0;
         int Next = -1;
@@ -358,53 +436,74 @@ public:
         SDL_GPUSampler *Samplers[32] = {};
         SDL_GPUTextureSamplerBinding Vertex[16] = {}, Fragment[16] = {};
     };
+
     CKSdlGpuBindingBatch() { ResetBuckets(); }
-    unsigned Intern(const CKSdlGpuProgram &program, const Inputs &inputs) {
+
+    unsigned Intern(const CKSdlGpuProgram &program, const Inputs &inputs)
+    {
         const size_t count = program.Interface.Samplers.Size();
         const size_t bucket = inputs.Hash % 512;
         for (int index = Buckets[bucket]; index >= 0; index = Groups[index].Next) {
             const auto &group = Groups[index];
-            if (group.Program != program.Identity) continue;
-            if (std::memcmp(group.Textures, inputs.Textures,
-                            count * sizeof(inputs.Textures[0])) == 0 &&
-                std::memcmp(group.Samplers, inputs.Samplers,
-                            count * sizeof(inputs.Samplers[0])) == 0)
+            if (group.Program != program.Identity)
+                continue;
+            if (std::memcmp(group.Textures, inputs.Textures, count * sizeof(inputs.Textures[0])) == 0 &&
+                std::memcmp(group.Samplers, inputs.Samplers, count * sizeof(inputs.Samplers[0])) == 0)
                 return unsigned(index);
         }
         const unsigned index = unsigned(Groups.Size());
         Groups.PushBack(Group());
         Group &group = Groups.Back();
-        group.Program = program.Identity; group.Next = Buckets[bucket]; Buckets[bucket] = int(index);
+        group.Program = program.Identity;
+        group.Next = Buckets[bucket];
+        Buckets[bucket] = int(index);
         for (size_t i = 0; i < count; ++i) {
             const auto &decl = program.Interface.Samplers[i];
-            group.Textures[i] = CKSdlGpuDrawResourceBatch::RetainUnique(RetainedTextures, *inputs.TextureOwners[i]);
-            group.Samplers[i] = CKSdlGpuDrawResourceBatch::RetainUnique(RetainedSamplers, *inputs.SamplerOwners[i]);
+            group.Textures[i] =
+                CKSdlGpuDrawResourceBatch::RetainUnique(RetainedTextures, *inputs.TextureOwners[i]);
+            group.Samplers[i] =
+                CKSdlGpuDrawResourceBatch::RetainUnique(RetainedSamplers, *inputs.SamplerOwners[i]);
             SDL_GPUTextureSamplerBinding *bindings =
                 decl.Stage == CKRST_SHADER_VERTEX ? group.Vertex : group.Fragment;
             bindings[decl.NativeSlot] = {group.Textures[i]->Image.get(), group.Samplers[i]};
         }
         return index;
     }
+
     const Group &operator[](unsigned index) const { return Groups[index]; }
+
     size_t Size() const { return (size_t)Groups.Size(); }
-    void MarkReferenced() {
-        for (auto &texture : RetainedTextures) texture->Referenced = true;
+
+    void MarkReferenced()
+    {
+        for (auto &texture : RetainedTextures)
+            texture->Referenced = true;
     }
-    void Clear() {
+
+    void Clear()
+    {
         Groups.Clear();
         RetainedTextures.Clear();
         RetainedSamplers.Clear();
         ResetBuckets();
     }
+
     // Releases the batch references like Clear, keeping storage for the next batch.
-    void Reset() {
+    void Reset()
+    {
         Groups.Resize(0);
         CKSdlGpuReleaseAll(RetainedTextures);
         CKSdlGpuReleaseAll(RetainedSamplers);
         ResetBuckets();
     }
+
 private:
-    void ResetBuckets() { for (int i = 0; i < 512; ++i) Buckets[i] = -1; }
+    void ResetBuckets()
+    {
+        for (int i = 0; i < 512; ++i)
+            Buckets[i] = -1;
+    }
+
     int Buckets[512];
     XClassArray<Group> Groups;
     XClassArray<std::shared_ptr<CKSdlGpuTexture>> RetainedTextures;
@@ -431,6 +530,7 @@ struct CKSdlGpuDraw {
     // the caller's label into the queued packet.
     XString Marker;
 };
+
 // A batch owns both sides of its upload until the submission fence completes.
 // Reuse never cycles or overwrites storage referenced by an earlier batch.
 struct CKSdlGpuGeometryBuffer {
@@ -439,15 +539,18 @@ struct CKSdlGpuGeometryBuffer {
     unsigned Capacity = 0;
     SDL_GPUBufferUsageFlags Usage = 0;
 };
+
 struct CKSdlGpuGeometryUpload {
     std::shared_ptr<SDL_GPUBuffer> Buffer;
     unsigned IndexOffset = 0;
 };
+
 struct CKSdlGpuBufferUploadPage {
     std::shared_ptr<SDL_GPUTransferBuffer> Transfer;
     unsigned Capacity = 0;
     unsigned Used = 0;
 };
+
 struct CKSdlGpuSubmission {
     std::shared_ptr<SDL_GPUFence> Fence;
     XClassArray<std::shared_ptr<SDL_GPUGraphicsPipeline>> Pipelines;
@@ -478,12 +581,10 @@ struct CKSdlGpuSubmissionStats {
 };
 
 constexpr bool CKSdlGpuCanCopyPresent(SDL_GPUTextureFormat sourceFormat,
-                                      SDL_GPUTextureFormat swapchainFormat,
-                                      unsigned width, unsigned height,
+                                      SDL_GPUTextureFormat swapchainFormat, unsigned width, unsigned height,
                                       unsigned swapchainWidth, unsigned swapchainHeight)
 {
-    return sourceFormat == swapchainFormat && width == swapchainWidth &&
-           height == swapchainHeight;
+    return sourceFormat == swapchainFormat && width == swapchainWidth && height == swapchainHeight;
 }
 
 inline bool CKSdlGpuSupportsSwapchainCopy(const char *driver)
@@ -502,6 +603,7 @@ constexpr bool CKSdlGpuValidPresentSync(CKPresentSync sync)
 struct CKSdlGpuTransientVertexInfo {
     CKDWORD Token = 0, Layout = 0, Stride = 0;
 };
+
 struct CKSdlGpuTransientIndexInfo {
     CKDWORD Token = 0;
     CKBOOL Index32 = FALSE;
@@ -513,6 +615,7 @@ struct CKSdlGpuTransientIndexInfo {
 class CKSdlGpuTransientStorage {
 public:
     CKSdlGpuTransientStorage() {}
+
     ~CKSdlGpuTransientStorage() { Clear(); }
 
     XArray<CKBYTE> *Acquire(int Index)
@@ -526,16 +629,14 @@ public:
 
     const XArray<CKBYTE> *Get(int Index) const
     {
-        return Index >= 0 && Index < m_Blocks.Size()
-            ? m_Blocks[Index] : NULL;
+        return Index >= 0 && Index < m_Blocks.Size() ? m_Blocks[Index] : NULL;
     }
 
     void Trim(uint64_t &Retained)
     {
         static const uint64_t kRetentionLimit = 16u * 1024u * 1024u;
         int keep = 0;
-        while (keep < m_Blocks.Size() &&
-               Retained + m_Blocks[keep]->Allocated() <= kRetentionLimit) {
+        while (keep < m_Blocks.Size() && Retained + m_Blocks[keep]->Allocated() <= kRetentionLimit) {
             Retained += m_Blocks[keep]->Allocated();
             ++keep;
         }
@@ -552,10 +653,8 @@ public:
     }
 
 private:
-    CKSdlGpuTransientStorage(
-        const CKSdlGpuTransientStorage &) = delete;
-    CKSdlGpuTransientStorage &operator=(
-        const CKSdlGpuTransientStorage &) = delete;
+    CKSdlGpuTransientStorage(const CKSdlGpuTransientStorage &) = delete;
+    CKSdlGpuTransientStorage &operator=(const CKSdlGpuTransientStorage &) = delete;
 
     XArray<XArray<CKBYTE> *> m_Blocks;
 };
@@ -570,19 +669,22 @@ unsigned CKSdlGpuTextureLayers(const CKSdlGpuTexture &texture, unsigned mip);
 // The create info of a validly described shader in its SDL format.
 SDL_GPUShaderCreateInfo CKSdlGpuShaderInfo(const CKSdlGpuShader &shader, SDL_GPUShaderFormat format);
 
-template<class T>
+template <class T>
 struct CKSdlGpuResourceDeleter {
     SDL_GPUDevice *Device;
-    void (SDLCALL *Release)(SDL_GPUDevice *, T *);
+    void(SDLCALL *Release)(SDL_GPUDevice *, T *);
 
-    void operator()(T *value) const {
+    void operator()(T *value) const
+    {
         if (value)
             Release(Device, value);
     }
 };
 
-template<class T> std::shared_ptr<T> CKSdlGpuOwn(SDL_GPUDevice *device, T *object,
-                                               void (SDLCALL *release)(SDL_GPUDevice *, T *)) {
+template <class T>
+std::shared_ptr<T> CKSdlGpuOwn(SDL_GPUDevice *device, T *object,
+                               void(SDLCALL *release)(SDL_GPUDevice *, T *))
+{
     return std::shared_ptr<T>(object, CKSdlGpuResourceDeleter<T>{device, release});
 }
 

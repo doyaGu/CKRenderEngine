@@ -10,16 +10,16 @@
 #include "CKError.h"
 #include "CKRasterizerEnums.h"
 #include "CKRasterizerResourceTypes.h"
-#include "CKRasterizerContextEnums.h"   // CKDrawState, CK_DEPTH_FORMAT, CK_SHADER_PROFILE, CKRST_DEVCAPS_*, CK_FILTER_MODE...
+#include "CKRasterizerContextEnums.h" // CKDrawState, CK_DEPTH_FORMAT, CK_SHADER_PROFILE, CKRST_DEVCAPS_*, CK_FILTER_MODE...
 #include "CKFFProgramDesc.h"
 #include "CKFFTextureBindings.h"
 #include "CKFFPipelineState.h"
 #include "CKBuiltinShaders.h"
-#include "CKRasterizerContextTypes.h"   // CKSamplerDesc, CKVertexLayoutDesc, CKShaderDesc, CKReadbackDesc
+#include "CKRasterizerContextTypes.h" // CKSamplerDesc, CKVertexLayoutDesc, CKShaderDesc, CKReadbackDesc
 
 // Internal object types (the public rasterizer interface defines TEXTURE / VERTEXBUFFER /
 // INDEXBUFFER).
-#define CKRST_OBJ_RENDERTARGET    CKRST_OBJ_FRAMEBUFFER
+#define CKRST_OBJ_RENDERTARGET CKRST_OBJ_FRAMEBUFFER
 
 // ---------------------------------------------------------------------------
 // Device
@@ -29,40 +29,43 @@ struct CKRasterizerInitParameters {
     WIN_HANDLE Window;
     int PosX, PosY;
     int Width, Height;
-    int Bpp;                 // colour depth requested by the engine (-1 = default)
-    int ZBpp;                // depth bits (-1 = default)
-    int StencilBpp;          // stencil bits (-1 = default)
+    int Bpp;        // colour depth requested by the engine (-1 = default)
+    int ZBpp;       // depth bits (-1 = default)
+    int StencilBpp; // stencil bits (-1 = default)
     CKBOOL Fullscreen;
     int RefreshRate;
-    CKDWORD DebugFlags;      // CKRST_DEBUG_*
+    CKDWORD DebugFlags; // CKRST_DEBUG_*
     // Empty permits every native target. A rasterizer supplies only targets
     // for which its own complete shader library is available.
     XClassArray<CKFFShaderTarget> ShaderTargets;
 
     CKRasterizerInitParameters()
         : Window(NULL), PosX(0), PosY(0), Width(0), Height(0), Bpp(-1), ZBpp(-1), StencilBpp(-1),
-          Fullscreen(FALSE), RefreshRate(0), DebugFlags(0) {}
+          Fullscreen(FALSE), RefreshRate(0), DebugFlags(0)
+    {}
 };
 
 // What CKFFPLib needs to know about its containing Context. Format lists and
 // display modes stay on the concrete rasterizer driver; this is the small
 // post-Init view consumed by shared fixed-function code.
 struct CKRasterizerDeviceCaps {
-    uint64_t Features;             // CKRST_DEVCAPS_* (RENDER_VIEWS / FRAMEBUFFER / TEXTURE_READBACK / BLIT / DEPTH_TEXTURE / TEXTURE_CUBE / ...)
+    uint64_t Features; // CKRST_DEVCAPS_* (RENDER_VIEWS / FRAMEBUFFER / TEXTURE_READBACK / BLIT /
+                       // DEPTH_TEXTURE / TEXTURE_CUBE / ...)
     CKDWORD MaxTextureSize;
     CKDWORD MaxTextureBindings;    // logical texture binding slots
     CKDWORD MaxPasses;             // passes per frame
     CKDWORD MaxMSAASamples;        // 0 / 1 = no multisampled targets
     CK_SHADER_FORMAT ShaderFormat; // exact payload accepted by CreateShader
     CK_SHADER_PROFILE ShaderProfile;
-    CKBOOL OriginBottomLeft;       // framebuffer writes start at the bottom row (OpenGL)
+    CKBOOL OriginBottomLeft;           // framebuffer writes start at the bottom row (OpenGL)
     CKBOOL RequiresIntermediateTarget; // window frames need a sampleable image for copies/readback
-    CKBOOL HomogeneousDepth;       // clip z in [-1, 1] (OpenGL) instead of [0, 1]
+    CKBOOL HomogeneousDepth;           // clip z in [-1, 1] (OpenGL) instead of [0, 1]
 
     CKRasterizerDeviceCaps()
         : Features(0), MaxTextureSize(0), MaxTextureBindings(0), MaxPasses(0), MaxMSAASamples(0),
           ShaderFormat(CKRST_SHADER_FORMAT_UNKNOWN), ShaderProfile(CKRST_SHADER_PROFILE_UNKNOWN),
-          OriginBottomLeft(FALSE), RequiresIntermediateTarget(FALSE), HomogeneousDepth(FALSE) {}
+          OriginBottomLeft(FALSE), RequiresIntermediateTarget(FALSE), HomogeneousDepth(FALSE)
+    {}
 };
 
 // ---------------------------------------------------------------------------
@@ -76,16 +79,16 @@ struct CKRasterizerDeviceCaps {
 struct CKDepthTextureDesc {
     CKDWORD Width, Height;
     CK_DEPTH_FORMAT Format;
-    CKDWORD Samples;               // 0 / 1 = single sampled; must match the colour texture
+    CKDWORD Samples; // 0 / 1 = single sampled; must match the colour texture
 
     CKDepthTextureDesc() : Width(0), Height(0), Format(CKRST_DEPTHFMT_D24S8), Samples(0) {}
 };
 
 struct CKRenderTargetDesc {
-    CKDWORD ColorTexture;          // RENDERTARGET texture (2D or cube)
+    CKDWORD ColorTexture; // RENDERTARGET texture (2D or cube)
     CKDWORD ColorMip;
-    CKDWORD ColorLayer;            // cube face for cube textures
-    CKDWORD DepthTexture;          // 0 = no depth-stencil
+    CKDWORD ColorLayer;   // cube face for cube textures
+    CKDWORD DepthTexture; // 0 = no depth-stencil
 
     CKRenderTargetDesc() : ColorTexture(0), ColorMip(0), ColorLayer(0), DepthTexture(0) {}
 };
@@ -103,16 +106,17 @@ typedef enum CKBufferUpdateMode {
 
 struct CKBufferDesc {
     CKBufferKind Kind;
-    CKDWORD Size;                  // bytes
-    CKDWORD Stride;                // vertex buffers: bytes per vertex (canonical layout)
-    CKDWORD Layout;                // vertex buffers: vertex layout handle
-    CKBOOL Index32;                // index buffers: 32-bit indices
-    CKBOOL Dynamic;                // updated after creation (UpdateBuffer)
-    const void *InitialData;       // NULL = uninitialised
+    CKDWORD Size;            // bytes
+    CKDWORD Stride;          // vertex buffers: bytes per vertex (canonical layout)
+    CKDWORD Layout;          // vertex buffers: vertex layout handle
+    CKBOOL Index32;          // index buffers: 32-bit indices
+    CKBOOL Dynamic;          // updated after creation (UpdateBuffer)
+    const void *InitialData; // NULL = uninitialised
 
     CKBufferDesc()
         : Kind(CKRST_BUFFER_VERTEX), Size(0), Stride(0), Layout(0), Index32(FALSE), Dynamic(FALSE),
-          InitialData(NULL) {}
+          InitialData(NULL)
+    {}
 };
 
 struct CKBufferUpdateDesc {
@@ -125,9 +129,9 @@ struct CKBufferUpdateDesc {
     const void *Data;
 
     CKBufferUpdateDesc()
-        : Kind(CKRST_BUFFER_VERTEX), Buffer(0),
-          Mode(CKRST_BUFFER_UPDATE_PRESERVE), Rename(FALSE),
-          Offset(0), Size(0), Data(NULL) {}
+        : Kind(CKRST_BUFFER_VERTEX), Buffer(0), Mode(CKRST_BUFFER_UPDATE_PRESERVE), Rename(FALSE),
+          Offset(0), Size(0), Data(NULL)
+    {}
 };
 
 // ---------------------------------------------------------------------------
@@ -135,29 +139,30 @@ struct CKBufferUpdateDesc {
 // ---------------------------------------------------------------------------
 
 struct CKRenderPassDesc {
-    CKDWORD RenderTarget;          // 0 = swap chain
-    CKRECT Rect;                   // pass rectangle in target pixels (viewport + scissor of the pass)
-    CKDWORD ClearFlags;            // CKRST_CTXCLEAR_*; 0 = load
-    CKDWORD ClearColor;            // ARGB
+    CKDWORD RenderTarget; // 0 = swap chain
+    CKRECT Rect;          // pass rectangle in target pixels (viewport + scissor of the pass)
+    CKDWORD ClearFlags;   // CKRST_CTXCLEAR_*; 0 = load
+    CKDWORD ClearColor;   // ARGB
     float ClearZ;
     CKDWORD ClearStencil;
-    CKDWORD ColorTargetFormat;     // CKFFColorTargetFormat used for clear/output conversion
-    const char *Name;              // debug name, may be NULL
+    CKDWORD ColorTargetFormat; // CKFFColorTargetFormat used for clear/output conversion
+    const char *Name;          // debug name, may be NULL
 
     CKRenderPassDesc()
-        : RenderTarget(0), ClearFlags(0), ClearColor(0), ClearZ(1.0f),
-          ClearStencil(0), ColorTargetFormat(0), Name(NULL) {
+        : RenderTarget(0), ClearFlags(0), ClearColor(0), ClearZ(1.0f), ClearStencil(0),
+          ColorTargetFormat(0), Name(NULL)
+    {
         Rect.left = Rect.top = Rect.right = Rect.bottom = 0;
     }
 };
 
 // Per-frame scratch geometry the core fills right before a draw.
 struct CKTransientVertexData {
-    void *Data;                    // write here, Count * Stride bytes
+    void *Data; // write here, Count * Stride bytes
     CKDWORD Count;
     CKDWORD Stride;
     CKDWORD Layout;
-    CKDWORD Token;                 // Context-local cookie identifying the allocation in Draw()
+    CKDWORD Token; // Context-local cookie identifying the allocation in Draw()
 
     CKTransientVertexData() : Data(NULL), Count(0), Stride(0), Layout(0), Token(0) {}
 };
@@ -186,38 +191,32 @@ struct CKDrawCommand {
     const CKFFConstantSet *Constants = nullptr;
     const char *Marker = nullptr;
     CKDWORD Program;
-    CKDWORD Layout;                            // vertex layout of stream 0
-    CKDWORD VertexBuffer;                      // 0 when TransientVertices is used
+    CKDWORD Layout;       // vertex layout of stream 0
+    CKDWORD VertexBuffer; // 0 when TransientVertices is used
     const CKTransientVertexData *TransientVertices;
     CKDWORD StartVertex;
     CKDWORD VertexCount;
-    CKDWORD IndexBuffer;                       // 0 when TransientIndices / non-indexed
+    CKDWORD IndexBuffer; // 0 when TransientIndices / non-indexed
     const CKTransientIndexData *TransientIndices;
     CKDWORD StartIndex;
-    CKDWORD IndexCount;                        // 0 = non-indexed
+    CKDWORD IndexCount; // 0 = non-indexed
     CKDWORD Stream1Layout;
     CKDWORD Stream1VertexBuffer;
     const CKTransientVertexData *Stream1Transient;
     CKDWORD Stream1StartVertex;
-    CKDWORD SortKey;                           // draw order key inside the pass (0 = submission order)
-    CKBOOL DitherEnable;                       // legacy target-color dithering for this draw
-    CKDWORD ColorTargetFormat;                 // CKFFColorTargetFormat
+    CKDWORD SortKey;           // draw order key inside the pass (0 = submission order)
+    CKBOOL DitherEnable;       // legacy target-color dithering for this draw
+    CKDWORD ColorTargetFormat; // CKFFColorTargetFormat
 
     CKDrawCommand()
-        : Program(0), Layout(0), VertexBuffer(0),
-          TransientVertices(NULL), StartVertex(0), VertexCount(0),
-          IndexBuffer(0), TransientIndices(NULL),
-          StartIndex(0), IndexCount(0), Stream1Layout(0),
-          Stream1VertexBuffer(0),
-          Stream1Transient(NULL), Stream1StartVertex(0), SortKey(0),
-          DitherEnable(FALSE), ColorTargetFormat(0) {}
+        : Program(0), Layout(0), VertexBuffer(0), TransientVertices(NULL), StartVertex(0), VertexCount(0),
+          IndexBuffer(0), TransientIndices(NULL), StartIndex(0), IndexCount(0), Stream1Layout(0),
+          Stream1VertexBuffer(0), Stream1Transient(NULL), Stream1StartVertex(0), SortKey(0),
+          DitherEnable(FALSE), ColorTargetFormat(0)
+    {}
 };
 
-enum CKPresentSync {
-    CKRST_PRESENT_IMMEDIATE,
-    CKRST_PRESENT_VSYNC,
-    CKRST_PRESENT_UNCHANGED
-};
+enum CKPresentSync { CKRST_PRESENT_IMMEDIATE, CKRST_PRESENT_VSYNC, CKRST_PRESENT_UNCHANGED };
 
 enum CKReadbackState {
     CKRST_READBACK_NEEDS_SUBMIT,

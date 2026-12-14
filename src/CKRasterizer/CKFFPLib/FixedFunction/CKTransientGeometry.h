@@ -75,17 +75,11 @@ public:
     // Pack VxDrawPrimitiveData (scattered attribute pointers with varying strides)
     // into reusable CPU arrays. The concrete rasterizer copies these bytes to
     // its own transient storage immediately before submitting the draw.
-    CKBOOL Prepare(
-        VXPRIMITIVETYPE primType,
-        CKWORD *indices,
-        int indexCount,
-        VxDrawPrimitiveData *data,
-        CKDWORD wrapMode = 0,
-        CKBOOL pointSprites = FALSE,
-        const CKFFPointSpriteParams *pointParams = nullptr,
-        const CKBYTE *texcoordComponentCounts = nullptr,
-        const CKDWORD *wrapModes = nullptr,
-        CKBOOL trackSourceIndices = FALSE);
+    CKBOOL Prepare(VXPRIMITIVETYPE primType, CKWORD *indices, int indexCount, VxDrawPrimitiveData *data,
+                   CKDWORD wrapMode = 0, CKBOOL pointSprites = FALSE,
+                   const CKFFPointSpriteParams *pointParams = nullptr,
+                   const CKBYTE *texcoordComponentCounts = nullptr, const CKDWORD *wrapModes = nullptr,
+                   CKBOOL trackSourceIndices = FALSE);
 
     // Point fill uses point topology, which has no hardware face culling.
     // Cull the source triangles before that topology conversion. Homogeneous
@@ -96,66 +90,69 @@ public:
     // The source data supplies per-vertex PSIZE, which is not part of the
     // backend's interleaved vertex layout. Each duplicate retains the point
     // centre and carries an internal pixel offset applied after vertex work.
-    CKBOOL ExpandPointFilledTriangles(const CKFFPointSpriteParams &params,
-                                      CKBOOL pointSprites,
+    CKBOOL ExpandPointFilledTriangles(const CKFFPointSpriteParams &params, CKBOOL pointSprites,
                                       const VxDrawPrimitiveData *sourceData);
 
     // Convert every rasterized line segment to an independent line-list pair
     // and attach screen-space major-axis phase at both endpoints for exact
     // pattern bit selection in the fragment shader. Wireframe triangles emit three
     // pairs after the caller has applied triangle culling.
-    CKBOOL ExpandPatternedLines(VXPRIMITIVETYPE sourceType,
-                                CKBOOL wireframeTriangles,
+    CKBOOL ExpandPatternedLines(VXPRIMITIVETYPE sourceType, CKBOOL wireframeTriangles,
                                 const CKFFLinePatternParams &params);
 
     // Convert explicit line primitives into solid triangle quads carrying a
     // screen-linear perpendicular offset. The fragment shader turns that
     // offset into exact one-pixel box-filter coverage. Patterned lines retain
     // their phase and SDL scissor spans in the same auxiliary attribute.
-    CKBOOL ExpandAntialiasedLines(VXPRIMITIVETYPE sourceType,
-                                  const CKFFLinePatternParams &params,
+    CKBOOL ExpandAntialiasedLines(VXPRIMITIVETYPE sourceType, const CKFFLinePatternParams &params,
                                   CKBOOL patterned);
 
     CKDWORD GetFormatFlags() const { return m_FormatFlags; }
+
     CKDWORD GetVertexCount() const { return m_VertexCount; }
+
     CKDWORD GetVertexStride() const { return m_VertexStride; }
+
     CKDWORD GetIndexCount() const { return m_IndexCount; }
+
     CKBOOL IsIndex32() const { return m_Index32; }
+
     CKDWORD GetLastVertexBytes() const { return m_LastVertexBytes; }
+
     CKDWORD GetLastIndexBytes() const { return m_LastIndexBytes; }
+
     const CKBYTE *GetVertices() const { return m_VertexData.IsEmpty() ? NULL : m_VertexData.Begin(); }
+
     const CKBYTE *GetIndices() const { return m_IndexData.IsEmpty() ? NULL : m_IndexData.Begin(); }
-    const CKFFLinePatternSpan *GetLinePatternSpans() const {
+
+    const CKFFLinePatternSpan *GetLinePatternSpans() const
+    {
         return m_LinePatternSpans.IsEmpty() ? NULL : m_LinePatternSpans.Begin();
     }
-    CKDWORD GetLinePatternSpanCount() const {
-        return (CKDWORD)m_LinePatternSpans.Size();
-    }
+
+    CKDWORD GetLinePatternSpanCount() const { return (CKDWORD)m_LinePatternSpans.Size(); }
 
     // Convert triangle fan/strip indices to triangle list.
     // Returns the number of output indices written to dst.
-    static int ConvertPrimitiveToTriangleList(VXPRIMITIVETYPE srcType,
-                                              CKWORD *srcIndices, int srcCount,
+    static int ConvertPrimitiveToTriangleList(VXPRIMITIVETYPE srcType, CKWORD *srcIndices, int srcCount,
                                               CKWORD *dst);
 
     static void AdjustTriangleWrapTexcoords(float uv[3][2], CKDWORD wrapMode);
     static void AdjustTriangleWrapTexcoords(float texcoords[3][4], CKDWORD wrapMode,
                                             CKDWORD componentCount);
     static float ComputePointSpriteSizeForDistance(float size, float minSize, float maxSize,
-                                                   CKBOOL scaleEnable,
-                                                   float scaleA, float scaleB, float scaleC,
-                                                   float distance,
+                                                   CKBOOL scaleEnable, float scaleA, float scaleB,
+                                                   float scaleC, float distance,
                                                    float viewportHeight = 1.0f);
 
     // Interleave canonical fixed-function vertex data. This is shared by
     // transient and hardware VB paths so both obey the same missing-attribute
     // default rules.
-    static void InterleaveVertices(void *dst, CKDWORD stride, CKDWORD vertexCount,
-                                   CKDWORD formatFlags, VxDrawPrimitiveData *data,
+    static void InterleaveVertices(void *dst, CKDWORD stride, CKDWORD vertexCount, CKDWORD formatFlags,
+                                   VxDrawPrimitiveData *data,
                                    const CKBYTE *texcoordComponentCounts = nullptr);
-    static void InterleaveVertex(void *dst, CKDWORD stride, CKDWORD dstIndex,
-                                 CKDWORD srcIndex, CKDWORD formatFlags,
-                                 VxDrawPrimitiveData *data,
+    static void InterleaveVertex(void *dst, CKDWORD stride, CKDWORD dstIndex, CKDWORD srcIndex,
+                                 CKDWORD formatFlags, VxDrawPrimitiveData *data,
                                  const float *texcoord0Override = nullptr,
                                  const float *positionOverride = nullptr,
                                  const CKBYTE *texcoordComponentCounts = nullptr,
@@ -175,9 +172,7 @@ private:
     XArray<CKDWORD> m_SourceVertexIndices;
     XArray<CKFFLinePatternSpan> m_LinePatternSpans;
 
-    int ConvertToTriangleList(VXPRIMITIVETYPE srcType,
-                              CKWORD *srcIndices, int srcCount,
-                              CKWORD *dst);
+    int ConvertToTriangleList(VXPRIMITIVETYPE srcType, CKWORD *srcIndices, int srcCount, CKWORD *dst);
 };
 
 #endif // CKTRANSIENTGEOMETRY_H

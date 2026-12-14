@@ -11,12 +11,15 @@
 class CKRenderProfileScope {
 public:
     explicit CKRenderProfileScope(const char *name) { nvtxRangePushA(name); }
+
     ~CKRenderProfileScope() { nvtxRangePop(); }
+
     CKRenderProfileScope(const CKRenderProfileScope &) = delete;
     CKRenderProfileScope &operator=(const CKRenderProfileScope &) = delete;
 };
 
-inline void CKRenderProfileValue(const char *name, std::uint64_t value) {
+inline void CKRenderProfileValue(const char *name, std::uint64_t value)
+{
     nvtxEventAttributes_t event = {};
     event.version = NVTX_VERSION;
     event.size = NVTX_EVENT_ATTRIB_STRUCT_SIZE;
@@ -31,12 +34,20 @@ inline void CKRenderProfileValue(const char *name, std::uint64_t value) {
 #define CKRE_PROFILE_JOIN(a, b) CKRE_PROFILE_JOIN_IMPL(a, b)
 #define CKRE_PROFILE_SCOPE(Name) CKRenderProfileScope CKRE_PROFILE_JOIN(_ckreProfile, __LINE__)(Name)
 #define CKRE_PROFILE_VALUE(Name, Value) CKRenderProfileValue(Name, Value)
-#define CKRE_PROFILE_CALL(Name, Expression) ([&]() { CKRenderProfileScope scope(Name); return (Expression); }())
+#define CKRE_PROFILE_CALL(Name, Expression)                                                                \
+    ([&]() {                                                                                               \
+        CKRenderProfileScope scope(Name);                                                                  \
+        return (Expression);                                                                               \
+    }())
 
 #else
 
-#define CKRE_PROFILE_SCOPE(Name) do {} while (0)
-#define CKRE_PROFILE_VALUE(Name, Value) do {} while (0)
+#define CKRE_PROFILE_SCOPE(Name)                                                                           \
+    do {                                                                                                   \
+    } while (0)
+#define CKRE_PROFILE_VALUE(Name, Value)                                                                    \
+    do {                                                                                                   \
+    } while (0)
 #define CKRE_PROFILE_CALL(Name, Expression) (Expression)
 
 #endif

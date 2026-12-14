@@ -26,10 +26,12 @@ public:
 
 private:
     CKQWORD SourceIdentity = 0;
+
     struct Copy {
         CKDWORD Slot, Offset, Size;
         CKQWORD Change = UINT64_MAX;
     };
+
     XClassArray<Copy> Copies;
 };
 

@@ -13,8 +13,10 @@ bool CKFFNativeLitDraw(const CKFFConstantSet &constants);
 // follow the canonical fragment key; all other supported state is uniform.
 // referenceFormat names the precompiled fallback, not the emitted format.
 bool CKFFCompileNativeUnlitProgram(const CKFFNativeFragmentKey &key, CKFFSamplerLayout layout,
-                                   CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out, bool clipping = false);
+                                   CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out,
+                                   bool clipping = false);
 bool CKFFCompileNativeLitProgram(const CKFFNativeFragmentKey &key, CKFFSamplerLayout layout,
-                                 CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out, bool clipping = false);
+                                 CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out,
+                                 bool clipping = false);
 
 #endif

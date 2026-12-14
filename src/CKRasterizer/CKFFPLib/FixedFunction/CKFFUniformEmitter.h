@@ -9,20 +9,16 @@ class CKDrawStateCache;
 
 class CKFFUniformEmitter {
 public:
-    CKFFUniformEmitter(CKFFStateStore &state,
-                       const CKDrawStateCache &drawState,
-                       const CKDWORD &shaderTargetFlags,
-                       CKFFDrawProbes &probes);
+    CKFFUniformEmitter(CKFFStateStore &state, const CKDrawStateCache &drawState,
+                       const CKDWORD &shaderTargetFlags, CKFFDrawProbes &probes);
 
     // Prepares producer-owned blocks for this draw, retaining unchanged revisions.
-    CKBOOL UploadUniforms(CKFFConstantSet *constants,
-                          const CKFFProgramContext *programContext,
-                          const CKFFTextureBindingSet &textures,
-                          uint64_t objectUniformRevision,
-                          uint64_t staticUniformRevision,
-                          CKBOOL polygonDepthBias = TRUE,
+    CKBOOL UploadUniforms(CKFFConstantSet *constants, const CKFFProgramContext *programContext,
+                          const CKFFTextureBindingSet &textures, uint64_t objectUniformRevision,
+                          uint64_t staticUniformRevision, CKBOOL polygonDepthBias = TRUE,
                           CKBOOL patternedLines = FALSE);
-    CKBOOL UploadObjectUniforms(CKFFConstantSet *constants, const CKFFProgramContext *programContext, CKDWORD activeTextureCount);
+    CKBOOL UploadObjectUniforms(CKFFConstantSet *constants, const CKFFProgramContext *programContext,
+                                CKDWORD activeTextureCount);
     CKBOOL UploadStaticUniforms(CKFFConstantSet *constants, const CKFFProgramContext *programContext,
                                 const CKFFTextureBindingSet &textures, CKBOOL polygonDepthBias = TRUE,
                                 CKBOOL patternedLines = FALSE);
@@ -31,14 +27,11 @@ public:
 private:
     CKBOOL UploadUniform(CKFFConstantSet *constants, CKFFConstantBlock block, const void *data,
                          CKDWORD vec4Count);
-    CKBOOL Emit(CKFFUniformSink *sink, CKFFConstantBlock block, const void *data,
-                CKDWORD count, CKDWORD vec4Count, CKBOOL objectUniform);
-    void EmitPayloads(CKFFUniformSink *sink,
-                      const CKFFProgramContext *programContext,
-                      const CKFFTextureBindingSet *textures,
-                      CKDWORD activeTextureCount,
-                      CKBOOL polygonDepthBias,
-                      CKBOOL patternedLines);
+    CKBOOL Emit(CKFFUniformSink *sink, CKFFConstantBlock block, const void *data, CKDWORD count,
+                CKDWORD vec4Count, CKBOOL objectUniform);
+    void EmitPayloads(CKFFUniformSink *sink, const CKFFProgramContext *programContext,
+                      const CKFFTextureBindingSet *textures, CKDWORD activeTextureCount,
+                      CKBOOL polygonDepthBias, CKBOOL patternedLines);
     void EmitObjectMatrixUniforms(const CKFFUniformEmissionContext *context);
     void EmitTextureMatrixUniforms(const CKFFUniformEmissionContext *context);
     void EmitStageAndFragmentProgramUniforms(const CKFFUniformEmissionContext *context);

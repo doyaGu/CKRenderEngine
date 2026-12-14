@@ -29,8 +29,11 @@ public:
     CKJitBuilder(const uint32_t *uniformVec4Counts, uint32_t uniformBufferCount);
 
     bool Failed() const { return m_Failed; }
+
     CKJitType TypeOf(CKJitValue value) const { return m_Nodes[value.Id].Type; }
+
     const CKJitNode &Node(CKJitValue value) const { return m_Nodes[value.Id]; }
+
     uint32_t NodeCount() const { return (uint32_t)m_Nodes.Size(); }
 
     // Leaves.
@@ -41,7 +44,9 @@ public:
     CKJitValue Int(int32_t x);
     CKJitValue Bool(bool x);
     CKJitValue Input(const CKJitInput &input);
+
     CKJitValue Uniform(uint32_t row) { return Uniform(0, row); }
+
     CKJitValue Uniform(uint32_t buffer, uint32_t row);
 
     // Component routing. Swizzle takes "xyzw" or "rgba" letters.
@@ -75,8 +80,8 @@ public:
 
     // HLSL intrinsics in terms of the primitives above.
     CKJitValue Lerp(CKJitValue x, CKJitValue y, CKJitValue s); // x + s * (y - x)
-    CKJitValue Length(CKJitValue v);                          // sqrt(dot(v, v))
-    CKJitValue Exp(CKJitValue x);                             // exp2(x * log2(e))
+    CKJitValue Length(CKJitValue v);                           // sqrt(dot(v, v))
+    CKJitValue Exp(CKJitValue x);                              // exp2(x * log2(e))
 
     // Float comparisons, producing BOOLs of the operands' width.
     CKJitValue Less(CKJitValue a, CKJitValue b);
@@ -160,7 +165,8 @@ public:
     // loads and size queries also read.
     CKJitValue Sample(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate, CKJitValue lodBias);
     CKJitValue SampleLevel(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate, CKJitValue lod);
-    CKJitValue SampleGrad(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate, CKJitValue dx, CKJitValue dy);
+    CKJitValue SampleGrad(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate, CKJitValue dx,
+                          CKJitValue dy);
     CKJitValue CalcLod(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate);
     CKJitValue SampleCmp(uint32_t slot, CKJitValue coordinate, CKJitValue reference);
     CKJitValue SampleCmpLevelZero(uint32_t slot, CKJitValue coordinate, CKJitValue reference);
@@ -183,27 +189,34 @@ public:
     // Keeps the union of position, varying and clip-distance dependencies. Only ATTRIBUTE
     // inputs and operations valid in a vertex stage may survive finishing.
     bool FinishVertex(CKJitValue position, const CKJitVertexOutput *outputs, uint32_t outputCount,
-                      CKJitVertexShader &out, const CKJitValue *clipDistances = nullptr, uint32_t clipCount = 0) const;
+                      CKJitVertexShader &out, const CKJitValue *clipDistances = nullptr,
+                      uint32_t clipCount = 0) const;
+
     bool FinishVertex(CKJitValue position, std::initializer_list<CKJitVertexOutput> outputs,
-                      CKJitVertexShader &out, std::initializer_list<CKJitValue> clipDistances = {}) const {
-        return FinishVertex(position, outputs.begin(), (uint32_t)outputs.size(), out,
-                            clipDistances.begin(), (uint32_t)clipDistances.size());
+                      CKJitVertexShader &out, std::initializer_list<CKJitValue> clipDistances = {}) const
+    {
+        return FinishVertex(position, outputs.begin(), (uint32_t)outputs.size(), out, clipDistances.begin(),
+                            (uint32_t)clipDistances.size());
     }
 
 private:
     bool FinishNodes(const CKJitValue *roots, uint32_t rootCount, CKJitShader &out,
                      XArray<uint32_t> &remap) const;
+
     struct NodeHash {
         int operator()(const CKJitNode &node) const;
     };
+
     struct NodeEqual {
         int operator()(const CKJitNode &a, const CKJitNode &b) const;
     };
+
     // Where one component of a value comes from, looking through routing.
     struct ComponentRef {
         uint32_t Value;
         uint32_t Component;
     };
+
     // A region or loop being built. A constant or ill-typed condition, and a
     // constant count of at most one iteration, flatten it: its arms or body
     // are built in the scope around it.
@@ -225,8 +238,11 @@ private:
     uint32_t PushMarker(CKJitOp op, uint32_t operand, uint32_t scope, uint32_t imm = 0);
     uint32_t OpenScope();
     void CloseArm(const Region &region);
+
     uint32_t CurrentScope() const { return m_Regions.Size() != 0 ? m_Regions.Back().Scope : 0u; }
+
     bool Divergent() const { return m_Regions.Size() != 0 && m_Regions.Back().Divergent; }
+
     CKJitValue Emit(CKJitOp op, CKJitType type, std::initializer_list<CKJitValue> operands,
                     std::initializer_list<uint32_t> imm = {});
     CKJitValue Constant(CKJitType type, const uint32_t *bits);
@@ -246,12 +262,17 @@ private:
     bool Operands(CKJitType kind, CKJitValue &a, CKJitValue &b);
     bool IsConstantZero(CKJitValue value, bool negative) const;
     bool Unify(CKJitValue &a, CKJitValue &b);
+
     // A value of this builder the arm being built sees.
-    bool Valid(CKJitValue value) const {
+    bool Valid(CKJitValue value) const
+    {
         return value.Id < (uint32_t)m_Nodes.Size() && m_OpenScopes[m_Scopes[value.Id]] != 0;
     }
+
     bool HasType(CKJitValue value, CKJitType type) const { return Valid(value) && TypeOf(value) == type; }
+
     bool IsOp(CKJitValue value, CKJitOp op) const { return m_Nodes[value.Id].Op == op; }
+
     ComponentRef Source(CKJitValue value, uint32_t component) const;
     CKJitValue Fail();
 

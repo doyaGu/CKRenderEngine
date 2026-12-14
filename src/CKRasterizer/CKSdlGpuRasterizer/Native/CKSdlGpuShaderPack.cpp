@@ -96,8 +96,11 @@ struct LzmaRange {
 
     CKBOOL Init(const CKBYTE *in, size_t size)
     {
-        In = in; End = in + size;
-        Range = 0xFFFFFFFFu; Code = 0; Failed = FALSE;
+        In = in;
+        End = in + size;
+        Range = 0xFFFFFFFFu;
+        Code = 0;
+        Failed = FALSE;
         const CKBOOL zero = Next() == 0;
         for (int i = 0; i < 4; ++i)
             Code = Code << 8 | Next();
@@ -205,8 +208,8 @@ CKDWORD LzmaDecodeDistance(LzmaRange &rc, LzmaModel &model, CKDWORD length)
     return distance + (rc.Direct(direct - 4) << 4) + rc.ReverseTree(model.Align, 4);
 }
 
-CKBOOL LzmaDecode(const CKBYTE *in, size_t inSize, CKDWORD properties,
-                  CKDWORD dictionary, CKBYTE *out, CKDWORD size)
+CKBOOL LzmaDecode(const CKBYTE *in, size_t inSize, CKDWORD properties, CKDWORD dictionary, CKBYTE *out,
+                  CKDWORD size)
 {
     const CKDWORD lc = properties % 9, lp = properties / 9 % 5, pb = properties / 45;
     LzmaModel *model = new (std::nothrow) LzmaModel;
@@ -272,7 +275,9 @@ CKBOOL LzmaDecode(const CKBYTE *in, size_t inSize, CKDWORD properties,
             length = LzmaDecodeLength(rc, model->RepLength, posState);
             state = state < 7 ? 8 : 11;
         } else {
-            rep3 = rep2; rep2 = rep1; rep1 = rep0;
+            rep3 = rep2;
+            rep2 = rep1;
+            rep1 = rep0;
             length = LzmaDecodeLength(rc, model->Length, posState);
             state = state < 7 ? 7 : 10;
             // An end marker before the declared size fails here as well.
@@ -296,12 +301,25 @@ CKBOOL LzmaDecode(const CKBYTE *in, size_t inSize, CKDWORD properties,
 // SPIR-V
 
 enum {
-    SPIRV_SCHEMA, SPIRV_HEADER, SPIRV_OPCODE, SPIRV_COUNT, SPIRV_LITERAL,
-    SPIRV_RESULT, SPIRV_ID, SPIRV_TYPE
+    SPIRV_SCHEMA,
+    SPIRV_HEADER,
+    SPIRV_OPCODE,
+    SPIRV_COUNT,
+    SPIRV_LITERAL,
+    SPIRV_RESULT,
+    SPIRV_ID,
+    SPIRV_TYPE
 };
+
 enum {
-    ROLE_LITERAL, ROLE_ID, ROLE_TYPE, ROLE_RESULT, ROLE_STRING,
-    ROLE_LITERAL_ID, ROLE_ID_LITERAL, ROLE_ID_ID
+    ROLE_LITERAL,
+    ROLE_ID,
+    ROLE_TYPE,
+    ROLE_RESULT,
+    ROLE_STRING,
+    ROLE_LITERAL_ID,
+    ROLE_ID_LITERAL,
+    ROLE_ID_ID
 };
 
 class SpirvDecoder {
@@ -366,7 +384,7 @@ public:
 
 private:
     struct Entry {
-        CKDWORD Flags;          // bit 0: type declaration; bits 1-3: role of further words
+        CKDWORD Flags; // bit 0: type declaration; bits 1-3: role of further words
         CKDWORD First;
         CKDWORD Count;
     };
@@ -475,12 +493,12 @@ private:
     }
 
     SymbolStreams &m_Symbols;
-    XArray<CKWORD> m_Opcodes;           // opcode -> 1 + entry, 0 for none
+    XArray<CKWORD> m_Opcodes; // opcode -> 1 + entry, 0 for none
     XArray<Entry> m_Entries;
-    XArray<CKBYTE> m_Descriptors;       // role | repeated << 3
+    XArray<CKBYTE> m_Descriptors; // role | repeated << 3
     CKBYTE *m_Out;
     CKDWORD m_At;
-    CKDWORD m_Last;                     // the last result id
+    CKDWORD m_Last; // the last result id
     RecencyList<CKDWORD> m_Ids, m_Types;
     XArray<CKBYTE> m_Listed;
 };
@@ -575,7 +593,8 @@ CKBOOL DecodePack(const CKBYTE *pack, size_t size, CKSdlGpuShaderArtifacts &out)
 
 struct EmbeddedPack {
     EmbeddedPack(SDL_GPUShaderFormat format, const CKBYTE *data, size_t size)
-        : Format(format), Data(data), Size(size), Init(), Valid(FALSE) {}
+        : Format(format), Data(data), Size(size), Init(), Valid(FALSE)
+    {}
 
     SDL_GPUShaderFormat Format;
     const CKBYTE *Data;
@@ -700,8 +719,8 @@ CKSdlGpuShaderPrefetch::~CKSdlGpuShaderPrefetch()
         SDL_WaitThread(m_Thread, NULL);
 }
 
-CKBOOL CKSdlGpuShaderCode(SDL_GPUShaderFormat Format, CKSdlShader Shader,
-                          const CKBYTE *&Code, CKDWORD &Size)
+CKBOOL CKSdlGpuShaderCode(SDL_GPUShaderFormat Format, CKSdlShader Shader, const CKBYTE *&Code,
+                          CKDWORD &Size)
 {
     Code = NULL;
     Size = 0;

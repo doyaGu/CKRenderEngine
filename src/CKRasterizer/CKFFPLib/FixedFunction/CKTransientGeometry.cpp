@@ -10,20 +10,16 @@
 #include <math.h>
 #include <cmath>
 
-static bool SupportsWrapTopology(VXPRIMITIVETYPE primType) {
-    return primType == VX_TRIANGLELIST ||
-           primType == VX_TRIANGLEFAN ||
-           primType == VX_TRIANGLESTRIP ||
-           primType == VX_LINELIST ||
-           primType == VX_LINESTRIP;
+static bool SupportsWrapTopology(VXPRIMITIVETYPE primType)
+{
+    return primType == VX_TRIANGLELIST || primType == VX_TRIANGLEFAN || primType == VX_TRIANGLESTRIP ||
+           primType == VX_LINELIST || primType == VX_LINESTRIP;
 }
 
-static void AdjustPrimitiveWrapTexcoords(float texcoords[3][4], int vertexCount,
-                                         CKDWORD wrapMode, CKDWORD componentCount)
+static void AdjustPrimitiveWrapTexcoords(float texcoords[3][4], int vertexCount, CKDWORD wrapMode,
+                                         CKDWORD componentCount)
 {
-    static const CKDWORD wrapFlags[4] = {
-        VXWRAP_U, VXWRAP_V, VXWRAP_S, VXWRAP_T
-    };
+    static const CKDWORD wrapFlags[4] = {VXWRAP_U, VXWRAP_V, VXWRAP_S, VXWRAP_T};
     if (vertexCount < 2 || vertexCount > 3)
         return;
     if (componentCount > 4)
@@ -40,21 +36,23 @@ static void AdjustPrimitiveWrapTexcoords(float texcoords[3][4], int vertexCount,
     }
 }
 
-static VxVector TransformPoint(const VxVector &point, const VxMatrix &matrix) {
-    return VxVector(
-        point.x * matrix[0][0] + point.y * matrix[1][0] + point.z * matrix[2][0] + matrix[3][0],
-        point.x * matrix[0][1] + point.y * matrix[1][1] + point.z * matrix[2][1] + matrix[3][1],
-        point.x * matrix[0][2] + point.y * matrix[1][2] + point.z * matrix[2][2] + matrix[3][2]);
+static VxVector TransformPoint(const VxVector &point, const VxMatrix &matrix)
+{
+    return VxVector(point.x * matrix[0][0] + point.y * matrix[1][0] + point.z * matrix[2][0] + matrix[3][0],
+                    point.x * matrix[0][1] + point.y * matrix[1][1] + point.z * matrix[2][1] + matrix[3][1],
+                    point.x * matrix[0][2] + point.y * matrix[1][2] + point.z * matrix[2][2] +
+                        matrix[3][2]);
 }
 
-static VxVector TransformDirection(const VxVector &dir, const VxMatrix &matrix) {
-    return VxVector(
-        dir.x * matrix[0][0] + dir.y * matrix[1][0] + dir.z * matrix[2][0],
-        dir.x * matrix[0][1] + dir.y * matrix[1][1] + dir.z * matrix[2][1],
-        dir.x * matrix[0][2] + dir.y * matrix[1][2] + dir.z * matrix[2][2]);
+static VxVector TransformDirection(const VxVector &dir, const VxMatrix &matrix)
+{
+    return VxVector(dir.x * matrix[0][0] + dir.y * matrix[1][0] + dir.z * matrix[2][0],
+                    dir.x * matrix[0][1] + dir.y * matrix[1][1] + dir.z * matrix[2][1],
+                    dir.x * matrix[0][2] + dir.y * matrix[1][2] + dir.z * matrix[2][2]);
 }
 
-static CKDWORD TexcoordComponentCount(const CKBYTE *texcoordComponentCounts, int stage) {
+static CKDWORD TexcoordComponentCount(const CKBYTE *texcoordComponentCounts, int stage)
+{
     if (!texcoordComponentCounts || stage < 0 || stage >= CKRST_MAX_STAGES)
         return 2;
     CKDWORD count = texcoordComponentCounts[stage];
@@ -65,27 +63,26 @@ static CKDWORD TexcoordComponentCount(const CKBYTE *texcoordComponentCounts, int
     return count;
 }
 
-static inline CKDWORD ConvertArgbToAbgr(CKDWORD argb) {
-    return (argb & 0xFF00FF00) |
-           ((argb & 0x00FF0000) >> 16) |
-           ((argb & 0x000000FF) << 16);
+static inline CKDWORD ConvertArgbToAbgr(CKDWORD argb)
+{
+    return (argb & 0xFF00FF00) | ((argb & 0x00FF0000) >> 16) | ((argb & 0x000000FF) << 16);
 }
 
-static float HomogeneousW(const VxVector &point, const VxMatrix &matrix) {
-    return point.x * matrix[0][3] + point.y * matrix[1][3] +
-           point.z * matrix[2][3] + matrix[3][3];
+static float HomogeneousW(const VxVector &point, const VxMatrix &matrix)
+{
+    return point.x * matrix[0][3] + point.y * matrix[1][3] + point.z * matrix[2][3] + matrix[3][3];
 }
 
-static float ComputePointSpritePixelSize(const VxVector &viewPos,
-                                         const CKFFPointSpriteParams &params) {
+static float ComputePointSpritePixelSize(const VxVector &viewPos, const CKFFPointSpriteParams &params)
+{
     const float distance = params.ScaleEnable ? viewPos.Magnitude() : 0.0f;
     return CKTransientGeometry::ComputePointSpriteSizeForDistance(
-        params.Size, params.MinSize, params.MaxSize, params.ScaleEnable,
-        params.ScaleA, params.ScaleB, params.ScaleC, distance,
-        params.ViewportHeight);
+        params.Size, params.MinSize, params.MaxSize, params.ScaleEnable, params.ScaleA, params.ScaleB,
+        params.ScaleC, distance, params.ViewportHeight);
 }
 
-static CKDWORD PointSpriteSizeOffset(CKDWORD flags, CKDWORD formatFlags) {
+static CKDWORD PointSpriteSizeOffset(CKDWORD flags, CKDWORD formatFlags)
+{
     if (formatFlags & CKFF_VF_POSITIONT)
         return 16;
     if ((formatFlags & (CKFF_VF_BLENDWEIGHT | CKFF_VF_BLENDINDEX)) != 0)
@@ -93,11 +90,9 @@ static CKDWORD PointSpriteSizeOffset(CKDWORD flags, CKDWORD formatFlags) {
     return 12;
 }
 
-static CKFFPointSpriteParams PointSpriteParamsForVertex(
-    const VxDrawPrimitiveData *data,
-    CKDWORD srcIndex,
-    CKDWORD formatFlags,
-    const CKFFPointSpriteParams &baseParams)
+static CKFFPointSpriteParams PointSpriteParamsForVertex(const VxDrawPrimitiveData *data, CKDWORD srcIndex,
+                                                        CKDWORD formatFlags,
+                                                        const CKFFPointSpriteParams &baseParams)
 {
     CKFFPointSpriteParams params = baseParams;
     if (!data || !data->PositionPtr || (data->Flags & CKRST_DP_PSIZE) == 0)
@@ -115,10 +110,10 @@ static CKFFPointSpriteParams PointSpriteParamsForVertex(
 }
 
 float CKTransientGeometry::ComputePointSpriteSizeForDistance(float size, float minSize, float maxSize,
-                                                             CKBOOL scaleEnable,
-                                                             float scaleA, float scaleB, float scaleC,
-                                                             float distance,
-                                                             float viewportHeight) {
+                                                             CKBOOL scaleEnable, float scaleA, float scaleB,
+                                                             float scaleC, float distance,
+                                                             float viewportHeight)
+{
     if (size <= 0.0f)
         size = 1.0f;
     if (scaleEnable) {
@@ -126,8 +121,7 @@ float CKTransientGeometry::ComputePointSpriteSizeForDistance(float size, float m
             distance = 0.0f;
         const float denomSq = scaleA + scaleB * distance + scaleC * distance * distance;
         if (denomSq > 0.000001f)
-            size = (viewportHeight > 0.0f ? viewportHeight : 1.0f) *
-                   size / sqrtf(denomSq);
+            size = (viewportHeight > 0.0f ? viewportHeight : 1.0f) * size / sqrtf(denomSq);
     }
 
     if (minSize <= 0.0f)
@@ -141,17 +135,11 @@ float CKTransientGeometry::ComputePointSpriteSizeForDistance(float size, float m
     return size;
 }
 
-void CKTransientGeometry::InterleaveVertex(
-    void *dst,
-    CKDWORD stride,
-    CKDWORD dstIndex,
-    CKDWORD srcIndex,
-    CKDWORD formatFlags,
-    VxDrawPrimitiveData *data,
-    const float *texcoord0Override,
-    const float *positionOverride,
-    const CKBYTE *texcoordComponentCounts,
-    const float *texcoordOverrides)
+void CKTransientGeometry::InterleaveVertex(void *dst, CKDWORD stride, CKDWORD dstIndex, CKDWORD srcIndex,
+                                           CKDWORD formatFlags, VxDrawPrimitiveData *data,
+                                           const float *texcoord0Override, const float *positionOverride,
+                                           const CKBYTE *texcoordComponentCounts,
+                                           const float *texcoordOverrides)
 {
     CKBYTE *out = (CKBYTE *)dst + dstIndex * stride;
     CKDWORD offset = 0;
@@ -160,8 +148,7 @@ void CKTransientGeometry::InterleaveVertex(
         if (positionOverride) {
             memcpy(out + offset, positionOverride, 12);
         } else if (data->PositionPtr) {
-            memcpy(out + offset,
-                   (CKBYTE *)data->PositionPtr + srcIndex * data->PositionStride, 12);
+            memcpy(out + offset, (CKBYTE *)data->PositionPtr + srcIndex * data->PositionStride, 12);
         } else {
             memset(out + offset, 0, 12);
         }
@@ -172,8 +159,7 @@ void CKTransientGeometry::InterleaveVertex(
         if (positionOverride) {
             memcpy(out + offset, positionOverride, 16);
         } else if (data->PositionPtr) {
-            memcpy(out + offset,
-                   (CKBYTE *)data->PositionPtr + srcIndex * data->PositionStride, 16);
+            memcpy(out + offset, (CKBYTE *)data->PositionPtr + srcIndex * data->PositionStride, 16);
         } else {
             float defPositionT[4] = {0.0f, 0.0f, 0.0f, 1.0f};
             memcpy(out + offset, defPositionT, 16);
@@ -183,8 +169,7 @@ void CKTransientGeometry::InterleaveVertex(
 
     if (formatFlags & CKFF_VF_NORMAL) {
         if (data->NormalPtr) {
-            memcpy(out + offset,
-                   (CKBYTE *)data->NormalPtr + srcIndex * data->NormalStride, 12);
+            memcpy(out + offset, (CKBYTE *)data->NormalPtr + srcIndex * data->NormalStride, 12);
         } else {
             float defNormal[3] = {0.0f, 0.0f, 1.0f};
             memcpy(out + offset, defNormal, 12);
@@ -194,9 +179,7 @@ void CKTransientGeometry::InterleaveVertex(
 
     if (formatFlags & CKFF_VF_TWEENPOSITION) {
         if (data->TweenPositionPtr) {
-            memcpy(out + offset,
-                   (CKBYTE *)data->TweenPositionPtr +
-                       srcIndex * data->TweenPositionStride,
+            memcpy(out + offset, (CKBYTE *)data->TweenPositionPtr + srcIndex * data->TweenPositionStride,
                    12);
         } else {
             memset(out + offset, 0, 12);
@@ -206,10 +189,7 @@ void CKTransientGeometry::InterleaveVertex(
 
     if (formatFlags & CKFF_VF_TWEENNORMAL) {
         if (data->TweenNormalPtr) {
-            memcpy(out + offset,
-                   (CKBYTE *)data->TweenNormalPtr +
-                       srcIndex * data->TweenNormalStride,
-                   12);
+            memcpy(out + offset, (CKBYTE *)data->TweenNormalPtr + srcIndex * data->TweenNormalStride, 12);
         } else {
             float defNormal[3] = {0.0f, 0.0f, 1.0f};
             memcpy(out + offset, defNormal, 12);
@@ -232,7 +212,8 @@ void CKTransientGeometry::InterleaveVertex(
         CKDWORD indices = 0;
         const CKDWORD indexOffset = CKFFVertexLayout::DPFlagsToBlendIndexOffset(data->Flags);
         if (data->PositionPtr && data->PositionStride >= indexOffset + 4) {
-            const CKBYTE *src = (const CKBYTE *)data->PositionPtr + srcIndex * data->PositionStride + indexOffset;
+            const CKBYTE *src =
+                (const CKBYTE *)data->PositionPtr + srcIndex * data->PositionStride + indexOffset;
             memcpy(&indices, src, 4);
         }
         memcpy(out + offset, &indices, 4);
@@ -292,8 +273,9 @@ void CKTransientGeometry::InterleaveVertex(
     }
 }
 
-static void ReadTexcoord(VxDrawPrimitiveData *data, int stage, CKDWORD srcIndex,
-                         CKDWORD componentCount, float texcoord[4]) {
+static void ReadTexcoord(VxDrawPrimitiveData *data, int stage, CKDWORD srcIndex, CKDWORD componentCount,
+                         float texcoord[4])
+{
     memset(texcoord, 0, sizeof(float) * 4);
     if (!data || stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
         return;
@@ -304,31 +286,30 @@ static void ReadTexcoord(VxDrawPrimitiveData *data, int stage, CKDWORD srcIndex,
         return;
     if (componentCount == 0 || componentCount > 4)
         componentCount = 2;
-    memcpy(texcoord, (const CKBYTE *)src + srcIndex * stride,
-           componentCount * sizeof(float));
+    memcpy(texcoord, (const CKBYTE *)src + srcIndex * stride, componentCount * sizeof(float));
 }
 
 CKTransientGeometry::CKTransientGeometry()
-    : m_FormatFlags(0), m_VertexCount(0), m_VertexStride(0),
-      m_IndexCount(0), m_Index32(FALSE), m_LastVertexBytes(0),
-      m_LastIndexBytes(0) {}
+    : m_FormatFlags(0), m_VertexCount(0), m_VertexStride(0), m_IndexCount(0), m_Index32(FALSE),
+      m_LastVertexBytes(0), m_LastIndexBytes(0)
+{}
 
-CKTransientGeometry::~CKTransientGeometry() {
+CKTransientGeometry::~CKTransientGeometry()
+{
     Clear();
 }
 
-static void PointFillTransform(const VxMatrix &matrix, const float input[4], float output[4]) {
+static void PointFillTransform(const VxMatrix &matrix, const float input[4], float output[4])
+{
     for (int column = 0; column < 4; ++column) {
-        output[column] = input[0] * matrix[0][column] +
-                         input[1] * matrix[1][column] +
-                         input[2] * matrix[2][column] +
-                         input[3] * matrix[3][column];
+        output[column] = input[0] * matrix[0][column] + input[1] * matrix[1][column] +
+                         input[2] * matrix[2][column] + input[3] * matrix[3][column];
     }
 }
 
 template <typename Params>
-static void PointFillWorldPosition(const CKBYTE *vertex, CKDWORD formatFlags,
-                                   const Params &params, float worldPosition[4])
+static void PointFillWorldPosition(const CKBYTE *vertex, CKDWORD formatFlags, const Params &params,
+                                   float worldPosition[4])
 {
     float position[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     memcpy(position, vertex, 12);
@@ -354,8 +335,7 @@ static void PointFillWorldPosition(const CKBYTE *vertex, CKDWORD formatFlags,
             memcpy(weights, vertex + offset, sizeof(weights));
             offset += 12;
         }
-        const CKBYTE *indices = (formatFlags & CKFF_VF_BLENDINDEX)
-            ? vertex + offset : nullptr;
+        const CKBYTE *indices = (formatFlags & CKFF_VF_BLENDINDEX) ? vertex + offset : nullptr;
         memset(worldPosition, 0, sizeof(float) * 4);
         float remaining = 1.0f;
         for (CKDWORD slot = 0; slot <= params.BlendCount; ++slot) {
@@ -378,8 +358,7 @@ static void PointFillWorldPosition(const CKBYTE *vertex, CKDWORD formatFlags,
 }
 
 template <typename Params>
-static bool PointFillHomogeneousPosition(const CKBYTE *vertex, CKDWORD formatFlags,
-                                         const Params &params,
+static bool PointFillHomogeneousPosition(const CKBYTE *vertex, CKDWORD formatFlags, const Params &params,
                                          double &x, double &y, double &w)
 {
     float position[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -398,8 +377,7 @@ static bool PointFillHomogeneousPosition(const CKBYTE *vertex, CKDWORD formatFla
 
     float clip[4];
     PointFillTransform(params.ViewProjection, worldPosition, clip);
-    if (!std::isfinite(clip[0]) || !std::isfinite(clip[1]) ||
-        !std::isfinite(clip[3]))
+    if (!std::isfinite(clip[0]) || !std::isfinite(clip[1]) || !std::isfinite(clip[3]))
         return false;
     x = clip[0];
     y = clip[1];
@@ -412,18 +390,17 @@ struct CKFFLineClipPosition {
 };
 
 static bool LinePatternClipPosition(const CKBYTE *vertex, CKDWORD formatFlags,
-                                    const CKFFLinePatternParams &params,
-                                    CKFFLineClipPosition &result)
+                                    const CKFFLinePatternParams &params, CKFFLineClipPosition &result)
 {
     if (formatFlags & CKFF_VF_POSITIONT) {
         float position[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         memcpy(position, vertex, sizeof(position));
         const double rhw = position[3] == 0.0f ? 1.0 : position[3];
         const double clipW = 1.0 / rhw;
-        result.X = ((position[0] + 0.5) * params.PositionTViewport[0] +
-                    params.PositionTViewport[2]) * clipW;
-        result.Y = ((position[1] + 0.5) * params.PositionTViewport[1] +
-                    params.PositionTViewport[3]) * clipW;
+        result.X =
+            ((position[0] + 0.5) * params.PositionTViewport[0] + params.PositionTViewport[2]) * clipW;
+        result.Y =
+            ((position[1] + 0.5) * params.PositionTViewport[1] + params.PositionTViewport[3]) * clipW;
         result.Z = position[2] * clipW;
         result.W = clipW;
     } else {
@@ -431,21 +408,17 @@ static bool LinePatternClipPosition(const CKBYTE *vertex, CKDWORD formatFlags,
         float clip[4];
         PointFillWorldPosition(vertex, formatFlags, params, worldPosition);
         PointFillTransform(params.ViewProjection, worldPosition, clip);
-        result.X = clip[0] * params.ClipScaleX +
-                   clip[3] * params.ClipOffsetX;
-        result.Y = clip[1] * params.ClipScaleY +
-                   clip[3] * params.ClipOffsetY;
+        result.X = clip[0] * params.ClipScaleX + clip[3] * params.ClipOffsetX;
+        result.Y = clip[1] * params.ClipScaleY + clip[3] * params.ClipOffsetY;
         result.Z = clip[2];
         result.W = clip[3];
     }
-    return std::isfinite(result.X) && std::isfinite(result.Y) &&
-           std::isfinite(result.Z) && std::isfinite(result.W);
+    return std::isfinite(result.X) && std::isfinite(result.Y) && std::isfinite(result.Z) &&
+           std::isfinite(result.W);
 }
 
-static bool ClipLinePatternSegment(const CKFFLineClipPosition &first,
-                                   const CKFFLineClipPosition &second,
-                                   bool depthClipEnabled,
-                                   double &enter, double &leave)
+static bool ClipLinePatternSegment(const CKFFLineClipPosition &first, const CKFFLineClipPosition &second,
+                                   bool depthClipEnabled, double &enter, double &leave)
 {
     const double planes[6][2] = {
         {first.X + first.W, second.X + second.W},
@@ -474,9 +447,8 @@ static bool ClipLinePatternSegment(const CKFFLineClipPosition &first,
     return enter <= leave;
 }
 
-static CKFFLineClipPosition InterpolateLineClipPosition(
-    const CKFFLineClipPosition &first,
-    const CKFFLineClipPosition &second, double t)
+static CKFFLineClipPosition InterpolateLineClipPosition(const CKFFLineClipPosition &first,
+                                                        const CKFFLineClipPosition &second, double t)
 {
     CKFFLineClipPosition result;
     result.X = first.X + (second.X - first.X) * t;
@@ -486,8 +458,7 @@ static CKFFLineClipPosition InterpolateLineClipPosition(
     return result;
 }
 
-static bool LinePatternScreenPosition(const CKFFLineClipPosition &clip,
-                                      const CKFFLinePatternParams &params,
+static bool LinePatternScreenPosition(const CKFFLineClipPosition &clip, const CKFFLinePatternParams &params,
                                       double &screenX, double &screenY)
 {
     if (clip.W <= 1.0e-12)
@@ -499,8 +470,7 @@ static bool LinePatternScreenPosition(const CKFFLineClipPosition &clip,
     return std::isfinite(screenX) && std::isfinite(screenY);
 }
 
-CKBOOL CKTransientGeometry::CullPointFilledTriangles(
-    const CKFFPointFillCullParams &params)
+CKBOOL CKTransientGeometry::CullPointFilledTriangles(const CKFFPointFillCullParams &params)
 {
     if (params.CullMode == VXCULL_NONE || m_VertexData.IsEmpty())
         return TRUE;
@@ -520,26 +490,23 @@ CKBOOL CKTransientGeometry::CullPointFilledTriangles(
         double x[3], y[3], w[3];
         for (int corner = 0; corner < 3; ++corner) {
             source[corner] = m_IndexCount
-                ? (m_Index32 ? ((const CKDWORD *)m_IndexData.Begin())[first + corner]
-                             : ((const CKWORD *)m_IndexData.Begin())[first + corner])
-                : first + corner;
+                                 ? (m_Index32 ? ((const CKDWORD *)m_IndexData.Begin())[first + corner]
+                                              : ((const CKWORD *)m_IndexData.Begin())[first + corner])
+                                 : first + corner;
             if (source[corner] >= m_VertexCount)
                 return FALSE;
-            if (!PointFillHomogeneousPosition(m_VertexData.Begin() +
-                source[corner] * m_VertexStride, m_FormatFlags, params,
-                x[corner], y[corner], w[corner]))
+            if (!PointFillHomogeneousPosition(m_VertexData.Begin() + source[corner] * m_VertexStride,
+                                              m_FormatFlags, params, x[corner], y[corner], w[corner]))
                 return FALSE;
         }
 
-        const double area = x[0] * (y[1] * w[2] - w[1] * y[2]) -
-                            y[0] * (x[1] * w[2] - w[1] * x[2]) +
+        const double area = x[0] * (y[1] * w[2] - w[1] * y[2]) - y[0] * (x[1] * w[2] - w[1] * x[2]) +
                             w[0] * (x[1] * y[2] - y[1] * x[2]);
         if (!std::isfinite(area))
             return FALSE;
         bool culled = area == 0.0;
         if (!culled) {
-            bool clockwise = (m_FormatFlags & CKFF_VF_POSITIONT)
-                ? area > 0.0 : area < 0.0;
+            bool clockwise = (m_FormatFlags & CKFF_VF_POSITIONT) ? area > 0.0 : area < 0.0;
             if (params.InverseWinding)
                 clockwise = !clockwise;
             culled = params.CullMode == VXCULL_CW ? clockwise : !clockwise;
@@ -548,8 +515,7 @@ CKBOOL CKTransientGeometry::CullPointFilledTriangles(
             continue;
         for (int corner = 0; corner < 3; ++corner) {
             memcpy(kept.Begin() + keptCount * m_VertexStride,
-                   m_VertexData.Begin() + source[corner] * m_VertexStride,
-                   m_VertexStride);
+                   m_VertexData.Begin() + source[corner] * m_VertexStride, m_VertexStride);
             if (trackSources)
                 keptSources[keptCount] = m_SourceVertexIndices[source[corner]];
             ++keptCount;
@@ -570,24 +536,22 @@ CKBOOL CKTransientGeometry::CullPointFilledTriangles(
     return TRUE;
 }
 
-CKBOOL CKTransientGeometry::ExpandPointFilledTriangles(
-    const CKFFPointSpriteParams &params, CKBOOL pointSprites,
-    const VxDrawPrimitiveData *sourceData)
+CKBOOL CKTransientGeometry::ExpandPointFilledTriangles(const CKFFPointSpriteParams &params,
+                                                       CKBOOL pointSprites,
+                                                       const VxDrawPrimitiveData *sourceData)
 {
     if (!sourceData || m_VertexData.IsEmpty() || m_VertexStride == 0)
         return FALSE;
-    if ((sourceData->Flags & CKRST_DP_PSIZE) != 0 &&
-        m_SourceVertexIndices.Size() != (int)m_VertexCount)
+    if ((sourceData->Flags & CKRST_DP_PSIZE) != 0 && m_SourceVertexIndices.Size() != (int)m_VertexCount)
         return FALSE;
 
     const CKDWORD elementCount = m_IndexCount ? m_IndexCount : m_VertexCount;
     const CKDWORD pointCount = elementCount / 3 * 3;
     const CKDWORD sourceStride = m_VertexStride;
-    const bool pointOffsetWeight =
-        params.BlendMode == CKFF_VERTEX_BLEND_TWEEN;
+    const bool pointOffsetWeight = params.BlendMode == CKFF_VERTEX_BLEND_TWEEN;
     const bool reusesPointOffsetAttribute = pointOffsetWeight
-        ? (m_FormatFlags & CKFF_VF_BLENDWEIGHT) != 0
-        : (m_FormatFlags & CKFF_VF_TWEENPOSITION) != 0;
+                                                ? (m_FormatFlags & CKFF_VF_BLENDWEIGHT) != 0
+                                                : (m_FormatFlags & CKFF_VF_TWEENPOSITION) != 0;
     CKDWORD pointOffset = sourceStride;
     if (reusesPointOffsetAttribute) {
         pointOffset = (m_FormatFlags & CKFF_VF_POSITIONT) ? 16u : 12u;
@@ -600,10 +564,8 @@ CKBOOL CKTransientGeometry::ExpandPointFilledTriangles(
                 pointOffset += 12;
         }
     }
-    const CKDWORD expandedStride = sourceStride +
-        (reusesPointOffsetAttribute ? 0u : 2u * sizeof(float));
-    if (pointCount == 0 || pointCount > 0x2aaaaaaau ||
-        pointCount > 0x7fffffffu / 4 / expandedStride)
+    const CKDWORD expandedStride = sourceStride + (reusesPointOffsetAttribute ? 0u : 2u * sizeof(float));
+    if (pointCount == 0 || pointCount > 0x2aaaaaaau || pointCount > 0x7fffffffu / 4 / expandedStride)
         return FALSE;
     const CKDWORD vertexCapacity = pointCount * 4;
     const CKBOOL index32 = vertexCapacity > 0x10000u ? TRUE : FALSE;
@@ -628,39 +590,35 @@ CKBOOL CKTransientGeometry::ExpandPointFilledTriangles(
         texcoordOffset += 12;
     if (m_FormatFlags & CKFF_VF_BLENDINDEX)
         texcoordOffset += 4;
-    static const float pointUV[4][2] = {
-        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}
-    };
+    static const float pointUV[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
 
     CKDWORD emitted = 0;
     for (CKDWORD point = 0; point < pointCount; ++point) {
         const CKDWORD vertexIndex = m_IndexCount
-            ? (m_Index32 ? ((const CKDWORD *)m_IndexData.Begin())[point]
-                         : ((const CKWORD *)m_IndexData.Begin())[point])
-            : point;
+                                        ? (m_Index32 ? ((const CKDWORD *)m_IndexData.Begin())[point]
+                                                     : ((const CKWORD *)m_IndexData.Begin())[point])
+                                        : point;
         if (vertexIndex >= m_VertexCount)
             return FALSE;
         const CKBYTE *source = m_VertexData.Begin() + vertexIndex * sourceStride;
-        const CKDWORD originalIndex = m_SourceVertexIndices.IsEmpty()
-            ? vertexIndex : m_SourceVertexIndices[vertexIndex];
+        const CKDWORD originalIndex =
+            m_SourceVertexIndices.IsEmpty() ? vertexIndex : m_SourceVertexIndices[vertexIndex];
         if (originalIndex >= (CKDWORD)sourceData->VertexCount)
             return FALSE;
-        const CKFFPointSpriteParams vertexParams = PointSpriteParamsForVertex(
-            sourceData, originalIndex, m_FormatFlags, params);
+        const CKFFPointSpriteParams vertexParams =
+            PointSpriteParamsForVertex(sourceData, originalIndex, m_FormatFlags, params);
 
         float center[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         memcpy(center, source, positionT ? 16 : 12);
         float pixelSize = 0.0f;
         if (positionT) {
-            pixelSize = ComputePointSpriteSizeForDistance(
-                vertexParams.Size, vertexParams.MinSize, vertexParams.MaxSize,
-                FALSE, vertexParams.ScaleA, vertexParams.ScaleB,
-                vertexParams.ScaleC, 0.0f);
+            pixelSize = ComputePointSpriteSizeForDistance(vertexParams.Size, vertexParams.MinSize,
+                                                          vertexParams.MaxSize, FALSE, vertexParams.ScaleA,
+                                                          vertexParams.ScaleB, vertexParams.ScaleC, 0.0f);
         } else {
             float worldPosition[4];
             float viewPosition[4];
-            PointFillWorldPosition(source, m_FormatFlags,
-                                   vertexParams, worldPosition);
+            PointFillWorldPosition(source, m_FormatFlags, vertexParams, worldPosition);
             PointFillTransform(vertexParams.View, worldPosition, viewPosition);
             const VxVector view(viewPosition[0], viewPosition[1], viewPosition[2]);
             pixelSize = ComputePointSpritePixelSize(view, vertexParams);
@@ -668,9 +626,7 @@ CKBOOL CKTransientGeometry::ExpandPointFilledTriangles(
 
         const CKDWORD base = emitted * 4;
         const float half = pixelSize * 0.5f;
-        const float pointOffsets[4][2] = {
-            {-half, -half}, {half, -half}, {half, half}, {-half, half}
-        };
+        const float pointOffsets[4][2] = {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
         for (int corner = 0; corner < 4; ++corner) {
             CKBYTE *dst = quads.Begin() + (base + corner) * expandedStride;
             memcpy(dst, source, sourceStride);
@@ -687,13 +643,20 @@ CKBOOL CKTransientGeometry::ExpandPointFilledTriangles(
         }
         if (index32) {
             CKDWORD *dst = (CKDWORD *)quadIndices.Begin() + emitted * 6;
-            dst[0] = base; dst[1] = base + 1; dst[2] = base + 2;
-            dst[3] = base; dst[4] = base + 2; dst[5] = base + 3;
+            dst[0] = base;
+            dst[1] = base + 1;
+            dst[2] = base + 2;
+            dst[3] = base;
+            dst[4] = base + 2;
+            dst[5] = base + 3;
         } else {
             CKWORD *dst = (CKWORD *)quadIndices.Begin() + emitted * 6;
-            dst[0] = (CKWORD)base; dst[1] = (CKWORD)(base + 1);
-            dst[2] = (CKWORD)(base + 2); dst[3] = (CKWORD)base;
-            dst[4] = (CKWORD)(base + 2); dst[5] = (CKWORD)(base + 3);
+            dst[0] = (CKWORD)base;
+            dst[1] = (CKWORD)(base + 1);
+            dst[2] = (CKWORD)(base + 2);
+            dst[3] = (CKWORD)base;
+            dst[4] = (CKWORD)(base + 2);
+            dst[5] = (CKWORD)(base + 3);
         }
         ++emitted;
     }
@@ -714,13 +677,12 @@ CKBOOL CKTransientGeometry::ExpandPointFilledTriangles(
     return TRUE;
 }
 
-CKBOOL CKTransientGeometry::ExpandPatternedLines(
-    VXPRIMITIVETYPE sourceType, CKBOOL wireframeTriangles,
-    const CKFFLinePatternParams &params)
+CKBOOL CKTransientGeometry::ExpandPatternedLines(VXPRIMITIVETYPE sourceType, CKBOOL wireframeTriangles,
+                                                 const CKFFLinePatternParams &params)
 {
     m_LinePatternSpans.Resize(0);
-    if (m_VertexData.IsEmpty() || m_VertexStride == 0 ||
-        params.TargetWidth <= 0.0f || params.TargetHeight <= 0.0f)
+    if (m_VertexData.IsEmpty() || m_VertexStride == 0 || params.TargetWidth <= 0.0f ||
+        params.TargetHeight <= 0.0f)
         return FALSE;
 
     const CKDWORD elementCount = m_IndexCount ? m_IndexCount : m_VertexCount;
@@ -738,11 +700,10 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
         return FALSE;
 
     const CKDWORD sourceStride = m_VertexStride;
-    const bool useWeight = (m_FormatFlags & CKFF_VF_POSITIONT) == 0 &&
-        params.BlendMode == CKFF_VERTEX_BLEND_TWEEN;
-    const bool reusesAttribute = useWeight
-        ? (m_FormatFlags & CKFF_VF_BLENDWEIGHT) != 0
-        : (m_FormatFlags & CKFF_VF_TWEENPOSITION) != 0;
+    const bool useWeight =
+        (m_FormatFlags & CKFF_VF_POSITIONT) == 0 && params.BlendMode == CKFF_VERTEX_BLEND_TWEEN;
+    const bool reusesAttribute = useWeight ? (m_FormatFlags & CKFF_VF_BLENDWEIGHT) != 0
+                                           : (m_FormatFlags & CKFF_VF_TWEENPOSITION) != 0;
     CKDWORD phaseOffset = sourceStride;
     if (reusesAttribute) {
         phaseOffset = (m_FormatFlags & CKFF_VF_POSITIONT) ? 16u : 12u;
@@ -755,8 +716,7 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
                 phaseOffset += 12u;
         }
     }
-    const CKDWORD expandedStride = sourceStride +
-        (reusesAttribute ? 0u : (CKDWORD)sizeof(float));
+    const CKDWORD expandedStride = sourceStride + (reusesAttribute ? 0u : (CKDWORD)sizeof(float));
     const CKDWORD expandedVertexCount = lineCount * 2u;
     if (expandedVertexCount > 0x7fffffffu / expandedStride)
         return FALSE;
@@ -767,9 +727,8 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
     auto elementIndex = [this](CKDWORD element) -> CKDWORD {
         if (!m_IndexCount)
             return element;
-        return m_Index32
-            ? ((const CKDWORD *)m_IndexData.Begin())[element]
-            : ((const CKWORD *)m_IndexData.Begin())[element];
+        return m_Index32 ? ((const CKDWORD *)m_IndexData.Begin())[element]
+                         : ((const CKWORD *)m_IndexData.Begin())[element];
     };
     CKDWORD emitted = 0;
     for (CKDWORD line = 0; line < lineCount; ++line) {
@@ -795,25 +754,20 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
         const CKBYTE *second = m_VertexData.Begin() + secondIndex * sourceStride;
 
         CKFFLineClipPosition firstClip, secondClip;
-        if (!LinePatternClipPosition(
-                first, m_FormatFlags, params, firstClip) ||
-            !LinePatternClipPosition(
-                second, m_FormatFlags, params, secondClip))
+        if (!LinePatternClipPosition(first, m_FormatFlags, params, firstClip) ||
+            !LinePatternClipPosition(second, m_FormatFlags, params, secondClip))
             return FALSE;
         double clipEnter = 0.0, clipLeave = 1.0;
-        const bool visible = ClipLinePatternSegment(
-            firstClip, secondClip, params.DepthClipEnabled != FALSE,
-            clipEnter, clipLeave);
+        const bool visible = ClipLinePatternSegment(firstClip, secondClip, params.DepthClipEnabled != FALSE,
+                                                    clipEnter, clipLeave);
         double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
         if (visible) {
             const CKFFLineClipPosition clippedFirst =
                 InterpolateLineClipPosition(firstClip, secondClip, clipEnter);
             const CKFFLineClipPosition clippedSecond =
                 InterpolateLineClipPosition(firstClip, secondClip, clipLeave);
-            if (!LinePatternScreenPosition(
-                    clippedFirst, params, x0, y0) ||
-                !LinePatternScreenPosition(
-                    clippedSecond, params, x1, y1))
+            if (!LinePatternScreenPosition(clippedFirst, params, x0, y0) ||
+                !LinePatternScreenPosition(clippedSecond, params, x1, y1))
                 return FALSE;
         }
         const double dx = x1 - x0;
@@ -834,7 +788,7 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
             bool enabled = false;
             if (pixel < lastPixel) {
                 const double phase = fabs((double)pixel + 0.5 - firstMajor) /
-                    (double)(params.RepeatFactor ? params.RepeatFactor : 1u);
+                                     (double)(params.RepeatFactor ? params.RepeatFactor : 1u);
                 const int bit = 15 - ((int)phase & 15);
                 enabled = (params.Pattern & (1u << bit)) != 0;
             }
@@ -860,8 +814,7 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
                 runStart = -1;
             }
         }
-        const double repeat =
-            (double)(params.RepeatFactor ? params.RepeatFactor : 1u);
+        const double repeat = (double)(params.RepeatFactor ? params.RepeatFactor : 1u);
         float firstPhase = 0.0f;
         float secondPhase = 0.0f;
         if (visible) {
@@ -870,20 +823,21 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
             // when an original endpoint lies on or behind the eye plane.
             if (xMajor) {
                 const double halfWidth = params.TargetWidth * 0.5;
-                firstPhase = (float)(phaseDirection *
-                    (halfWidth * firstClip.X +
-                     (halfWidth - firstMajor) * firstClip.W) / repeat);
-                secondPhase = (float)(phaseDirection *
-                    (halfWidth * secondClip.X +
-                     (halfWidth - firstMajor) * secondClip.W) / repeat);
+                firstPhase =
+                    (float)(phaseDirection *
+                            (halfWidth * firstClip.X + (halfWidth - firstMajor) * firstClip.W) / repeat);
+                secondPhase =
+                    (float)(phaseDirection *
+                            (halfWidth * secondClip.X + (halfWidth - firstMajor) * secondClip.W) / repeat);
             } else {
                 const double halfHeight = params.TargetHeight * 0.5;
-                firstPhase = (float)(phaseDirection *
-                    (-halfHeight * firstClip.Y +
-                     (halfHeight - firstMajor) * firstClip.W) / repeat);
-                secondPhase = (float)(phaseDirection *
-                    (-halfHeight * secondClip.Y +
-                     (halfHeight - firstMajor) * secondClip.W) / repeat);
+                firstPhase =
+                    (float)(phaseDirection *
+                            (-halfHeight * firstClip.Y + (halfHeight - firstMajor) * firstClip.W) / repeat);
+                secondPhase =
+                    (float)(phaseDirection *
+                            (-halfHeight * secondClip.Y + (halfHeight - firstMajor) * secondClip.W) /
+                            repeat);
             }
         }
 
@@ -911,13 +865,12 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(
     return TRUE;
 }
 
-CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
-    VXPRIMITIVETYPE sourceType, const CKFFLinePatternParams &params,
-    CKBOOL patterned)
+CKBOOL CKTransientGeometry::ExpandAntialiasedLines(VXPRIMITIVETYPE sourceType,
+                                                   const CKFFLinePatternParams &params, CKBOOL patterned)
 {
     m_LinePatternSpans.Resize(0);
-    if (m_VertexData.IsEmpty() || m_VertexStride == 0 ||
-        params.TargetWidth <= 0.0f || params.TargetHeight <= 0.0f)
+    if (m_VertexData.IsEmpty() || m_VertexStride == 0 || params.TargetWidth <= 0.0f ||
+        params.TargetHeight <= 0.0f)
         return FALSE;
 
     const CKDWORD elementCount = m_IndexCount ? m_IndexCount : m_VertexCount;
@@ -932,11 +885,10 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
         return FALSE;
 
     const CKDWORD sourceStride = m_VertexStride;
-    const bool useWeight = (m_FormatFlags & CKFF_VF_POSITIONT) == 0 &&
-        params.BlendMode == CKFF_VERTEX_BLEND_TWEEN;
-    const bool reusesAttribute = useWeight
-        ? (m_FormatFlags & CKFF_VF_BLENDWEIGHT) != 0
-        : (m_FormatFlags & CKFF_VF_TWEENPOSITION) != 0;
+    const bool useWeight =
+        (m_FormatFlags & CKFF_VF_POSITIONT) == 0 && params.BlendMode == CKFF_VERTEX_BLEND_TWEEN;
+    const bool reusesAttribute = useWeight ? (m_FormatFlags & CKFF_VF_BLENDWEIGHT) != 0
+                                           : (m_FormatFlags & CKFF_VF_TWEENPOSITION) != 0;
     CKDWORD auxiliaryOffset = sourceStride;
     if (reusesAttribute) {
         auxiliaryOffset = (m_FormatFlags & CKFF_VF_POSITIONT) ? 16u : 12u;
@@ -949,8 +901,7 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
                 auxiliaryOffset += 12u;
         }
     }
-    const CKDWORD expandedStride = sourceStride +
-        (reusesAttribute ? 0u : 3u * (CKDWORD)sizeof(float));
+    const CKDWORD expandedStride = sourceStride + (reusesAttribute ? 0u : 3u * (CKDWORD)sizeof(float));
     if (lineCount > 0x7fffffffu / 4u / expandedStride ||
         lineCount > 0x7fffffffu / 6u / (CKDWORD)sizeof(CKDWORD))
         return FALSE;
@@ -966,35 +917,28 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
     auto elementIndex = [this](CKDWORD element) -> CKDWORD {
         if (!m_IndexCount)
             return element;
-        return m_Index32
-            ? ((const CKDWORD *)m_IndexData.Begin())[element]
-            : ((const CKWORD *)m_IndexData.Begin())[element];
+        return m_Index32 ? ((const CKDWORD *)m_IndexData.Begin())[element]
+                         : ((const CKWORD *)m_IndexData.Begin())[element];
     };
 
     CKDWORD emitted = 0;
     for (CKDWORD line = 0; line < lineCount; ++line) {
-        const CKDWORD firstElement = sourceType == VX_LINELIST
-            ? line * 2u : line;
+        const CKDWORD firstElement = sourceType == VX_LINELIST ? line * 2u : line;
         const CKDWORD secondElement = firstElement + 1u;
         const CKDWORD firstIndex = elementIndex(firstElement);
         const CKDWORD secondIndex = elementIndex(secondElement);
         if (firstIndex >= m_VertexCount || secondIndex >= m_VertexCount)
             return FALSE;
-        const CKBYTE *first =
-            m_VertexData.Begin() + firstIndex * sourceStride;
-        const CKBYTE *second =
-            m_VertexData.Begin() + secondIndex * sourceStride;
+        const CKBYTE *first = m_VertexData.Begin() + firstIndex * sourceStride;
+        const CKBYTE *second = m_VertexData.Begin() + secondIndex * sourceStride;
 
         CKFFLineClipPosition firstClip, secondClip;
-        if (!LinePatternClipPosition(
-                first, m_FormatFlags, params, firstClip) ||
-            !LinePatternClipPosition(
-                second, m_FormatFlags, params, secondClip))
+        if (!LinePatternClipPosition(first, m_FormatFlags, params, firstClip) ||
+            !LinePatternClipPosition(second, m_FormatFlags, params, secondClip))
             return FALSE;
         double clipEnter = 0.0, clipLeave = 1.0;
-        if (!ClipLinePatternSegment(
-                firstClip, secondClip, params.DepthClipEnabled != FALSE,
-                clipEnter, clipLeave))
+        if (!ClipLinePatternSegment(firstClip, secondClip, params.DepthClipEnabled != FALSE, clipEnter,
+                                    clipLeave))
             continue;
         const CKFFLineClipPosition clippedFirst =
             InterpolateLineClipPosition(firstClip, secondClip, clipEnter);
@@ -1011,7 +955,7 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
         if (!(length > 1.0e-9) || !std::isfinite(length))
             continue;
         const float normalX = (float)(-dy / length);
-        const float normalY = (float)( dx / length);
+        const float normalY = (float)(dx / length);
 
         float firstPhase = 0.0f;
         float secondPhase = 0.0f;
@@ -1021,10 +965,8 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
             const double secondMajor = xMajor ? x1 : y1;
             const double majorLow = (std::min)(firstMajor, secondMajor);
             const double majorHigh = (std::max)(firstMajor, secondMajor);
-            const double phaseDirection =
-                secondMajor >= firstMajor ? 1.0 : -1.0;
-            const int majorLimit =
-                (int)(xMajor ? params.TargetWidth : params.TargetHeight);
+            const double phaseDirection = secondMajor >= firstMajor ? 1.0 : -1.0;
+            const int majorLimit = (int)(xMajor ? params.TargetWidth : params.TargetHeight);
             int firstPixel = (int)floor(majorLow - 1.0);
             int lastPixel = (int)ceil(majorHigh + 1.0);
             firstPixel = (std::max)(0, (std::min)(majorLimit, firstPixel));
@@ -1033,10 +975,8 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
             for (int pixel = firstPixel; pixel <= lastPixel; ++pixel) {
                 bool enabled = false;
                 if (pixel < lastPixel) {
-                    const double phase =
-                        fabs((double)pixel + 0.5 - firstMajor) /
-                        (double)(params.RepeatFactor
-                            ? params.RepeatFactor : 1u);
+                    const double phase = fabs((double)pixel + 0.5 - firstMajor) /
+                                         (double)(params.RepeatFactor ? params.RepeatFactor : 1u);
                     const int bit = 15 - ((int)phase & 15);
                     enabled = (params.Pattern & (1u << bit)) != 0;
                 }
@@ -1063,53 +1003,54 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
                 }
             }
 
-            const double repeat =
-                (double)(params.RepeatFactor ? params.RepeatFactor : 1u);
+            const double repeat = (double)(params.RepeatFactor ? params.RepeatFactor : 1u);
             if (xMajor) {
                 const double halfWidth = params.TargetWidth * 0.5;
-                firstPhase = (float)(phaseDirection *
-                    (halfWidth * firstClip.X +
-                     (halfWidth - firstMajor) * firstClip.W) / repeat);
-                secondPhase = (float)(phaseDirection *
-                    (halfWidth * secondClip.X +
-                     (halfWidth - firstMajor) * secondClip.W) / repeat);
+                firstPhase =
+                    (float)(phaseDirection *
+                            (halfWidth * firstClip.X + (halfWidth - firstMajor) * firstClip.W) / repeat);
+                secondPhase =
+                    (float)(phaseDirection *
+                            (halfWidth * secondClip.X + (halfWidth - firstMajor) * secondClip.W) / repeat);
             } else {
                 const double halfHeight = params.TargetHeight * 0.5;
-                firstPhase = (float)(phaseDirection *
-                    (-halfHeight * firstClip.Y +
-                     (halfHeight - firstMajor) * firstClip.W) / repeat);
-                secondPhase = (float)(phaseDirection *
-                    (-halfHeight * secondClip.Y +
-                     (halfHeight - firstMajor) * secondClip.W) / repeat);
+                firstPhase =
+                    (float)(phaseDirection *
+                            (-halfHeight * firstClip.Y + (halfHeight - firstMajor) * firstClip.W) / repeat);
+                secondPhase =
+                    (float)(phaseDirection *
+                            (-halfHeight * secondClip.Y + (halfHeight - firstMajor) * secondClip.W) /
+                            repeat);
             }
         }
 
         const CKDWORD base = emitted * 4u;
         const CKBYTE *sources[4] = {first, first, second, second};
-        const float phases[4] = {
-            firstPhase, firstPhase, secondPhase, secondPhase};
+        const float phases[4] = {firstPhase, firstPhase, secondPhase, secondPhase};
         const float offsets[4][2] = {
-            {-normalX, -normalY}, { normalX,  normalY},
-            { normalX,  normalY}, {-normalX, -normalY}
-        };
+            {-normalX, -normalY}, {normalX, normalY}, {normalX, normalY}, {-normalX, -normalY}};
         for (int corner = 0; corner < 4; ++corner) {
-            CKBYTE *dst = quads.Begin() +
-                (base + (CKDWORD)corner) * expandedStride;
+            CKBYTE *dst = quads.Begin() + (base + (CKDWORD)corner) * expandedStride;
             memcpy(dst, sources[corner], sourceStride);
-            float auxiliary[3] = {
-                offsets[corner][0], offsets[corner][1], phases[corner]};
+            float auxiliary[3] = {offsets[corner][0], offsets[corner][1], phases[corner]};
             memcpy(dst + auxiliaryOffset, auxiliary, sizeof(auxiliary));
         }
         if (index32) {
-            CKDWORD *dst =
-                (CKDWORD *)quadIndices.Begin() + emitted * 6u;
-            dst[0] = base; dst[1] = base + 1u; dst[2] = base + 2u;
-            dst[3] = base; dst[4] = base + 2u; dst[5] = base + 3u;
+            CKDWORD *dst = (CKDWORD *)quadIndices.Begin() + emitted * 6u;
+            dst[0] = base;
+            dst[1] = base + 1u;
+            dst[2] = base + 2u;
+            dst[3] = base;
+            dst[4] = base + 2u;
+            dst[5] = base + 3u;
         } else {
             CKWORD *dst = (CKWORD *)quadIndices.Begin() + emitted * 6u;
-            dst[0] = (CKWORD)base; dst[1] = (CKWORD)(base + 1u);
-            dst[2] = (CKWORD)(base + 2u); dst[3] = (CKWORD)base;
-            dst[4] = (CKWORD)(base + 2u); dst[5] = (CKWORD)(base + 3u);
+            dst[0] = (CKWORD)base;
+            dst[1] = (CKWORD)(base + 1u);
+            dst[2] = (CKWORD)(base + 2u);
+            dst[3] = (CKWORD)base;
+            dst[4] = (CKWORD)(base + 2u);
+            dst[5] = (CKWORD)(base + 3u);
         }
         ++emitted;
     }
@@ -1136,7 +1077,8 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(
     return TRUE;
 }
 
-void CKTransientGeometry::Clear() {
+void CKTransientGeometry::Clear()
+{
     m_VertexData.Resize(0);
     m_IndexData.Resize(0);
     m_SourceVertexIndices.Resize(0);
@@ -1150,25 +1092,18 @@ void CKTransientGeometry::Clear() {
     m_LastIndexBytes = 0;
 }
 
-CKBOOL CKTransientGeometry::Prepare(
-    VXPRIMITIVETYPE primType,
-    CKWORD *indices,
-    int indexCount,
-    VxDrawPrimitiveData *data,
-    CKDWORD wrapMode,
-    CKBOOL pointSprites,
-    const CKFFPointSpriteParams *pointParams,
-    const CKBYTE *texcoordComponentCounts,
-    const CKDWORD *wrapModes,
-    CKBOOL trackSourceIndices)
+CKBOOL CKTransientGeometry::Prepare(VXPRIMITIVETYPE primType, CKWORD *indices, int indexCount,
+                                    VxDrawPrimitiveData *data, CKDWORD wrapMode, CKBOOL pointSprites,
+                                    const CKFFPointSpriteParams *pointParams,
+                                    const CKBYTE *texcoordComponentCounts, const CKDWORD *wrapModes,
+                                    CKBOOL trackSourceIndices)
 {
     if (!data || data->VertexCount <= 0)
         return FALSE;
     Clear();
 
     // Determine vertex format from data
-    const CKDWORD formatFlags =
-        CKFFVertexLayout::DrawPrimitiveDataToFormatFlags(data);
+    const CKDWORD formatFlags = CKFFVertexLayout::DrawPrimitiveDataToFormatFlags(data);
 
     const CKDWORD stride = CKFFVertexLayout::ComputeStride(formatFlags);
     if (stride == 0)
@@ -1202,16 +1137,14 @@ CKBOOL CKTransientGeometry::Prepare(
             params.ViewportWidth = 1.0f;
             params.ViewportHeight = 1.0f;
         }
-        const CKDWORD pointCount = indices && indexCount > 0
-            ? (CKDWORD)indexCount : vertexCount;
+        const CKDWORD pointCount = indices && indexCount > 0 ? (CKDWORD)indexCount : vertexCount;
         if (pointCount > 0x2aaaaaaau)
             return FALSE;
         const CKDWORD spriteIndexCount = pointCount * 6;
         const CKDWORD spriteVertexCount = pointCount * 4;
         const CKBOOL index32 = spriteVertexCount > 0x10000u ? TRUE : FALSE;
         const CKDWORD indexSize = index32 ? 4u : 2u;
-        if (spriteVertexCount > 0x7fffffffu / stride ||
-            spriteIndexCount > 0x7fffffffu / indexSize)
+        if (spriteVertexCount > 0x7fffffffu / stride || spriteIndexCount > 0x7fffffffu / indexSize)
             return FALSE;
         m_VertexCount = spriteVertexCount;
         m_IndexCount = spriteIndexCount;
@@ -1232,16 +1165,11 @@ CKBOOL CKTransientGeometry::Prepare(
         VxVector cameraRightLocal = TransformDirection(cameraRightWorld, invWorld);
         VxVector cameraUpLocal = TransformDirection(cameraUpWorld, invWorld);
 
-        const float uv[4][2] = {
-            {0.0f, 0.0f},
-            {1.0f, 0.0f},
-            {1.0f, 1.0f},
-            {0.0f, 1.0f}
-        };
+        const float uv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
         for (CKDWORD i = 0; i < pointCount; ++i) {
             const CKDWORD srcIndex = indices && indexCount > 0 ? indices[i] : i;
-            const CKFFPointSpriteParams vertexParams = PointSpriteParamsForVertex(
-                data, srcIndex, formatFlags, params);
+            const CKFFPointSpriteParams vertexParams =
+                PointSpriteParamsForVertex(data, srcIndex, formatFlags, params);
             float pointTexcoords[4][CKFF_MAX_TEXTURE_STAGES][4] = {};
             if (pointSprites) {
                 for (int corner = 0; corner < 4; ++corner) {
@@ -1251,32 +1179,26 @@ CKBOOL CKTransientGeometry::Prepare(
                     }
                 }
             }
-            const CKBYTE *src = (const CKBYTE *)data->PositionPtr +
-                                srcIndex * data->PositionStride;
+            const CKBYTE *src = (const CKBYTE *)data->PositionPtr + srcIndex * data->PositionStride;
             float pos3[4] = {};
             if (formatFlags & CKFF_VF_POSITIONT) {
                 memcpy(pos3, src, 16);
                 const float x = pos3[0];
                 const float y = pos3[1];
                 const VxVector center(x, y, pos3[2]);
-                const float half = ComputePointSpriteSizeForDistance(
-                    vertexParams.Size, vertexParams.MinSize, vertexParams.MaxSize,
-                    FALSE, vertexParams.ScaleA, vertexParams.ScaleB,
-                    vertexParams.ScaleC, 0.0f) * 0.5f;
-                float corners[4][4] = {
-                    {x - half, y - half, pos3[2], pos3[3]},
-                    {x + half, y - half, pos3[2], pos3[3]},
-                    {x + half, y + half, pos3[2], pos3[3]},
-                    {x - half, y + half, pos3[2], pos3[3]}
-                };
+                const float half =
+                    ComputePointSpriteSizeForDistance(vertexParams.Size, vertexParams.MinSize,
+                                                      vertexParams.MaxSize, FALSE, vertexParams.ScaleA,
+                                                      vertexParams.ScaleB, vertexParams.ScaleC, 0.0f) *
+                    0.5f;
+                float corners[4][4] = {{x - half, y - half, pos3[2], pos3[3]},
+                                       {x + half, y - half, pos3[2], pos3[3]},
+                                       {x + half, y + half, pos3[2], pos3[3]},
+                                       {x - half, y + half, pos3[2], pos3[3]}};
                 for (int j = 0; j < 4; ++j)
-                    InterleaveVertex(vertexData, stride, i * 4 + j, srcIndex,
-                                     formatFlags, data,
-                                     nullptr, corners[j],
-                                     texcoordComponentCounts,
-                                     pointSprites
-                                         ? &pointTexcoords[j][0][0]
-                                         : nullptr);
+                    InterleaveVertex(vertexData, stride, i * 4 + j, srcIndex, formatFlags, data, nullptr,
+                                     corners[j], texcoordComponentCounts,
+                                     pointSprites ? &pointTexcoords[j][0][0] : nullptr);
             } else {
                 memcpy(pos3, src, 12);
                 const VxVector center(pos3[0], pos3[1], pos3[2]);
@@ -1290,38 +1212,28 @@ CKBOOL CKTransientGeometry::Prepare(
                     clipW = 1.0f;
                 const float projectionX = fabsf(vertexParams.Projection[0][0]);
                 const float projectionY = fabsf(vertexParams.Projection[1][1]);
-                const float viewportWidth = vertexParams.ViewportWidth > 0.0f
-                    ? vertexParams.ViewportWidth : 1.0f;
-                const float viewportHeight = vertexParams.ViewportHeight > 0.0f
-                    ? vertexParams.ViewportHeight : 1.0f;
+                const float viewportWidth =
+                    vertexParams.ViewportWidth > 0.0f ? vertexParams.ViewportWidth : 1.0f;
+                const float viewportHeight =
+                    vertexParams.ViewportHeight > 0.0f ? vertexParams.ViewportHeight : 1.0f;
                 const float halfX = projectionX > 0.000001f
-                    ? pixelSize * clipW / (viewportWidth * projectionX)
-                    : pixelSize * 0.5f;
+                                        ? pixelSize * clipW / (viewportWidth * projectionX)
+                                        : pixelSize * 0.5f;
                 const float halfY = projectionY > 0.000001f
-                    ? pixelSize * clipW / (viewportHeight * projectionY)
-                    : pixelSize * 0.5f;
+                                        ? pixelSize * clipW / (viewportHeight * projectionY)
+                                        : pixelSize * 0.5f;
                 const VxVector right = cameraRightLocal * halfX;
                 const VxVector up = cameraUpLocal * halfY;
-                VxVector cornerVecs[4] = {
-                    center - right - up,
-                    center + right - up,
-                    center + right + up,
-                    center - right + up
-                };
-                float corners[4][3] = {
-                    {cornerVecs[0].x, cornerVecs[0].y, cornerVecs[0].z},
-                    {cornerVecs[1].x, cornerVecs[1].y, cornerVecs[1].z},
-                    {cornerVecs[2].x, cornerVecs[2].y, cornerVecs[2].z},
-                    {cornerVecs[3].x, cornerVecs[3].y, cornerVecs[3].z}
-                };
+                VxVector cornerVecs[4] = {center - right - up, center + right - up, center + right + up,
+                                          center - right + up};
+                float corners[4][3] = {{cornerVecs[0].x, cornerVecs[0].y, cornerVecs[0].z},
+                                       {cornerVecs[1].x, cornerVecs[1].y, cornerVecs[1].z},
+                                       {cornerVecs[2].x, cornerVecs[2].y, cornerVecs[2].z},
+                                       {cornerVecs[3].x, cornerVecs[3].y, cornerVecs[3].z}};
                 for (int j = 0; j < 4; ++j)
-                    InterleaveVertex(vertexData, stride, i * 4 + j, srcIndex,
-                                     formatFlags, data,
-                                     nullptr, corners[j],
-                                     texcoordComponentCounts,
-                                     pointSprites
-                                         ? &pointTexcoords[j][0][0]
-                                         : nullptr);
+                    InterleaveVertex(vertexData, stride, i * 4 + j, srcIndex, formatFlags, data, nullptr,
+                                     corners[j], texcoordComponentCounts,
+                                     pointSprites ? &pointTexcoords[j][0][0] : nullptr);
             }
 
             const CKDWORD base = i * 4;
@@ -1344,9 +1256,7 @@ CKBOOL CKTransientGeometry::Prepare(
             }
         }
 
-        CK_FRAME_COST_ADD_TRANSIENT_PREPARE(m_LastVertexBytes,
-                                                  m_LastIndexBytes,
-                                                  FALSE);
+        CK_FRAME_COST_ADD_TRANSIENT_PREPARE(m_LastVertexBytes, m_LastIndexBytes, FALSE);
         return TRUE;
     }
 
@@ -1360,9 +1270,7 @@ CKBOOL CKTransientGeometry::Prepare(
         for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
             if ((formatFlags & CKFF_VF_TEXCOORD(stage)) == 0)
                 continue;
-            const void *texcoord = stage == 0
-                ? data->TexCoordPtr
-                : data->TexCoordPtrs[stage - 1];
+            const void *texcoord = stage == 0 ? data->TexCoordPtr : data->TexCoordPtrs[stage - 1];
             if ((activeWrapModes[stage] & VXWRAP_MASK) != 0 && texcoord) {
                 wrapTexcoords = true;
                 break;
@@ -1372,8 +1280,7 @@ CKBOOL CKTransientGeometry::Prepare(
 
     if (wrapTexcoords) {
         int srcCount = (indices && indexCount > 0) ? indexCount : (int)vertexCount;
-        const int primitiveVertexCount =
-            (primType == VX_LINELIST || primType == VX_LINESTRIP) ? 2 : 3;
+        const int primitiveVertexCount = (primType == VX_LINELIST || primType == VX_LINESTRIP) ? 2 : 3;
         if (srcCount < primitiveVertexCount)
             return FALSE;
 
@@ -1449,38 +1356,32 @@ CKBOOL CKTransientGeometry::Prepare(
             for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
                 if ((formatFlags & CKFF_VF_TEXCOORD(stage)) == 0)
                     continue;
-                const CKDWORD componentCount = TexcoordComponentCount(
-                    texcoordComponentCounts, stage);
+                const CKDWORD componentCount = TexcoordComponentCount(texcoordComponentCounts, stage);
                 float stageTexcoords[3][4];
                 for (int j = 0; j < primitiveVertexCount; ++j) {
-                    ReadTexcoord(data, stage, primitiveIndices[i + j],
-                                 componentCount, stageTexcoords[j]);
+                    ReadTexcoord(data, stage, primitiveIndices[i + j], componentCount, stageTexcoords[j]);
                 }
-                AdjustPrimitiveWrapTexcoords(stageTexcoords, primitiveVertexCount,
-                                             activeWrapModes[stage], componentCount);
+                AdjustPrimitiveWrapTexcoords(stageTexcoords, primitiveVertexCount, activeWrapModes[stage],
+                                             componentCount);
                 for (int j = 0; j < primitiveVertexCount; ++j)
                     memcpy(texcoords[j][stage], stageTexcoords[j], sizeof(stageTexcoords[j]));
             }
             for (int j = 0; j < primitiveVertexCount; ++j) {
-                InterleaveVertex(vertexData, stride, (CKDWORD)(i + j), primitiveIndices[i + j],
-                                  formatFlags, data, nullptr, nullptr, texcoordComponentCounts,
-                                  &texcoords[j][0][0]);
+                InterleaveVertex(vertexData, stride, (CKDWORD)(i + j), primitiveIndices[i + j], formatFlags,
+                                 data, nullptr, nullptr, texcoordComponentCounts, &texcoords[j][0][0]);
                 if (trackSourceIndices)
                     m_SourceVertexIndices[i + j] = primitiveIndices[i + j];
             }
         }
 
-        CK_FRAME_COST_ADD_TRANSIENT_PREPARE(m_LastVertexBytes,
-                                                  m_LastIndexBytes,
-                                                  primType == VX_TRIANGLEFAN ||
-                                                  primType == VX_TRIANGLESTRIP);
+        CK_FRAME_COST_ADD_TRANSIENT_PREPARE(m_LastVertexBytes, m_LastIndexBytes,
+                                            primType == VX_TRIANGLEFAN || primType == VX_TRIANGLESTRIP);
         return TRUE;
     }
 
     CKDWORD transientIndexCount = 0;
     if (primType == VX_TRIANGLEFAN || primType == VX_TRIANGLESTRIP) {
-        const int srcCount = (indices && indexCount > 0)
-            ? indexCount : (int)vertexCount;
+        const int srcCount = (indices && indexCount > 0) ? indexCount : (int)vertexCount;
         const int maxTriListIndices = (srcCount - 2) * 3;
         if (maxTriListIndices <= 0)
             return FALSE;
@@ -1500,8 +1401,8 @@ CKBOOL CKTransientGeometry::Prepare(
             m_SourceVertexIndices[i] = i;
     }
 
-    InterleaveVertices(m_VertexData.Begin(), stride, vertexCount, formatFlags,
-                       data, texcoordComponentCounts);
+    InterleaveVertices(m_VertexData.Begin(), stride, vertexCount, formatFlags, data,
+                       texcoordComponentCounts);
 
     // Handle indices and topology conversion
     if (primType == VX_TRIANGLEFAN || primType == VX_TRIANGLESTRIP) {
@@ -1516,8 +1417,7 @@ CKBOOL CKTransientGeometry::Prepare(
         m_IndexData.Resize((int)m_LastIndexBytes);
 
         if (indices && indexCount > 0) {
-            ConvertPrimitiveToTriangleList(primType, indices, srcCount,
-                                           (CKWORD *)m_IndexData.Begin());
+            ConvertPrimitiveToTriangleList(primType, indices, srcCount, (CKWORD *)m_IndexData.Begin());
         } else {
             // Generate sequential indices for non-indexed fan/strip
             m_TempIndices.Resize(srcCount);
@@ -1537,17 +1437,14 @@ CKBOOL CKTransientGeometry::Prepare(
         memcpy(m_IndexData.Begin(), indices, m_LastIndexBytes);
     }
 
-    CK_FRAME_COST_ADD_TRANSIENT_PREPARE(m_LastVertexBytes,
-                                              m_LastIndexBytes,
-                                              primType == VX_TRIANGLEFAN ||
-                                              primType == VX_TRIANGLESTRIP);
+    CK_FRAME_COST_ADD_TRANSIENT_PREPARE(m_LastVertexBytes, m_LastIndexBytes,
+                                        primType == VX_TRIANGLEFAN || primType == VX_TRIANGLESTRIP);
     return TRUE;
 }
 
-void CKTransientGeometry::InterleaveVertices(
-    void *dst, CKDWORD stride, CKDWORD vertexCount,
-    CKDWORD formatFlags, VxDrawPrimitiveData *data,
-    const CKBYTE *texcoordComponentCounts)
+void CKTransientGeometry::InterleaveVertices(void *dst, CKDWORD stride, CKDWORD vertexCount,
+                                             CKDWORD formatFlags, VxDrawPrimitiveData *data,
+                                             const CKBYTE *texcoordComponentCounts)
 {
     CKRE_PROFILE_SCOPE("CKRE.FFP.Interleave");
 
@@ -1560,8 +1457,7 @@ void CKTransientGeometry::InterleaveVertices(
     const bool positionNormal = formatFlags == (common | CKFF_VF_POSITION | CKFF_VF_NORMAL);
     const bool positionT = formatFlags == (common | CKFF_VF_POSITIONT);
     if (data && (position3 || positionNormal || positionT)) {
-        const CKDWORD texcoordComponentCount =
-            TexcoordComponentCount(texcoordComponentCounts, 0);
+        const CKDWORD texcoordComponentCount = TexcoordComponentCount(texcoordComponentCounts, 0);
         const CKDWORD texcoordBytes = texcoordComponentCount * sizeof(float);
         const CKDWORD positionBytes = positionT ? 16 : 12;
         const CKDWORD normalOffset = positionBytes;
@@ -1573,19 +1469,21 @@ void CKTransientGeometry::InterleaveVertices(
         const float defaultNormal[3] = {0.0f, 0.0f, 1.0f};
         const float defaultTexcoord[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         const CKBYTE *positions = data->PositionPtr
-            ? (const CKBYTE *)data->PositionPtr
-            : (const CKBYTE *)(positionT ? (const void *)defaultPositionT : (const void *)defaultPosition3);
+                                      ? (const CKBYTE *)data->PositionPtr
+                                      : (const CKBYTE *)(positionT ? (const void *)defaultPositionT
+                                                                   : (const void *)defaultPosition3);
         const CKDWORD positionStride = data->PositionPtr ? data->PositionStride : 0;
-        const CKBYTE *normals = data->NormalPtr
-            ? (const CKBYTE *)data->NormalPtr : (const CKBYTE *)defaultNormal;
+        const CKBYTE *normals =
+            data->NormalPtr ? (const CKBYTE *)data->NormalPtr : (const CKBYTE *)defaultNormal;
         const CKDWORD normalStride = data->NormalPtr ? data->NormalStride : 0;
-        const CKBYTE *texcoords = data->TexCoordPtr
-            ? (const CKBYTE *)data->TexCoordPtr : (const CKBYTE *)defaultTexcoord;
+        const CKBYTE *texcoords =
+            data->TexCoordPtr ? (const CKBYTE *)data->TexCoordPtr : (const CKBYTE *)defaultTexcoord;
         const CKDWORD texcoordStride = data->TexCoordPtr ? data->TexCoordStride : 0;
-        const CKBYTE *colors = (data->Flags & CKRST_DP_DIFFUSE) && data->ColorPtr
-            ? (const CKBYTE *)data->ColorPtr : nullptr;
+        const CKBYTE *colors =
+            (data->Flags & CKRST_DP_DIFFUSE) && data->ColorPtr ? (const CKBYTE *)data->ColorPtr : nullptr;
         const CKBYTE *specular = (data->Flags & CKRST_DP_SPECULAR) && data->SpecularColorPtr
-            ? (const CKBYTE *)data->SpecularColorPtr : nullptr;
+                                     ? (const CKBYTE *)data->SpecularColorPtr
+                                     : nullptr;
         const CKDWORD defaultSpecular = positionT ? 0xFF000000u : 0x00000000u;
         CKBYTE *out = (CKBYTE *)dst;
         if (texcoordComponentCount == 2) {
@@ -1613,8 +1511,10 @@ void CKTransientGeometry::InterleaveVertices(
                 positions += positionStride;
                 normals += normalStride;
                 texcoords += texcoordStride;
-                if (colors) colors += data->ColorStride;
-                if (specular) specular += data->SpecularColorStride;
+                if (colors)
+                    colors += data->ColorStride;
+                if (specular)
+                    specular += data->SpecularColorStride;
             }
             return;
         }
@@ -1625,8 +1525,7 @@ void CKTransientGeometry::InterleaveVertices(
                 memcpy(out + normalOffset, normals, 12);
             memcpy(out + texcoordOffset, texcoords, texcoordBytes);
             if (texcoordBytes < 16)
-                memset(out + texcoordOffset + texcoordBytes, 0,
-                       16 - texcoordBytes);
+                memset(out + texcoordOffset + texcoordBytes, 0, 16 - texcoordBytes);
 
             CKDWORD color0 = 0xFFFFFFFFu;
             if (colors) {
@@ -1645,8 +1544,10 @@ void CKTransientGeometry::InterleaveVertices(
             positions += positionStride;
             normals += normalStride;
             texcoords += texcoordStride;
-            if (colors) colors += data->ColorStride;
-            if (specular) specular += data->SpecularColorStride;
+            if (colors)
+                colors += data->ColorStride;
+            if (specular)
+                specular += data->SpecularColorStride;
         }
         return;
     }
@@ -1655,26 +1556,28 @@ void CKTransientGeometry::InterleaveVertices(
     }
 }
 
-void CKTransientGeometry::AdjustTriangleWrapTexcoords(float uv[3][2], CKDWORD wrapMode) {
+void CKTransientGeometry::AdjustTriangleWrapTexcoords(float uv[3][2], CKDWORD wrapMode)
+{
     CKRSTAdjustTriangleWrapTexcoords(uv, wrapMode);
 }
 
-void CKTransientGeometry::AdjustTriangleWrapTexcoords(float texcoords[3][4],
-                                                       CKDWORD wrapMode,
-                                                       CKDWORD componentCount) {
+void CKTransientGeometry::AdjustTriangleWrapTexcoords(float texcoords[3][4], CKDWORD wrapMode,
+                                                      CKDWORD componentCount)
+{
     AdjustPrimitiveWrapTexcoords(texcoords, 3, wrapMode, componentCount);
 }
 
-int CKTransientGeometry::ConvertToTriangleList(
-    VXPRIMITIVETYPE srcType, CKWORD *srcIndices, int srcCount, CKWORD *dst)
+int CKTransientGeometry::ConvertToTriangleList(VXPRIMITIVETYPE srcType, CKWORD *srcIndices, int srcCount,
+                                               CKWORD *dst)
 {
     return ConvertPrimitiveToTriangleList(srcType, srcIndices, srcCount, dst);
 }
 
-int CKTransientGeometry::ConvertPrimitiveToTriangleList(
-    VXPRIMITIVETYPE srcType, CKWORD *srcIndices, int srcCount, CKWORD *dst)
+int CKTransientGeometry::ConvertPrimitiveToTriangleList(VXPRIMITIVETYPE srcType, CKWORD *srcIndices,
+                                                        int srcCount, CKWORD *dst)
 {
-    if (srcCount < 3) return 0;
+    if (srcCount < 3)
+        return 0;
 
     int outCount = 0;
 

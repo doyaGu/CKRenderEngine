@@ -5,13 +5,21 @@
 namespace {
 using S = std::string;
 using std::to_string;
-S Type(CKJitType type, bool u = false) {
+
+S Type(CKJitType type, bool u = false)
+{
     S scalar = u ? "u32" : CKJitIsBool(type) ? "bool" : CKJitIsInt(type) ? "i32" : "f32";
     unsigned width = CKJitComponentCount(type);
     return width == 1 ? scalar : "vec" + to_string(width) + "<" + scalar + ">";
 }
-S V(unsigned i) { return "n" + to_string(i); }
-S Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows) {
+
+S V(unsigned i)
+{
+    return "n" + to_string(i);
+}
+
+S Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
+{
     const auto *op = n.Operands, *imm = n.Imm;
     S a = V(op[0]), b = V(op[1]), c = V(op[2]), t = Type(n.Type);
     unsigned w = CKJitComponentCount(n.Type);
@@ -159,7 +167,8 @@ S Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows) {
 
 // Region results need storage in the enclosing scope. Commit loop carries in
 // parallel so that a subsequent result can still reference the previous value.
-bool Body(const CKJitShader &s, const uint32_t *rows, S &out) {
+bool Body(const CKJitShader &s, const uint32_t *rows, S &out)
+{
     const auto &nodes = s.Nodes;
     std::vector<int> ends(nodes.Size());
     for (int i = 0; i < nodes.Size(); ++i) {
@@ -186,10 +195,11 @@ bool Body(const CKJitShader &s, const uint32_t *rows, S &out) {
             if (n.Op == CKJIT_OP_IF)
                 out += "if (" + V(a) + "){\n";
             else
-                out += "for(var " + k + "=0;" + k + "<min(" + V(a) + "," + to_string(n.Imm[0]) + ");" + k + "++){\n";
+                out += "for(var " + k + "=0;" + k + "<min(" + V(a) + "," + to_string(n.Imm[0]) + ");" + k +
+                       "++){\n";
         } else if (n.Op == CKJIT_OP_ELSE || n.Op == CKJIT_OP_ENDIF) {
-            for (int j = (n.Op == CKJIT_OP_ELSE ? ends[a] : i) + 1; j < nodes.Size() && nodes[j].Op == CKJIT_OP_PHI;
-                 ++j)
+            for (int j = (n.Op == CKJIT_OP_ELSE ? ends[a] : i) + 1;
+                 j < nodes.Size() && nodes[j].Op == CKJIT_OP_PHI; ++j)
                 out += V(j) + "=" + V(nodes[j].Operands[n.Op == CKJIT_OP_ENDIF]) + ";\n";
             out += n.Op == CKJIT_OP_ELSE ? "}else{\n" : "}\n";
         } else if (n.Op == CKJIT_OP_CARRY) {
@@ -216,7 +226,8 @@ bool Body(const CKJitShader &s, const uint32_t *rows, S &out) {
 }
 } // namespace
 
-bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, CKJitWGSLLayout &l, S &src) {
+bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, CKJitWGSLLayout &l, S &src)
+{
     if (!CKJitVerify(vs) || !CKJitVerify(fs))
         return false;
     l.totalRows = l.textures = l.samplers = 0;
@@ -327,8 +338,9 @@ bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, C
                     init += (a.Scalar == CKJIT_INPUT_UINT ? "i32(" : "f32(") + name +
                             (size > 1 ? "." + S(1, "xyzw"[j]) : "") + "),";
                 else
-                    init += a.Scalar == CKJIT_INPUT_UINT ? "0,"
-                                                         : to_string(size ? float(j == 3) : l.defaults[index][j]) + ",";
+                    init += a.Scalar == CKJIT_INPUT_UINT
+                                ? "0,"
+                                : to_string(size ? float(j == 3) : l.defaults[index][j]) + ",";
             }
             init += ");\n";
         }

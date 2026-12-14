@@ -6,13 +6,12 @@
 
 namespace {
 
-void CKNullInitializeDriverCaps(
-    XArray<VxDisplayMode> &displayModes,
-    XClassArray<CKTextureDesc> &textureFormats,
-    CKRasterizerNativeCapsDesc &caps)
+void CKNullInitializeDriverCaps(XArray<VxDisplayMode> &displayModes,
+                                XClassArray<CKTextureDesc> &textureFormats,
+                                CKRasterizerNativeCapsDesc &caps)
 {
     static const int resolutions[][2] = {
-        {640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 960},
+        {640, 480},   {800, 600},  {1024, 768}, {1280, 720},  {1280, 960},
         {1280, 1024}, {1366, 768}, {1600, 900}, {1920, 1080},
     };
     static const int bpps[] = {16, 32};
@@ -48,15 +47,11 @@ public:
     explicit CKNullRasterizerDriver(CKRasterizer *owner)
         : CKRasterizerDriver(owner, 0, "NULL Rasterizer", FALSE, CKRasterizerBackend::Null)
     {
-        CKNullInitializeDriverCaps(
-            m_DisplayModes, m_TextureFormats, m_NativeCaps);
+        CKNullInitializeDriverCaps(m_DisplayModes, m_TextureFormats, m_NativeCaps);
         m_CapsFinal = TRUE;
     }
 
-    ~CKNullRasterizerDriver() override
-    {
-        DestroyContexts();
-    }
+    ~CKNullRasterizerDriver() override { DestroyContexts(); }
 
     CKRasterizerContext *CreateContext() override
     {
@@ -75,8 +70,7 @@ public:
         if (GetDriverCount() != 0)
             return TRUE;
         CKRasterizer::Start(appWindow);
-        CKNullRasterizerDriver *driver =
-            new (std::nothrow) CKNullRasterizerDriver(this);
+        CKNullRasterizerDriver *driver = new (std::nothrow) CKNullRasterizerDriver(this);
         if (!driver)
             return FALSE;
         AddDriver(driver);

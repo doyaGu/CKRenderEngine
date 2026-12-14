@@ -5,8 +5,8 @@
 
 CKSdlGpuPresentStage::CKSdlGpuPresentStage()
     : m_Context(nullptr), m_ReadbackTexture(0), m_ReadbackWidth(0), m_ReadbackHeight(0),
-      m_ShaderFormat(CKRST_SHADER_FORMAT_UNKNOWN),
-      m_ShaderProfile(CKRST_SHADER_PROFILE_UNKNOWN) {}
+      m_ShaderFormat(CKRST_SHADER_FORMAT_UNKNOWN), m_ShaderProfile(CKRST_SHADER_PROFILE_UNKNOWN)
+{}
 
 CKSdlGpuPresentStage::~CKSdlGpuPresentStage()
 {
@@ -35,7 +35,8 @@ CKBOOL CKSdlGpuPresentStage::EnsureSceneTarget(CKDWORD width, CKDWORD height, CK
         return FALSE;
     if (samples <= 1)
         samples = 0;
-    if (m_Scene.IsActive() && m_Scene.Width == width && m_Scene.Height == height && m_Scene.Samples == samples)
+    if (m_Scene.IsActive() && m_Scene.Width == width && m_Scene.Height == height &&
+        m_Scene.Samples == samples)
         return TRUE;
     DestroyTarget(m_Scene);
     return CreateTarget(m_Scene, width, height, samples);
@@ -54,8 +55,7 @@ CKBOOL CKSdlGpuPresentStage::EnsureNativeTarget(CKDWORD width, CKDWORD height)
     return CreateTarget(m_Native, width, height, 0);
 }
 
-CKBOOL CKSdlGpuPresentStage::SetNativeTargetTexture(CKDWORD texture, CKDWORD width,
-                                                    CKDWORD height)
+CKBOOL CKSdlGpuPresentStage::SetNativeTargetTexture(CKDWORD texture, CKDWORD width, CKDWORD height)
 {
     if (!m_Context)
         return FALSE;
@@ -118,8 +118,7 @@ CKDWORD CKSdlGpuPresentStage::AcquireReadbackTexture(CKDWORD width, CKDWORD heig
     desc.MipMapCount = 1;
     desc.Depth = 1;
     desc.Flags = CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA |
-                 CKRST_TEXTURE_RENDERTARGET | CKRST_TEXTURE_BLIT_DST |
-                 CKRST_TEXTURE_READBACK;
+                 CKRST_TEXTURE_RENDERTARGET | CKRST_TEXTURE_BLIT_DST | CKRST_TEXTURE_READBACK;
     if (m_Context->CreateTexture(&desc, nullptr, &m_ReadbackTexture) != CK_OK) {
         m_ReadbackTexture = 0;
         return 0;
@@ -138,7 +137,7 @@ void CKSdlGpuPresentStage::DestroyReadbackTexture()
 }
 
 CKBOOL CKSdlGpuPresentStage::CreateTarget(CKSdlGpuPresentTarget &target, CKDWORD width, CKDWORD height,
-                                       CKDWORD samples)
+                                          CKDWORD samples)
 {
     target = CKSdlGpuPresentTarget();
     const CKDWORD msaaFlag = CKRSTTextureMSAAFlag(samples);
@@ -151,8 +150,8 @@ CKBOOL CKSdlGpuPresentStage::CreateTarget(CKSdlGpuPresentTarget &target, CKDWORD
     colorDesc.Format.Height = (int)height;
     colorDesc.MipMapCount = 1;
     colorDesc.Depth = 1;
-    colorDesc.Flags = CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB |
-                      CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_RENDERTARGET | msaaFlag;
+    colorDesc.Flags = CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA |
+                      CKRST_TEXTURE_RENDERTARGET | msaaFlag;
     if (m_Context->CreateTexture(&colorDesc, nullptr, &target.ColorTexture) != CK_OK)
         return FALSE;
     target.OwnsColor = TRUE;
@@ -163,9 +162,8 @@ CKBOOL CKSdlGpuPresentStage::CreateTarget(CKSdlGpuPresentTarget &target, CKDWORD
     return TRUE;
 }
 
-CKBOOL CKSdlGpuPresentStage::CreateTargetAttachments(CKSdlGpuPresentTarget &target,
-                                                     CKDWORD width, CKDWORD height,
-                                                     CKDWORD samples)
+CKBOOL CKSdlGpuPresentStage::CreateTargetAttachments(CKSdlGpuPresentTarget &target, CKDWORD width,
+                                                     CKDWORD height, CKDWORD samples)
 {
     if (!target.ColorTexture)
         return FALSE;
@@ -174,7 +172,8 @@ CKBOOL CKSdlGpuPresentStage::CreateTargetAttachments(CKSdlGpuPresentTarget &targ
     depthDesc.Width = width;
     depthDesc.Height = height;
     depthDesc.Samples = samples;
-    static const CK_DEPTH_FORMAT kDepthFormats[] = {CKRST_DEPTHFMT_D24S8, CKRST_DEPTHFMT_D24, CKRST_DEPTHFMT_D16};
+    static const CK_DEPTH_FORMAT kDepthFormats[] = {CKRST_DEPTHFMT_D24S8, CKRST_DEPTHFMT_D24,
+                                                    CKRST_DEPTHFMT_D16};
     CKERROR depthErr = CKERR_NOTIMPLEMENTED;
     for (size_t i = 0; i < sizeof(kDepthFormats) / sizeof(kDepthFormats[0]) && depthErr != CK_OK; ++i) {
         depthDesc.Format = kDepthFormats[i];
@@ -221,8 +220,7 @@ CKBOOL CKSdlGpuPresentStage::EnsureResources()
     if (caps.ShaderFormat == CKRST_SHADER_FORMAT_UNKNOWN ||
         caps.ShaderProfile == CKRST_SHADER_PROFILE_UNKNOWN)
         return FALSE;
-    if (m_ShaderFormat == caps.ShaderFormat &&
-        m_ShaderProfile == caps.ShaderProfile &&
+    if (m_ShaderFormat == caps.ShaderFormat && m_ShaderProfile == caps.ShaderProfile &&
         m_Context->IsNativeObjectAlive(m_ResourceIds.Program, CKRST_OBJ_PROGRAM) &&
         m_Context->IsNativeObjectAlive(m_ResourceIds.VertexShader, CKRST_OBJ_SHADER) &&
         m_Context->IsNativeObjectAlive(m_ResourceIds.PixelShader, CKRST_OBJ_SHADER) &&
@@ -233,14 +231,16 @@ CKBOOL CKSdlGpuPresentStage::EnsureResources()
 
     if (!m_Shaders.Matches(caps.ShaderFormat, caps.ShaderProfile))
         return FALSE;
-    if (m_Context->CreateShader(&m_Shaders.Shaders[CKRST_SHADER_PRESENT_VERTEX], &m_ResourceIds.VertexShader) != CK_OK ||
-        m_Context->CreateShader(&m_Shaders.Shaders[CKRST_SHADER_PRESENT_FRAGMENT], &m_ResourceIds.PixelShader) != CK_OK) {
+    if (m_Context->CreateShader(&m_Shaders.Shaders[CKRST_SHADER_PRESENT_VERTEX],
+                                &m_ResourceIds.VertexShader) != CK_OK ||
+        m_Context->CreateShader(&m_Shaders.Shaders[CKRST_SHADER_PRESENT_FRAGMENT],
+                                &m_ResourceIds.PixelShader) != CK_OK) {
         DestroyResources();
         return FALSE;
     }
 
-    const CKFFProgramDesc program = CKFFBuildProgramInterface(
-        m_ResourceIds.VertexShader, m_ResourceIds.PixelShader, TRUE);
+    const CKFFProgramDesc program =
+        CKFFBuildProgramInterface(m_ResourceIds.VertexShader, m_ResourceIds.PixelShader, TRUE);
     if (m_Context->CreateProgram(&program, &m_ResourceIds.Program) != CK_OK) {
         DestroyResources();
         return FALSE;
@@ -314,22 +314,20 @@ CKERROR CKSdlGpuPresentStage::SubmitCopy(CKDWORD texture, CKDWORD width, CKDWORD
     return SubmitTexture(texture, width, height, FALSE, FALSE, 0.0f);
 }
 
-CKERROR CKSdlGpuPresentStage::SubmitTexture(CKDWORD texture, CKDWORD width, CKDWORD height,
-                                     CKBOOL linear, CKBOOL fxaa, float sharpness)
+CKERROR CKSdlGpuPresentStage::SubmitTexture(CKDWORD texture, CKDWORD width, CKDWORD height, CKBOOL linear,
+                                            CKBOOL fxaa, float sharpness)
 {
     if (!m_Context || !texture || !width || !height || !EnsureResources())
         return CKERR_NOTIMPLEMENTED;
 
     CKTransientVertexData tvb;
-    if (!m_Context->AllocTransientVertices(
-            3, m_ResourceIds.VertexLayout, &tvb))
+    if (!m_Context->AllocTransientVertices(3, m_ResourceIds.VertexLayout, &tvb))
         return CKERR_OUTOFMEMORY;
     const CKBOOL originBottomLeft = m_Context->GetCaps().OriginBottomLeft;
 
     CKDrawCommand draw;
-    const CKERROR prepared = m_Draw.Prepare(
-        texture, width, height, linear, fxaa, sharpness,
-        originBottomLeft ? FALSE : TRUE,
-        m_ResourceIds.Program, m_ResourceIds.VertexLayout, tvb, draw);
+    const CKERROR prepared =
+        m_Draw.Prepare(texture, width, height, linear, fxaa, sharpness, originBottomLeft ? FALSE : TRUE,
+                       m_ResourceIds.Program, m_ResourceIds.VertexLayout, tvb, draw);
     return prepared == CK_OK ? m_Context->Draw(&draw) : prepared;
 }

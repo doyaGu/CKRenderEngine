@@ -29,14 +29,16 @@ struct CKFFShaderSet {
     CKDWORD InterfaceHash = 0;
     CKShaderDesc Shaders[CKRST_BUILTIN_SHADER_COUNT];
 
-    bool Matches(CK_SHADER_FORMAT format, CK_SHADER_PROFILE profile) const {
+    bool Matches(CK_SHADER_FORMAT format, CK_SHADER_PROFILE profile) const
+    {
         if (format == CKRST_SHADER_FORMAT_UNKNOWN || profile == CKRST_SHADER_PROFILE_UNKNOWN ||
             ABIVersion != CKFF_SHADER_ABI_VERSION || InterfaceHash != CKFF_SHADER_NATIVE_INTERFACE_HASH)
             return false;
         for (unsigned i = 0; i < CKRST_BUILTIN_SHADER_COUNT; ++i) {
             const CKShaderDesc &shader = Shaders[i];
-            const CK_SHADER_STAGE stage = i == CKRST_SHADER_FF_FRAGMENT ||
-                i == CKRST_SHADER_PRESENT_FRAGMENT ? CKRST_SHADER_PIXEL : CKRST_SHADER_VERTEX;
+            const CK_SHADER_STAGE stage =
+                i == CKRST_SHADER_FF_FRAGMENT || i == CKRST_SHADER_PRESENT_FRAGMENT ? CKRST_SHADER_PIXEL
+                                                                                    : CKRST_SHADER_VERTEX;
             if (shader.Stage != stage || shader.Format != format || shader.Profile != profile ||
                 !shader.Code || !shader.CodeSize || !shader.EntryPoint || !shader.EntryPoint[0])
                 return false;
@@ -68,6 +70,7 @@ public:
     }
 
     void Clear() { m_ShaderSets.Clear(); }
+
     CKBOOL Empty() const { return m_ShaderSets.Size() == 0 ? TRUE : FALSE; }
 
     void GetTargets(XClassArray<CKFFShaderTarget> &targets) const
@@ -83,8 +86,7 @@ public:
         }
     }
 
-    CKBOOL Find(CK_SHADER_FORMAT format, CK_SHADER_PROFILE profile,
-                CKFFShaderSet &shaderSet) const
+    CKBOOL Find(CK_SHADER_FORMAT format, CK_SHADER_PROFILE profile, CKFFShaderSet &shaderSet) const
     {
         for (int i = 0; i < m_ShaderSets.Size(); ++i) {
             if (m_ShaderSets[i].Matches(format, profile)) {

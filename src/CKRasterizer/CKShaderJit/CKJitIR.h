@@ -38,17 +38,50 @@ enum CKJitType : uint8_t {
     CKJIT_TYPE_COUNT
 };
 
-inline CKJitType CKJitScalarOf(CKJitType type) { return (CKJitType)(type & ~3u); }
-inline uint32_t CKJitComponentCount(CKJitType type) { return (type & 3u) + 1u; }
-inline CKJitType CKJitMakeType(CKJitType scalar, uint32_t components) {
+inline CKJitType CKJitScalarOf(CKJitType type)
+{
+    return (CKJitType)(type & ~3u);
+}
+
+inline uint32_t CKJitComponentCount(CKJitType type)
+{
+    return (type & 3u) + 1u;
+}
+
+inline CKJitType CKJitMakeType(CKJitType scalar, uint32_t components)
+{
     return (CKJitType)(CKJitScalarOf(scalar) + components - 1u);
 }
-inline bool CKJitIsBool(CKJitType type) { return CKJitScalarOf(type) == CKJIT_TYPE_BOOL; }
-inline bool CKJitIsInt(CKJitType type) { return CKJitScalarOf(type) == CKJIT_TYPE_INT; }
-inline bool CKJitIsFloat(CKJitType type) { return CKJitScalarOf(type) == CKJIT_TYPE_FLOAT; }
-inline CKJitType CKJitBoolType(uint32_t components) { return CKJitMakeType(CKJIT_TYPE_BOOL, components); }
-inline CKJitType CKJitIntType(uint32_t components) { return CKJitMakeType(CKJIT_TYPE_INT, components); }
-inline CKJitType CKJitFloatType(uint32_t components) { return CKJitMakeType(CKJIT_TYPE_FLOAT, components); }
+
+inline bool CKJitIsBool(CKJitType type)
+{
+    return CKJitScalarOf(type) == CKJIT_TYPE_BOOL;
+}
+
+inline bool CKJitIsInt(CKJitType type)
+{
+    return CKJitScalarOf(type) == CKJIT_TYPE_INT;
+}
+
+inline bool CKJitIsFloat(CKJitType type)
+{
+    return CKJitScalarOf(type) == CKJIT_TYPE_FLOAT;
+}
+
+inline CKJitType CKJitBoolType(uint32_t components)
+{
+    return CKJitMakeType(CKJIT_TYPE_BOOL, components);
+}
+
+inline CKJitType CKJitIntType(uint32_t components)
+{
+    return CKJitMakeType(CKJIT_TYPE_INT, components);
+}
+
+inline CKJitType CKJitFloatType(uint32_t components)
+{
+    return CKJitMakeType(CKJIT_TYPE_FLOAT, components);
+}
 
 enum CKJitOpFlag {
     CKJIT_OPFLAG_COMMUTATIVE = 0x1,
@@ -59,6 +92,7 @@ enum CKJitOpFlag {
 };
 
 enum CKJitOp : uint8_t {
+
 #define CKJIT_OP(NAME, operands, flags) CKJIT_OP_##NAME,
 #include "CKJitOps.def"
 #undef CKJIT_OP
@@ -103,7 +137,11 @@ struct CKJitInput {
     // UINT is a vertex attribute only. Its bits enter the IR as signed INT,
     // matching an explicit uint-to-int cast; no float conversion is involved.
     CKJitInputScalar Scalar = CKJIT_INPUT_FLOAT;
-    CKJitType Type() const { return Scalar == CKJIT_INPUT_UINT ? CKJitIntType(Components) : CKJitFloatType(Components); }
+
+    CKJitType Type() const
+    {
+        return Scalar == CKJIT_INPUT_UINT ? CKJitIntType(Components) : CKJitFloatType(Components);
+    }
 };
 
 struct CKJitValue {
@@ -112,7 +150,9 @@ struct CKJitValue {
     uint32_t Id = InvalidId;
 
     bool IsValid() const { return Id != InvalidId; }
+
     bool operator==(const CKJitValue &other) const { return Id == other.Id; }
+
     bool operator!=(const CKJitValue &other) const { return Id != other.Id; }
 };
 
@@ -125,6 +165,7 @@ struct CKJitNode {
     uint32_t Operands[4];
     uint32_t Imm[4];
 };
+
 static_assert(sizeof(CKJitNode) == 36, "CKJitNode must not contain padding");
 
 // Finished program: nodes in dependency order (operands precede users), every
@@ -134,13 +175,14 @@ struct CKJitShader {
     XArray<CKJitNode> Nodes;
     uint32_t UniformBufferCount = 0;                            // stage uniform blocks
     uint32_t UniformVec4Counts[CKJIT_MAX_UNIFORM_BUFFERS] = {}; // float4 rows of each
-    uint32_t SamplerCount = 0;                                  // sampler slots bound, above every slot read
+    uint32_t SamplerCount = 0; // sampler slots bound, above every slot read
+
     const CKJitNode &Node(CKJitValue value) const { return Nodes[(int)value.Id]; }
 };
 
 struct CKJitFragmentShader : CKJitShader {
-    CKJitValue Color;              // FLOAT4 written to render target 0
-    CKJitValue Discard;            // optional scalar BOOL; true discards the fragment
+    CKJitValue Color;   // FLOAT4 written to render target 0
+    CKJitValue Discard; // optional scalar BOOL; true discards the fragment
 };
 
 struct CKJitVertexOutput {

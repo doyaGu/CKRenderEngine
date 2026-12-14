@@ -6,13 +6,15 @@
 
 namespace {
 
-uint32_t FloatBits(float x) {
+uint32_t FloatBits(float x)
+{
     uint32_t bits;
     std::memcpy(&bits, &x, sizeof(bits));
     return bits;
 }
 
-float BitsFloat(uint32_t bits) {
+float BitsFloat(uint32_t bits)
+{
     float x;
     std::memcpy(&x, &bits, sizeof(x));
     return x;
@@ -20,13 +22,15 @@ float BitsFloat(uint32_t bits) {
 
 // GPUs may flush denormals and disagree on NaN propagation; keep both at
 // runtime.
-bool Foldable(float x) {
+bool Foldable(float x)
+{
     return !std::isnan(x) && std::fpclassify(x) != FP_SUBNORMAL;
 }
 
 // Round binary32 to an integral value, ties to even, without consulting or
 // changing the host FP environment. Preserve the sign when rounding to zero.
-float RoundEven(float value) {
+float RoundEven(float value)
+{
     const uint32_t bits = FloatBits(value);
     uint32_t magnitude = bits & 0x7fffffffu;
     const int exponent = (int)(magnitude >> 23) - 127;
@@ -44,7 +48,8 @@ float RoundEven(float value) {
     return BitsFloat((bits & 0x80000000u) | magnitude);
 }
 
-bool FoldFloat(CKJitOp op, float a, float b, float &out) {
+bool FoldFloat(CKJitOp op, float a, float b, float &out)
+{
     if (!Foldable(a) || !Foldable(b))
         return false;
     // The shader does not inherit the caller's directed rounding mode.
@@ -55,18 +60,42 @@ bool FoldFloat(CKJitOp op, float a, float b, float &out) {
         return false;
     }
     switch (op) {
-    case CKJIT_OP_ADD: out = a + b; break;
-    case CKJIT_OP_SUB: out = a - b; break;
-    case CKJIT_OP_MUL: out = a * b; break;
-    case CKJIT_OP_DIV: out = a / b; break;
-    case CKJIT_OP_MIN: out = b < a ? b : a; break;
-    case CKJIT_OP_MAX: out = a < b ? b : a; break;
-    case CKJIT_OP_NEG: out = -a; break;
-    case CKJIT_OP_ABS: out = std::fabs(a); break;
-    case CKJIT_OP_SATURATE: out = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a); break;
-    case CKJIT_OP_FLOOR: out = std::floor(a); break;
-    case CKJIT_OP_CEIL: out = std::ceil(a); break;
-    case CKJIT_OP_ROUND_EVEN: out = RoundEven(a); break;
+    case CKJIT_OP_ADD:
+        out = a + b;
+        break;
+    case CKJIT_OP_SUB:
+        out = a - b;
+        break;
+    case CKJIT_OP_MUL:
+        out = a * b;
+        break;
+    case CKJIT_OP_DIV:
+        out = a / b;
+        break;
+    case CKJIT_OP_MIN:
+        out = b < a ? b : a;
+        break;
+    case CKJIT_OP_MAX:
+        out = a < b ? b : a;
+        break;
+    case CKJIT_OP_NEG:
+        out = -a;
+        break;
+    case CKJIT_OP_ABS:
+        out = std::fabs(a);
+        break;
+    case CKJIT_OP_SATURATE:
+        out = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
+        break;
+    case CKJIT_OP_FLOOR:
+        out = std::floor(a);
+        break;
+    case CKJIT_OP_CEIL:
+        out = std::ceil(a);
+        break;
+    case CKJIT_OP_ROUND_EVEN:
+        out = RoundEven(a);
+        break;
     case CKJIT_OP_EXP2:
         // Integral exponents give exact powers of two on every GPU.
         if (a != std::floor(a) || a < -126.0f || a > 127.0f)
@@ -87,21 +116,32 @@ bool FoldFloat(CKJitOp op, float a, float b, float &out) {
     return Foldable(out);
 }
 
-bool FoldCompare(CKJitOp op, float a, float b, bool &out) {
+bool FoldCompare(CKJitOp op, float a, float b, bool &out)
+{
     if (!Foldable(a) || !Foldable(b))
         return false;
     switch (op) {
-    case CKJIT_OP_LT: out = a < b; return true;
-    case CKJIT_OP_LE: out = a <= b; return true;
-    case CKJIT_OP_EQ: out = a == b; return true;
-    case CKJIT_OP_NE: out = a != b; return true;
-    default: return false;
+    case CKJIT_OP_LT:
+        out = a < b;
+        return true;
+    case CKJIT_OP_LE:
+        out = a <= b;
+        return true;
+    case CKJIT_OP_EQ:
+        out = a == b;
+        return true;
+    case CKJIT_OP_NE:
+        out = a != b;
+        return true;
+    default:
+        return false;
     }
 }
 
 // One component of an operation on constant bits; false leaves it to the
 // GPU. Booleans are 0 or 1.
-bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out) {
+bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out)
+{
     const int32_t x = (int32_t)a;
     const int32_t y = (int32_t)b;
     switch (op) {
@@ -130,11 +170,21 @@ bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out) {
             return false;
         out = FloatBits((float)x);
         return true;
-    case CKJIT_OP_IADD: out = a + b; return true;
-    case CKJIT_OP_ISUB: out = a - b; return true;
-    case CKJIT_OP_IMUL: out = a * b; return true;
-    case CKJIT_OP_IMIN: out = (uint32_t)(y < x ? y : x); return true;
-    case CKJIT_OP_IMAX: out = (uint32_t)(x < y ? y : x); return true;
+    case CKJIT_OP_IADD:
+        out = a + b;
+        return true;
+    case CKJIT_OP_ISUB:
+        out = a - b;
+        return true;
+    case CKJIT_OP_IMUL:
+        out = a * b;
+        return true;
+    case CKJIT_OP_IMIN:
+        out = (uint32_t)(y < x ? y : x);
+        return true;
+    case CKJIT_OP_IMAX:
+        out = (uint32_t)(x < y ? y : x);
+        return true;
     case CKJIT_OP_IMOD: {
         if (y <= 0)
             return false;
@@ -142,16 +192,34 @@ bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out) {
         out = (uint32_t)(remainder < 0 ? remainder + y : remainder);
         return true;
     }
-    case CKJIT_OP_IAND: out = a & b; return true;
+    case CKJIT_OP_IAND:
+        out = a & b;
+        return true;
     // Shader shifts use the low five bits of the shift count.
-    case CKJIT_OP_ISHR: out = (uint32_t)(x >> (b & 31u)); return true;
-    case CKJIT_OP_ILT: out = x < y ? 1u : 0u; return true;
-    case CKJIT_OP_ILE: out = x <= y ? 1u : 0u; return true;
-    case CKJIT_OP_IEQ: out = a == b ? 1u : 0u; return true;
-    case CKJIT_OP_INE: out = a != b ? 1u : 0u; return true;
-    case CKJIT_OP_AND: out = a != 0 && b != 0 ? 1u : 0u; return true;
-    case CKJIT_OP_OR: out = a != 0 || b != 0 ? 1u : 0u; return true;
-    case CKJIT_OP_NOT: out = a == 0 ? 1u : 0u; return true;
+    case CKJIT_OP_ISHR:
+        out = (uint32_t)(x >> (b & 31u));
+        return true;
+    case CKJIT_OP_ILT:
+        out = x < y ? 1u : 0u;
+        return true;
+    case CKJIT_OP_ILE:
+        out = x <= y ? 1u : 0u;
+        return true;
+    case CKJIT_OP_IEQ:
+        out = a == b ? 1u : 0u;
+        return true;
+    case CKJIT_OP_INE:
+        out = a != b ? 1u : 0u;
+        return true;
+    case CKJIT_OP_AND:
+        out = a != 0 && b != 0 ? 1u : 0u;
+        return true;
+    case CKJIT_OP_OR:
+        out = a != 0 || b != 0 ? 1u : 0u;
+        return true;
+    case CKJIT_OP_NOT:
+        out = a == 0 ? 1u : 0u;
+        return true;
     default: {
         float result;
         if (!FoldFloat(op, BitsFloat(a), BitsFloat(b), result))
@@ -162,25 +230,38 @@ bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out) {
     }
 }
 
-int SwizzleIndex(char c) {
+int SwizzleIndex(char c)
+{
     switch (c) {
-    case 'x': case 'r': return 0;
-    case 'y': case 'g': return 1;
-    case 'z': case 'b': return 2;
-    case 'w': case 'a': return 3;
-    default: return -1;
+    case 'x':
+    case 'r':
+        return 0;
+    case 'y':
+    case 'g':
+        return 1;
+    case 'z':
+    case 'b':
+        return 2;
+    case 'w':
+    case 'a':
+        return 3;
+    default:
+        return -1;
     }
 }
 
-CKJitType CoordinateType(CKJitSamplerDim dim) {
+CKJitType CoordinateType(CKJitSamplerDim dim)
+{
     return dim == CKJIT_SAMPLER_CUBE || dim == CKJIT_SAMPLER_3D ? CKJIT_TYPE_FLOAT3 : CKJIT_TYPE_FLOAT2;
 }
 
-bool IsLeaf(CKJitOp op) {
+bool IsLeaf(CKJitOp op)
+{
     return op == CKJIT_OP_CONSTANT || op == CKJIT_OP_INPUT || op == CKJIT_OP_UNIFORM;
 }
 
-CKJitNode MakeNode(CKJitOp op, CKJitType type, std::initializer_list<uint32_t> operands) {
+CKJitNode MakeNode(CKJitOp op, CKJitType type, std::initializer_list<uint32_t> operands)
+{
     CKJitNode node;
     std::memset(&node, 0, sizeof(node));
     node.Op = op;
@@ -192,7 +273,8 @@ CKJitNode MakeNode(CKJitOp op, CKJitType type, std::initializer_list<uint32_t> o
 
 } // namespace
 
-int CKJitBuilder::NodeHash::operator()(const CKJitNode &node) const {
+int CKJitBuilder::NodeHash::operator()(const CKJitNode &node) const
+{
     const unsigned char *bytes = reinterpret_cast<const unsigned char *>(&node);
     uint32_t hash = 2166136261u;
     for (size_t i = 0; i < sizeof(node); ++i)
@@ -201,15 +283,17 @@ int CKJitBuilder::NodeHash::operator()(const CKJitNode &node) const {
     return (int)(hash ^ (hash >> 16));
 }
 
-int CKJitBuilder::NodeEqual::operator()(const CKJitNode &a, const CKJitNode &b) const {
+int CKJitBuilder::NodeEqual::operator()(const CKJitNode &a, const CKJitNode &b) const
+{
     return std::memcmp(&a, &b, sizeof(a)) == 0;
 }
 
-CKJitBuilder::CKJitBuilder(uint32_t uniformVec4Count)
-    : CKJitBuilder(&uniformVec4Count, 1) {}
+CKJitBuilder::CKJitBuilder(uint32_t uniformVec4Count) : CKJitBuilder(&uniformVec4Count, 1)
+{}
 
 CKJitBuilder::CKJitBuilder(const uint32_t *uniformVec4Counts, uint32_t uniformBufferCount)
-    : m_UniformBufferCount(0), m_Failed(uniformBufferCount > CKJIT_MAX_UNIFORM_BUFFERS) {
+    : m_UniformBufferCount(0), m_Failed(uniformBufferCount > CKJIT_MAX_UNIFORM_BUFFERS)
+{
     std::memset(m_UniformVec4Counts, 0, sizeof(m_UniformVec4Counts));
     if (!m_Failed) {
         m_UniformBufferCount = uniformBufferCount;
@@ -220,12 +304,14 @@ CKJitBuilder::CKJitBuilder(const uint32_t *uniformVec4Counts, uint32_t uniformBu
     m_OpenScopes.PushBack(1);
 }
 
-CKJitValue CKJitBuilder::Fail() {
+CKJitValue CKJitBuilder::Fail()
+{
     m_Failed = true;
     return CKJitValue();
 }
 
-CKJitValue CKJitBuilder::Emit(const CKJitNode &node) {
+CKJitValue CKJitBuilder::Emit(const CKJitNode &node)
+{
     for (uint32_t i = 0; i < node.OperandCount; ++i) {
         if (!Valid(CKJitValue{node.Operands[i]}))
             return Fail();
@@ -234,7 +320,8 @@ CKJitValue CKJitBuilder::Emit(const CKJitNode &node) {
 }
 
 // The seen value equal to the node, or the node added to the arm being built.
-CKJitValue CKJitBuilder::Intern(const CKJitNode &source) {
+CKJitValue CKJitBuilder::Intern(const CKJitNode &source)
+{
     CKJitNode node = source;
     if ((CKJitOpFlags(node.Op) & CKJIT_OPFLAG_COMMUTATIVE) != 0 && node.Operands[1] < node.Operands[0]) {
         const uint32_t first = node.Operands[0];
@@ -251,7 +338,8 @@ CKJitValue CKJitBuilder::Intern(const CKJitNode &source) {
     return value;
 }
 
-CKJitValue CKJitBuilder::Push(const CKJitNode &node, uint32_t scope) {
+CKJitValue CKJitBuilder::Push(const CKJitNode &node, uint32_t scope)
+{
     const uint32_t id = (uint32_t)m_Nodes.Size();
     // Carried values vary, as the verifier does not look ahead to their nexts.
     uint8_t varying = node.Op == CKJIT_OP_INPUT || node.Op == CKJIT_OP_CARRY;
@@ -264,19 +352,22 @@ CKJitValue CKJitBuilder::Push(const CKJitNode &node, uint32_t scope) {
 }
 
 // Markers are never shared: each bounds its own region.
-uint32_t CKJitBuilder::PushMarker(CKJitOp op, uint32_t operand, uint32_t scope, uint32_t imm) {
+uint32_t CKJitBuilder::PushMarker(CKJitOp op, uint32_t operand, uint32_t scope, uint32_t imm)
+{
     CKJitNode node = MakeNode(op, CKJIT_TYPE_VOID, {operand});
     node.Imm[0] = imm;
     return Push(node, scope).Id;
 }
 
-uint32_t CKJitBuilder::OpenScope() {
+uint32_t CKJitBuilder::OpenScope()
+{
     m_OpenScopes.PushBack(1);
     return (uint32_t)m_OpenScopes.Size() - 1u;
 }
 
 // Ends the arm being built: its values are no longer seen, nor shared.
-void CKJitBuilder::CloseArm(const Region &region) {
+void CKJitBuilder::CloseArm(const Region &region)
+{
     m_OpenScopes[region.Scope] = 0;
     for (int i = (int)region.Marker + 1; i < m_Nodes.Size(); ++i) {
         if (m_Scopes[i] == region.Scope && (CKJitOpFlags(m_Nodes[i].Op) & CKJIT_OPFLAG_MARKER) == 0)
@@ -285,7 +376,8 @@ void CKJitBuilder::CloseArm(const Region &region) {
 }
 
 CKJitValue CKJitBuilder::Emit(CKJitOp op, CKJitType type, std::initializer_list<CKJitValue> operands,
-                              std::initializer_list<uint32_t> imm) {
+                              std::initializer_list<uint32_t> imm)
+{
     CKJitNode node;
     std::memset(&node, 0, sizeof(node));
     node.Op = op;
@@ -298,7 +390,8 @@ CKJitValue CKJitBuilder::Emit(CKJitOp op, CKJitType type, std::initializer_list<
     return Emit(node);
 }
 
-CKJitValue CKJitBuilder::Constant(CKJitType type, const uint32_t *bits) {
+CKJitValue CKJitBuilder::Constant(CKJitType type, const uint32_t *bits)
+{
     CKJitNode node;
     std::memset(&node, 0, sizeof(node));
     node.Op = CKJIT_OP_CONSTANT;
@@ -308,14 +401,16 @@ CKJitValue CKJitBuilder::Constant(CKJitType type, const uint32_t *bits) {
     return Emit(node);
 }
 
-CKJitValue CKJitBuilder::ConstantSplat(CKJitType type, uint32_t bits) {
+CKJitValue CKJitBuilder::ConstantSplat(CKJitType type, uint32_t bits)
+{
     const uint32_t components[4] = {bits, bits, bits, bits};
     return Constant(type, components);
 }
 
 // The constant of an operation on constants, folded per component; invalid
 // when a component is left to the GPU. b is invalid for unary operations.
-CKJitValue CKJitBuilder::Fold(CKJitOp op, CKJitType type, CKJitValue a, CKJitValue b) {
+CKJitValue CKJitBuilder::Fold(CKJitOp op, CKJitType type, CKJitValue a, CKJitValue b)
+{
     if (!IsConstant(a) || (b.IsValid() && !IsConstant(b)))
         return CKJitValue();
     uint32_t bits[4] = {};
@@ -326,40 +421,48 @@ CKJitValue CKJitBuilder::Fold(CKJitOp op, CKJitType type, CKJitValue a, CKJitVal
     return Constant(type, bits);
 }
 
-CKJitValue CKJitBuilder::Float(float x) {
+CKJitValue CKJitBuilder::Float(float x)
+{
     const uint32_t bits[1] = {FloatBits(x)};
     return Constant(CKJIT_TYPE_FLOAT, bits);
 }
 
-CKJitValue CKJitBuilder::Float2(float x, float y) {
+CKJitValue CKJitBuilder::Float2(float x, float y)
+{
     const uint32_t bits[2] = {FloatBits(x), FloatBits(y)};
     return Constant(CKJIT_TYPE_FLOAT2, bits);
 }
 
-CKJitValue CKJitBuilder::Float3(float x, float y, float z) {
+CKJitValue CKJitBuilder::Float3(float x, float y, float z)
+{
     const uint32_t bits[3] = {FloatBits(x), FloatBits(y), FloatBits(z)};
     return Constant(CKJIT_TYPE_FLOAT3, bits);
 }
 
-CKJitValue CKJitBuilder::Float4(float x, float y, float z, float w) {
+CKJitValue CKJitBuilder::Float4(float x, float y, float z, float w)
+{
     const uint32_t bits[4] = {FloatBits(x), FloatBits(y), FloatBits(z), FloatBits(w)};
     return Constant(CKJIT_TYPE_FLOAT4, bits);
 }
 
-CKJitValue CKJitBuilder::Int(int32_t x) {
+CKJitValue CKJitBuilder::Int(int32_t x)
+{
     const uint32_t bits[1] = {(uint32_t)x};
     return Constant(CKJIT_TYPE_INT, bits);
 }
 
-CKJitValue CKJitBuilder::Bool(bool x) {
+CKJitValue CKJitBuilder::Bool(bool x)
+{
     const uint32_t bits[1] = {x ? 1u : 0u};
     return Constant(CKJIT_TYPE_BOOL, bits);
 }
 
-CKJitValue CKJitBuilder::Input(const CKJitInput &input) {
+CKJitValue CKJitBuilder::Input(const CKJitInput &input)
+{
     if (input.Components < 1 || input.Components > 4 || input.Kind > CKJIT_INPUT_ATTRIBUTE ||
         (input.Kind == CKJIT_INPUT_FRAG_COORD && input.Components != 4) ||
-        input.Scalar > CKJIT_INPUT_UINT || (input.Scalar == CKJIT_INPUT_UINT && input.Kind != CKJIT_INPUT_ATTRIBUTE)) {
+        input.Scalar > CKJIT_INPUT_UINT ||
+        (input.Scalar == CKJIT_INPUT_UINT && input.Kind != CKJIT_INPUT_ATTRIBUTE)) {
         return Fail();
     }
     // The position is one input and every varying location another.
@@ -367,9 +470,11 @@ CKJitValue CKJitBuilder::Input(const CKJitInput &input) {
     uint32_t index = 0;
     for (; index < (uint32_t)m_Inputs.Size(); ++index) {
         const CKJitInput &other = m_Inputs[index];
-        if ((other.Kind == CKJIT_INPUT_FRAG_COORD) != position || (!position && other.Location != input.Location))
+        if ((other.Kind == CKJIT_INPUT_FRAG_COORD) != position ||
+            (!position && other.Location != input.Location))
             continue;
-        if (other.Components != input.Components || other.Kind != input.Kind || other.Scalar != input.Scalar)
+        if (other.Components != input.Components || other.Kind != input.Kind ||
+            other.Scalar != input.Scalar)
             return Fail();
         break;
     }
@@ -378,13 +483,15 @@ CKJitValue CKJitBuilder::Input(const CKJitInput &input) {
     return Emit(CKJIT_OP_INPUT, input.Type(), {}, {index});
 }
 
-CKJitValue CKJitBuilder::Uniform(uint32_t buffer, uint32_t row) {
+CKJitValue CKJitBuilder::Uniform(uint32_t buffer, uint32_t row)
+{
     if (buffer >= m_UniformBufferCount || row >= m_UniformVec4Counts[buffer])
         return Fail();
     return Emit(CKJIT_OP_UNIFORM, CKJIT_TYPE_FLOAT4, {}, {row, buffer});
 }
 
-CKJitBuilder::ComponentRef CKJitBuilder::Source(CKJitValue value, uint32_t component) const {
+CKJitBuilder::ComponentRef CKJitBuilder::Source(CKJitValue value, uint32_t component) const
+{
     const CKJitNode &node = m_Nodes[value.Id];
     if (node.Op == CKJIT_OP_SWIZZLE)
         return Source(CKJitValue{node.Operands[0]}, node.Imm[component]);
@@ -399,7 +506,8 @@ CKJitBuilder::ComponentRef CKJitBuilder::Source(CKJitValue value, uint32_t compo
     return ComponentRef{value.Id, component};
 }
 
-CKJitValue CKJitBuilder::SwizzleComponents(CKJitValue value, const uint32_t *selectors, uint32_t count) {
+CKJitValue CKJitBuilder::SwizzleComponents(CKJitValue value, const uint32_t *selectors, uint32_t count)
+{
     if (!Valid(value) || count < 1 || count > 4)
         return Fail();
     const CKJitType type = TypeOf(value);
@@ -453,7 +561,8 @@ CKJitValue CKJitBuilder::SwizzleComponents(CKJitValue value, const uint32_t *sel
     return Emit(swizzle);
 }
 
-CKJitValue CKJitBuilder::Swizzle(CKJitValue value, const char *components) {
+CKJitValue CKJitBuilder::Swizzle(CKJitValue value, const char *components)
+{
     uint32_t selectors[4];
     uint32_t count = 0;
     for (; components && components[count] != '\0'; ++count) {
@@ -465,18 +574,21 @@ CKJitValue CKJitBuilder::Swizzle(CKJitValue value, const char *components) {
     return SwizzleComponents(value, selectors, count);
 }
 
-CKJitValue CKJitBuilder::Component(CKJitValue value, uint32_t index) {
+CKJitValue CKJitBuilder::Component(CKJitValue value, uint32_t index)
+{
     return SwizzleComponents(value, &index, 1);
 }
 
-CKJitValue CKJitBuilder::Splat(CKJitValue scalar, uint32_t components) {
+CKJitValue CKJitBuilder::Splat(CKJitValue scalar, uint32_t components)
+{
     if (!Valid(scalar) || CKJitComponentCount(TypeOf(scalar)) != 1)
         return Fail();
     static const uint32_t kZero[4] = {};
     return SwizzleComponents(scalar, kZero, components);
 }
 
-CKJitValue CKJitBuilder::Construct(std::initializer_list<CKJitValue> parts) {
+CKJitValue CKJitBuilder::Construct(std::initializer_list<CKJitValue> parts)
+{
     ComponentRef refs[4];
     uint32_t count = 0;
     CKJitType kind = CKJIT_TYPE_COUNT; // of the first part, which every part has
@@ -499,7 +611,8 @@ CKJitValue CKJitBuilder::Construct(std::initializer_list<CKJitValue> parts) {
 // Canonical construction: one part per run of components taken in order from
 // the same value, with adjacent constant components merged. Every component
 // has one kind.
-CKJitValue CKJitBuilder::ConstructComponents(const ComponentRef *refs, uint32_t count) {
+CKJitValue CKJitBuilder::ConstructComponents(const ComponentRef *refs, uint32_t count)
+{
     const CKJitType kind = CKJitScalarOf(m_Nodes[refs[0].Value].Type);
     CKJitNode node;
     std::memset(&node, 0, sizeof(node));
@@ -515,8 +628,9 @@ CKJitValue CKJitBuilder::ConstructComponents(const ComponentRef *refs, uint32_t 
                 break;
             selected[end - begin] = constant ? m_Nodes[ref.Value].Imm[ref.Component] : ref.Component;
         }
-        const CKJitValue part = constant ? Constant(CKJitMakeType(kind, end - begin), selected)
-                                         : SwizzleComponents(CKJitValue{refs[begin].Value}, selected, end - begin);
+        const CKJitValue part =
+            constant ? Constant(CKJitMakeType(kind, end - begin), selected)
+                     : SwizzleComponents(CKJitValue{refs[begin].Value}, selected, end - begin);
         if (!part.IsValid())
             return part;
         if (begin == 0 && end == count)
@@ -527,7 +641,8 @@ CKJitValue CKJitBuilder::ConstructComponents(const ComponentRef *refs, uint32_t 
     return Emit(node);
 }
 
-bool CKJitBuilder::Unify(CKJitValue &a, CKJitValue &b) {
+bool CKJitBuilder::Unify(CKJitValue &a, CKJitValue &b)
+{
     const uint32_t widthA = CKJitComponentCount(TypeOf(a));
     const uint32_t widthB = CKJitComponentCount(TypeOf(b));
     if (widthA == widthB)
@@ -542,16 +657,19 @@ bool CKJitBuilder::Unify(CKJitValue &a, CKJitValue &b) {
 }
 
 // Both operands of the scalar kind, at one width.
-bool CKJitBuilder::Operands(CKJitType kind, CKJitValue &a, CKJitValue &b) {
+bool CKJitBuilder::Operands(CKJitType kind, CKJitValue &a, CKJitValue &b)
+{
     return Valid(a) && Valid(b) && CKJitScalarOf(TypeOf(a)) == kind && CKJitScalarOf(TypeOf(b)) == kind &&
            Unify(a, b);
 }
 
-bool CKJitBuilder::IsConstant(CKJitValue value) const {
+bool CKJitBuilder::IsConstant(CKJitValue value) const
+{
     return Valid(value) && m_Nodes[value.Id].Op == CKJIT_OP_CONSTANT;
 }
 
-bool CKJitBuilder::IsConstantSplat(CKJitValue value, float x) const {
+bool CKJitBuilder::IsConstantSplat(CKJitValue value, float x) const
+{
     if (!IsConstant(value) || !CKJitIsFloat(TypeOf(value)))
         return false;
     const CKJitNode &node = m_Nodes[value.Id];
@@ -562,7 +680,8 @@ bool CKJitBuilder::IsConstantSplat(CKJitValue value, float x) const {
     return true;
 }
 
-bool CKJitBuilder::IsConstantInt(CKJitValue value, int32_t x) const {
+bool CKJitBuilder::IsConstantInt(CKJitValue value, int32_t x) const
+{
     if (!IsConstant(value) || !CKJitIsInt(TypeOf(value)))
         return false;
     const CKJitNode &node = m_Nodes[value.Id];
@@ -573,7 +692,8 @@ bool CKJitBuilder::IsConstantInt(CKJitValue value, int32_t x) const {
     return true;
 }
 
-bool CKJitBuilder::IsConstantZero(CKJitValue value, bool negative) const {
+bool CKJitBuilder::IsConstantZero(CKJitValue value, bool negative) const
+{
     if (!IsConstant(value) || !CKJitIsFloat(TypeOf(value)))
         return false;
     const CKJitNode &node = m_Nodes[value.Id];
@@ -584,7 +704,8 @@ bool CKJitBuilder::IsConstantZero(CKJitValue value, bool negative) const {
     return true;
 }
 
-bool CKJitBuilder::IsConstantBool(CKJitValue value, bool x) const {
+bool CKJitBuilder::IsConstantBool(CKJitValue value, bool x) const
+{
     if (!IsConstant(value) || !CKJitIsBool(TypeOf(value)))
         return false;
     const CKJitNode &node = m_Nodes[value.Id];
@@ -595,7 +716,8 @@ bool CKJitBuilder::IsConstantBool(CKJitValue value, bool x) const {
     return true;
 }
 
-CKJitValue CKJitBuilder::FloatBinary(CKJitOp op, CKJitValue a, CKJitValue b) {
+CKJitValue CKJitBuilder::FloatBinary(CKJitOp op, CKJitValue a, CKJitValue b)
+{
     if (!Operands(CKJIT_TYPE_FLOAT, a, b))
         return Fail();
     const CKJitType type = TypeOf(a);
@@ -636,7 +758,8 @@ CKJitValue CKJitBuilder::FloatBinary(CKJitOp op, CKJitValue a, CKJitValue b) {
     return Emit(op, type, {a, b});
 }
 
-CKJitValue CKJitBuilder::FloatUnary(CKJitOp op, CKJitValue x) {
+CKJitValue CKJitBuilder::FloatUnary(CKJitOp op, CKJitValue x)
+{
     if (!Valid(x) || !CKJitIsFloat(TypeOf(x)))
         return Fail();
     const CKJitType type = TypeOf(x);
@@ -675,36 +798,112 @@ CKJitValue CKJitBuilder::FloatUnary(CKJitOp op, CKJitValue x) {
     return Emit(op, type, {x});
 }
 
-CKJitValue CKJitBuilder::Add(CKJitValue a, CKJitValue b) { return FloatBinary(CKJIT_OP_ADD, a, b); }
-CKJitValue CKJitBuilder::Sub(CKJitValue a, CKJitValue b) { return FloatBinary(CKJIT_OP_SUB, a, b); }
-CKJitValue CKJitBuilder::Mul(CKJitValue a, CKJitValue b) { return FloatBinary(CKJIT_OP_MUL, a, b); }
-CKJitValue CKJitBuilder::Mad(CKJitValue a, CKJitValue b, CKJitValue c) {
+CKJitValue CKJitBuilder::Add(CKJitValue a, CKJitValue b)
+{
+    return FloatBinary(CKJIT_OP_ADD, a, b);
+}
+
+CKJitValue CKJitBuilder::Sub(CKJitValue a, CKJitValue b)
+{
+    return FloatBinary(CKJIT_OP_SUB, a, b);
+}
+
+CKJitValue CKJitBuilder::Mul(CKJitValue a, CKJitValue b)
+{
+    return FloatBinary(CKJIT_OP_MUL, a, b);
+}
+
+CKJitValue CKJitBuilder::Mad(CKJitValue a, CKJitValue b, CKJitValue c)
+{
     if (!Operands(CKJIT_TYPE_FLOAT, a, b) || !Operands(CKJIT_TYPE_FLOAT, a, c) || !Unify(a, b))
         return Fail();
     return Emit(CKJIT_OP_MAD, TypeOf(a), {a, b, c});
 }
-CKJitValue CKJitBuilder::Mix(CKJitValue x, CKJitValue y, CKJitValue s) {
+
+CKJitValue CKJitBuilder::Mix(CKJitValue x, CKJitValue y, CKJitValue s)
+{
     if (!Operands(CKJIT_TYPE_FLOAT, x, y) || !Operands(CKJIT_TYPE_FLOAT, x, s) || !Unify(x, y))
         return Fail();
     return Emit(CKJIT_OP_MIX, TypeOf(x), {x, y, s});
 }
-CKJitValue CKJitBuilder::Div(CKJitValue a, CKJitValue b) { return FloatBinary(CKJIT_OP_DIV, a, b); }
-CKJitValue CKJitBuilder::Min(CKJitValue a, CKJitValue b) { return FloatBinary(CKJIT_OP_MIN, a, b); }
-CKJitValue CKJitBuilder::Max(CKJitValue a, CKJitValue b) { return FloatBinary(CKJIT_OP_MAX, a, b); }
-CKJitValue CKJitBuilder::Neg(CKJitValue x) { return FloatUnary(CKJIT_OP_NEG, x); }
-CKJitValue CKJitBuilder::Abs(CKJitValue x) { return FloatUnary(CKJIT_OP_ABS, x); }
-CKJitValue CKJitBuilder::Saturate(CKJitValue x) { return FloatUnary(CKJIT_OP_SATURATE, x); }
-CKJitValue CKJitBuilder::Floor(CKJitValue x) { return FloatUnary(CKJIT_OP_FLOOR, x); }
-CKJitValue CKJitBuilder::Ceil(CKJitValue x) { return FloatUnary(CKJIT_OP_CEIL, x); }
-CKJitValue CKJitBuilder::RoundEven(CKJitValue x) { return FloatUnary(CKJIT_OP_ROUND_EVEN, x); }
-CKJitValue CKJitBuilder::Exp2(CKJitValue x) { return FloatUnary(CKJIT_OP_EXP2, x); }
-CKJitValue CKJitBuilder::Log2(CKJitValue x) { return FloatUnary(CKJIT_OP_LOG2, x); }
-CKJitValue CKJitBuilder::Sqrt(CKJitValue x) { return FloatUnary(CKJIT_OP_SQRT, x); }
-CKJitValue CKJitBuilder::Rsqrt(CKJitValue x) { return FloatUnary(CKJIT_OP_RSQRT, x); }
-CKJitValue CKJitBuilder::Ddx(CKJitValue x) { return FloatUnary(CKJIT_OP_DDX, x); }
-CKJitValue CKJitBuilder::Ddy(CKJitValue x) { return FloatUnary(CKJIT_OP_DDY, x); }
 
-CKJitValue CKJitBuilder::Dot(CKJitValue a, CKJitValue b) {
+CKJitValue CKJitBuilder::Div(CKJitValue a, CKJitValue b)
+{
+    return FloatBinary(CKJIT_OP_DIV, a, b);
+}
+
+CKJitValue CKJitBuilder::Min(CKJitValue a, CKJitValue b)
+{
+    return FloatBinary(CKJIT_OP_MIN, a, b);
+}
+
+CKJitValue CKJitBuilder::Max(CKJitValue a, CKJitValue b)
+{
+    return FloatBinary(CKJIT_OP_MAX, a, b);
+}
+
+CKJitValue CKJitBuilder::Neg(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_NEG, x);
+}
+
+CKJitValue CKJitBuilder::Abs(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_ABS, x);
+}
+
+CKJitValue CKJitBuilder::Saturate(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_SATURATE, x);
+}
+
+CKJitValue CKJitBuilder::Floor(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_FLOOR, x);
+}
+
+CKJitValue CKJitBuilder::Ceil(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_CEIL, x);
+}
+
+CKJitValue CKJitBuilder::RoundEven(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_ROUND_EVEN, x);
+}
+
+CKJitValue CKJitBuilder::Exp2(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_EXP2, x);
+}
+
+CKJitValue CKJitBuilder::Log2(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_LOG2, x);
+}
+
+CKJitValue CKJitBuilder::Sqrt(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_SQRT, x);
+}
+
+CKJitValue CKJitBuilder::Rsqrt(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_RSQRT, x);
+}
+
+CKJitValue CKJitBuilder::Ddx(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_DDX, x);
+}
+
+CKJitValue CKJitBuilder::Ddy(CKJitValue x)
+{
+    return FloatUnary(CKJIT_OP_DDY, x);
+}
+
+CKJitValue CKJitBuilder::Dot(CKJitValue a, CKJitValue b)
+{
     if (!Valid(a) || !Valid(b) || TypeOf(a) != TypeOf(b) || !CKJitIsFloat(TypeOf(a)) ||
         CKJitComponentCount(TypeOf(a)) < 2) {
         return Fail();
@@ -712,21 +911,25 @@ CKJitValue CKJitBuilder::Dot(CKJitValue a, CKJitValue b) {
     return Emit(CKJIT_OP_DOT, CKJIT_TYPE_FLOAT, {a, b});
 }
 
-CKJitValue CKJitBuilder::Lerp(CKJitValue x, CKJitValue y, CKJitValue s) {
+CKJitValue CKJitBuilder::Lerp(CKJitValue x, CKJitValue y, CKJitValue s)
+{
     return Add(x, Mul(s, Sub(y, x)));
 }
 
-CKJitValue CKJitBuilder::Length(CKJitValue v) {
+CKJitValue CKJitBuilder::Length(CKJitValue v)
+{
     if (Valid(v) && TypeOf(v) == CKJIT_TYPE_FLOAT)
         return Abs(v);
     return Sqrt(Dot(v, v));
 }
 
-CKJitValue CKJitBuilder::Exp(CKJitValue x) {
+CKJitValue CKJitBuilder::Exp(CKJitValue x)
+{
     return Exp2(Mul(x, Float(1.4426950408889634f)));
 }
 
-CKJitValue CKJitBuilder::Compare(CKJitOp op, CKJitType kind, CKJitValue a, CKJitValue b) {
+CKJitValue CKJitBuilder::Compare(CKJitOp op, CKJitType kind, CKJitValue a, CKJitValue b)
+{
     if (!Operands(kind, a, b))
         return Fail();
     const CKJitType type = CKJitBoolType(CKJitComponentCount(TypeOf(a)));
@@ -751,20 +954,68 @@ CKJitValue CKJitBuilder::Compare(CKJitOp op, CKJitType kind, CKJitValue a, CKJit
     return Emit(op, type, {a, b});
 }
 
-CKJitValue CKJitBuilder::Less(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_LT, CKJIT_TYPE_FLOAT, a, b); }
-CKJitValue CKJitBuilder::LessEqual(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_LE, CKJIT_TYPE_FLOAT, a, b); }
-CKJitValue CKJitBuilder::Greater(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_LT, CKJIT_TYPE_FLOAT, b, a); }
-CKJitValue CKJitBuilder::GreaterEqual(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_LE, CKJIT_TYPE_FLOAT, b, a); }
-CKJitValue CKJitBuilder::Equal(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_EQ, CKJIT_TYPE_FLOAT, a, b); }
-CKJitValue CKJitBuilder::NotEqual(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_NE, CKJIT_TYPE_FLOAT, a, b); }
-CKJitValue CKJitBuilder::IntLess(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_ILT, CKJIT_TYPE_INT, a, b); }
-CKJitValue CKJitBuilder::IntLessEqual(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_ILE, CKJIT_TYPE_INT, a, b); }
-CKJitValue CKJitBuilder::IntGreater(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_ILT, CKJIT_TYPE_INT, b, a); }
-CKJitValue CKJitBuilder::IntGreaterEqual(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_ILE, CKJIT_TYPE_INT, b, a); }
-CKJitValue CKJitBuilder::IntEqual(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_IEQ, CKJIT_TYPE_INT, a, b); }
-CKJitValue CKJitBuilder::IntNotEqual(CKJitValue a, CKJitValue b) { return Compare(CKJIT_OP_INE, CKJIT_TYPE_INT, a, b); }
+CKJitValue CKJitBuilder::Less(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_LT, CKJIT_TYPE_FLOAT, a, b);
+}
 
-CKJitValue CKJitBuilder::Convert(CKJitOp op, CKJitType from, CKJitType to, CKJitValue x) {
+CKJitValue CKJitBuilder::LessEqual(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_LE, CKJIT_TYPE_FLOAT, a, b);
+}
+
+CKJitValue CKJitBuilder::Greater(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_LT, CKJIT_TYPE_FLOAT, b, a);
+}
+
+CKJitValue CKJitBuilder::GreaterEqual(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_LE, CKJIT_TYPE_FLOAT, b, a);
+}
+
+CKJitValue CKJitBuilder::Equal(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_EQ, CKJIT_TYPE_FLOAT, a, b);
+}
+
+CKJitValue CKJitBuilder::NotEqual(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_NE, CKJIT_TYPE_FLOAT, a, b);
+}
+
+CKJitValue CKJitBuilder::IntLess(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_ILT, CKJIT_TYPE_INT, a, b);
+}
+
+CKJitValue CKJitBuilder::IntLessEqual(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_ILE, CKJIT_TYPE_INT, a, b);
+}
+
+CKJitValue CKJitBuilder::IntGreater(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_ILT, CKJIT_TYPE_INT, b, a);
+}
+
+CKJitValue CKJitBuilder::IntGreaterEqual(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_ILE, CKJIT_TYPE_INT, b, a);
+}
+
+CKJitValue CKJitBuilder::IntEqual(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_IEQ, CKJIT_TYPE_INT, a, b);
+}
+
+CKJitValue CKJitBuilder::IntNotEqual(CKJitValue a, CKJitValue b)
+{
+    return Compare(CKJIT_OP_INE, CKJIT_TYPE_INT, a, b);
+}
+
+CKJitValue CKJitBuilder::Convert(CKJitOp op, CKJitType from, CKJitType to, CKJitValue x)
+{
     if (!Valid(x) || CKJitScalarOf(TypeOf(x)) != from)
         return Fail();
     const CKJitType type = CKJitMakeType(to, CKJitComponentCount(TypeOf(x)));
@@ -774,10 +1025,18 @@ CKJitValue CKJitBuilder::Convert(CKJitOp op, CKJitType from, CKJitType to, CKJit
     return Emit(op, type, {x});
 }
 
-CKJitValue CKJitBuilder::FloatToInt(CKJitValue x) { return Convert(CKJIT_OP_FTOI, CKJIT_TYPE_FLOAT, CKJIT_TYPE_INT, x); }
-CKJitValue CKJitBuilder::IntToFloat(CKJitValue x) { return Convert(CKJIT_OP_ITOF, CKJIT_TYPE_INT, CKJIT_TYPE_FLOAT, x); }
+CKJitValue CKJitBuilder::FloatToInt(CKJitValue x)
+{
+    return Convert(CKJIT_OP_FTOI, CKJIT_TYPE_FLOAT, CKJIT_TYPE_INT, x);
+}
 
-CKJitValue CKJitBuilder::IntBinary(CKJitOp op, CKJitValue a, CKJitValue b) {
+CKJitValue CKJitBuilder::IntToFloat(CKJitValue x)
+{
+    return Convert(CKJIT_OP_ITOF, CKJIT_TYPE_INT, CKJIT_TYPE_FLOAT, x);
+}
+
+CKJitValue CKJitBuilder::IntBinary(CKJitOp op, CKJitValue a, CKJitValue b)
+{
     if (!Operands(CKJIT_TYPE_INT, a, b))
         return Fail();
     const CKJitType type = TypeOf(a);
@@ -844,16 +1103,48 @@ CKJitValue CKJitBuilder::IntBinary(CKJitOp op, CKJitValue a, CKJitValue b) {
     return Emit(op, type, {a, b});
 }
 
-CKJitValue CKJitBuilder::IntAdd(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_IADD, a, b); }
-CKJitValue CKJitBuilder::IntSub(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_ISUB, a, b); }
-CKJitValue CKJitBuilder::IntMul(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_IMUL, a, b); }
-CKJitValue CKJitBuilder::IntMin(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_IMIN, a, b); }
-CKJitValue CKJitBuilder::IntMax(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_IMAX, a, b); }
-CKJitValue CKJitBuilder::IntMod(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_IMOD, a, b); }
-CKJitValue CKJitBuilder::IntAnd(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_IAND, a, b); }
-CKJitValue CKJitBuilder::IntShiftRight(CKJitValue a, CKJitValue b) { return IntBinary(CKJIT_OP_ISHR, a, b); }
+CKJitValue CKJitBuilder::IntAdd(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_IADD, a, b);
+}
 
-CKJitValue CKJitBuilder::BoolBinary(CKJitOp op, CKJitValue a, CKJitValue b) {
+CKJitValue CKJitBuilder::IntSub(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_ISUB, a, b);
+}
+
+CKJitValue CKJitBuilder::IntMul(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_IMUL, a, b);
+}
+
+CKJitValue CKJitBuilder::IntMin(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_IMIN, a, b);
+}
+
+CKJitValue CKJitBuilder::IntMax(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_IMAX, a, b);
+}
+
+CKJitValue CKJitBuilder::IntMod(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_IMOD, a, b);
+}
+
+CKJitValue CKJitBuilder::IntAnd(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_IAND, a, b);
+}
+
+CKJitValue CKJitBuilder::IntShiftRight(CKJitValue a, CKJitValue b)
+{
+    return IntBinary(CKJIT_OP_ISHR, a, b);
+}
+
+CKJitValue CKJitBuilder::BoolBinary(CKJitOp op, CKJitValue a, CKJitValue b)
+{
     if (!Operands(CKJIT_TYPE_BOOL, a, b))
         return Fail();
     const CKJitType type = TypeOf(a);
@@ -869,10 +1160,18 @@ CKJitValue CKJitBuilder::BoolBinary(CKJitOp op, CKJitValue a, CKJitValue b) {
     return Emit(op, type, {a, b});
 }
 
-CKJitValue CKJitBuilder::And(CKJitValue a, CKJitValue b) { return BoolBinary(CKJIT_OP_AND, a, b); }
-CKJitValue CKJitBuilder::Or(CKJitValue a, CKJitValue b) { return BoolBinary(CKJIT_OP_OR, a, b); }
+CKJitValue CKJitBuilder::And(CKJitValue a, CKJitValue b)
+{
+    return BoolBinary(CKJIT_OP_AND, a, b);
+}
 
-CKJitValue CKJitBuilder::Not(CKJitValue x) {
+CKJitValue CKJitBuilder::Or(CKJitValue a, CKJitValue b)
+{
+    return BoolBinary(CKJIT_OP_OR, a, b);
+}
+
+CKJitValue CKJitBuilder::Not(CKJitValue x)
+{
     if (!Valid(x) || !CKJitIsBool(TypeOf(x)))
         return Fail();
     const CKJitValue folded = Fold(CKJIT_OP_NOT, TypeOf(x), x);
@@ -885,7 +1184,8 @@ CKJitValue CKJitBuilder::Not(CKJitValue x) {
 
 // ANY is decided by a true component and ALL by a false one; the other
 // constant components and repeated ones drop out.
-CKJitValue CKJitBuilder::Reduce(CKJitOp op, CKJitValue x) {
+CKJitValue CKJitBuilder::Reduce(CKJitOp op, CKJitValue x)
+{
     if (!Valid(x) || !CKJitIsBool(TypeOf(x)))
         return Fail();
     const bool decisive = op == CKJIT_OP_ANY;
@@ -913,12 +1213,21 @@ CKJitValue CKJitBuilder::Reduce(CKJitOp op, CKJitValue x) {
     return Emit(op, CKJIT_TYPE_BOOL, {remaining});
 }
 
-CKJitValue CKJitBuilder::Any(CKJitValue x) { return Reduce(CKJIT_OP_ANY, x); }
-CKJitValue CKJitBuilder::All(CKJitValue x) { return Reduce(CKJIT_OP_ALL, x); }
+CKJitValue CKJitBuilder::Any(CKJitValue x)
+{
+    return Reduce(CKJIT_OP_ANY, x);
+}
 
-CKJitValue CKJitBuilder::Select(CKJitValue condition, CKJitValue whenTrue, CKJitValue whenFalse) {
+CKJitValue CKJitBuilder::All(CKJitValue x)
+{
+    return Reduce(CKJIT_OP_ALL, x);
+}
+
+CKJitValue CKJitBuilder::Select(CKJitValue condition, CKJitValue whenTrue, CKJitValue whenFalse)
+{
     if (!Valid(condition) || !CKJitIsBool(TypeOf(condition)) || !Valid(whenTrue) || !Valid(whenFalse) ||
-        CKJitScalarOf(TypeOf(whenTrue)) != CKJitScalarOf(TypeOf(whenFalse)) || !Unify(whenTrue, whenFalse)) {
+        CKJitScalarOf(TypeOf(whenTrue)) != CKJitScalarOf(TypeOf(whenFalse)) ||
+        !Unify(whenTrue, whenFalse)) {
         return Fail();
     }
     const uint32_t width = CKJitComponentCount(TypeOf(condition));
@@ -970,7 +1279,8 @@ CKJitValue CKJitBuilder::Select(CKJitValue condition, CKJitValue whenTrue, CKJit
     return Emit(CKJIT_OP_SELECT, TypeOf(whenTrue), {condition, whenTrue, whenFalse});
 }
 
-void CKJitBuilder::If(CKJitValue condition) {
+void CKJitBuilder::If(CKJitValue condition)
+{
     Region region;
     region.Condition = condition;
     region.Marker = CKJitValue::InvalidId;
@@ -993,7 +1303,8 @@ void CKJitBuilder::If(CKJitValue condition) {
     m_Regions.PushBack(region);
 }
 
-void CKJitBuilder::Else(std::initializer_list<CKJitValue> thenResults) {
+void CKJitBuilder::Else(std::initializer_list<CKJitValue> thenResults)
+{
     if (m_Regions.Size() == 0 || m_Regions.Back().IsLoop || m_Regions.Back().InElse) {
         Fail();
         return;
@@ -1009,7 +1320,8 @@ void CKJitBuilder::Else(std::initializer_list<CKJitValue> thenResults) {
     }
 }
 
-void CKJitBuilder::EndIf(std::initializer_list<CKJitValue> elseResults, CKJitValue *results) {
+void CKJitBuilder::EndIf(std::initializer_list<CKJitValue> elseResults, CKJitValue *results)
+{
     const uint32_t count = (uint32_t)elseResults.size();
     for (uint32_t i = 0; i < count; ++i)
         results[i] = CKJitValue();
@@ -1039,7 +1351,8 @@ void CKJitBuilder::EndIf(std::initializer_list<CKJitValue> elseResults, CKJitVal
         for (uint32_t i = 0; i < count; ++i) {
             if (Valid(thens[i]) && Valid(elses[i]))
                 continue;
-            results[i] = Intern(MakeNode(CKJIT_OP_PHI, TypeOf(thens[i]), {thens[i].Id, elses[i].Id, endif}));
+            results[i] =
+                Intern(MakeNode(CKJIT_OP_PHI, TypeOf(thens[i]), {thens[i].Id, elses[i].Id, endif}));
         }
         for (uint32_t i = 0; i < count; ++i) {
             if (!results[i].IsValid())
@@ -1049,14 +1362,16 @@ void CKJitBuilder::EndIf(std::initializer_list<CKJitValue> elseResults, CKJitVal
     m_Yields.Resize(region.Yields);
 }
 
-CKJitValue CKJitBuilder::EndIf(CKJitValue elseResult) {
+CKJitValue CKJitBuilder::EndIf(CKJitValue elseResult)
+{
     CKJitValue result;
     EndIf({elseResult}, &result);
     return result;
 }
 
 CKJitValue CKJitBuilder::Loop(CKJitValue count, uint32_t bound, std::initializer_list<CKJitValue> initials,
-                              CKJitValue *carried) {
+                              CKJitValue *carried)
+{
     Region region;
     region.Condition = count;
     region.Marker = CKJitValue::InvalidId;
@@ -1109,7 +1424,8 @@ CKJitValue CKJitBuilder::Loop(CKJitValue count, uint32_t bound, std::initializer
     return index;
 }
 
-void CKJitBuilder::EndLoop(std::initializer_list<CKJitValue> nexts, CKJitValue *results) {
+void CKJitBuilder::EndLoop(std::initializer_list<CKJitValue> nexts, CKJitValue *results)
+{
     const uint32_t count = (uint32_t)nexts.size();
     for (uint32_t i = 0; i < count; ++i)
         results[i] = CKJitValue();
@@ -1136,19 +1452,22 @@ void CKJitBuilder::EndLoop(std::initializer_list<CKJitValue> nexts, CKJitValue *
         // Each carried value's RESULT directly after the ENDLOOP, in order.
         const uint32_t endloop = PushMarker(CKJIT_OP_ENDLOOP, region.Marker, region.Parent);
         for (uint32_t i = 0; i < count; ++i)
-            results[i] = Intern(MakeNode(CKJIT_OP_RESULT, TypeOf(carried[i]), {carried[i].Id, next[i].Id, endloop}));
+            results[i] =
+                Intern(MakeNode(CKJIT_OP_RESULT, TypeOf(carried[i]), {carried[i].Id, next[i].Id, endloop}));
     }
     m_Yields.Resize(region.Yields);
 }
 
-CKJitValue CKJitBuilder::EndLoop(CKJitValue next) {
+CKJitValue CKJitBuilder::EndLoop(CKJitValue next)
+{
     CKJitValue result;
     EndLoop({next}, &result);
     return result;
 }
 
 CKJitValue CKJitBuilder::Texture(CKJitOp op, CKJitType type, uint32_t slot, CKJitSamplerDim dim,
-                                 std::initializer_list<CKJitValue> operands) {
+                                 std::initializer_list<CKJitValue> operands)
+{
     // One slot is one resource declaration.
     if (slot >= CKJIT_MAX_SAMPLERS || dim > CKJIT_SAMPLER_2D_COMPARE || !CKJitTextureAccepts(op, dim) ||
         (m_SamplerDims[slot] != 0xff && m_SamplerDims[slot] != dim)) {
@@ -1158,62 +1477,76 @@ CKJitValue CKJitBuilder::Texture(CKJitOp op, CKJitType type, uint32_t slot, CKJi
     return Emit(op, type, operands, {slot, (uint32_t)dim});
 }
 
-CKJitValue CKJitBuilder::Sample(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate, CKJitValue lodBias) {
+CKJitValue CKJitBuilder::Sample(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate,
+                                CKJitValue lodBias)
+{
     if (!HasType(coordinate, CoordinateType(dim)) || !HasType(lodBias, CKJIT_TYPE_FLOAT))
         return Fail();
     return Texture(CKJIT_OP_SAMPLE, CKJIT_TYPE_FLOAT4, slot, dim, {coordinate, lodBias});
 }
 
-CKJitValue CKJitBuilder::SampleLevel(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate, CKJitValue lod) {
+CKJitValue CKJitBuilder::SampleLevel(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate,
+                                     CKJitValue lod)
+{
     if (!HasType(coordinate, CoordinateType(dim)) || !HasType(lod, CKJIT_TYPE_FLOAT))
         return Fail();
     return Texture(CKJIT_OP_SAMPLE_LEVEL, CKJIT_TYPE_FLOAT4, slot, dim, {coordinate, lod});
 }
 
-CKJitValue CKJitBuilder::SampleGrad(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate, CKJitValue dx,
-                                    CKJitValue dy) {
+CKJitValue CKJitBuilder::SampleGrad(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate,
+                                    CKJitValue dx, CKJitValue dy)
+{
     const CKJitType type = CoordinateType(dim);
     if (!HasType(coordinate, type) || !HasType(dx, type) || !HasType(dy, type))
         return Fail();
     return Texture(CKJIT_OP_SAMPLE_GRAD, CKJIT_TYPE_FLOAT4, slot, dim, {coordinate, dx, dy});
 }
 
-CKJitValue CKJitBuilder::CalcLod(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate) {
+CKJitValue CKJitBuilder::CalcLod(uint32_t slot, CKJitSamplerDim dim, CKJitValue coordinate)
+{
     if (!HasType(coordinate, CoordinateType(dim)))
         return Fail();
     return Texture(CKJIT_OP_CALC_LOD, CKJIT_TYPE_FLOAT, slot, dim, {coordinate});
 }
 
-CKJitValue CKJitBuilder::SampleCmp(uint32_t slot, CKJitValue coordinate, CKJitValue reference) {
+CKJitValue CKJitBuilder::SampleCmp(uint32_t slot, CKJitValue coordinate, CKJitValue reference)
+{
     if (!HasType(coordinate, CKJIT_TYPE_FLOAT2) || !HasType(reference, CKJIT_TYPE_FLOAT))
         return Fail();
-    return Texture(CKJIT_OP_SAMPLE_CMP, CKJIT_TYPE_FLOAT, slot, CKJIT_SAMPLER_2D_COMPARE, {coordinate, reference});
+    return Texture(CKJIT_OP_SAMPLE_CMP, CKJIT_TYPE_FLOAT, slot, CKJIT_SAMPLER_2D_COMPARE,
+                   {coordinate, reference});
 }
 
-CKJitValue CKJitBuilder::SampleCmpLevelZero(uint32_t slot, CKJitValue coordinate, CKJitValue reference) {
+CKJitValue CKJitBuilder::SampleCmpLevelZero(uint32_t slot, CKJitValue coordinate, CKJitValue reference)
+{
     if (!HasType(coordinate, CKJIT_TYPE_FLOAT2) || !HasType(reference, CKJIT_TYPE_FLOAT))
         return Fail();
     return Texture(CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO, CKJIT_TYPE_FLOAT, slot, CKJIT_SAMPLER_2D_COMPARE,
                    {coordinate, reference});
 }
 
-CKJitValue CKJitBuilder::Load(uint32_t slot, CKJitSamplerDim dim, CKJitValue texel) {
+CKJitValue CKJitBuilder::Load(uint32_t slot, CKJitSamplerDim dim, CKJitValue texel)
+{
     if (!HasType(texel, dim == CKJIT_SAMPLER_3D ? CKJIT_TYPE_INT4 : CKJIT_TYPE_INT3))
         return Fail();
     return Texture(CKJIT_OP_LOAD, CKJIT_TYPE_FLOAT4, slot, dim, {texel});
 }
 
-CKJitValue CKJitBuilder::TextureSize(uint32_t slot, CKJitSamplerDim dim, CKJitValue mip) {
+CKJitValue CKJitBuilder::TextureSize(uint32_t slot, CKJitSamplerDim dim, CKJitValue mip)
+{
     if (!HasType(mip, CKJIT_TYPE_INT))
         return Fail();
-    return Texture(CKJIT_OP_SIZE, dim == CKJIT_SAMPLER_3D ? CKJIT_TYPE_INT3 : CKJIT_TYPE_INT2, slot, dim, {mip});
+    return Texture(CKJIT_OP_SIZE, dim == CKJIT_SAMPLER_3D ? CKJIT_TYPE_INT3 : CKJIT_TYPE_INT2, slot, dim,
+                   {mip});
 }
 
-CKJitValue CKJitBuilder::TextureLevels(uint32_t slot, CKJitSamplerDim dim) {
+CKJitValue CKJitBuilder::TextureLevels(uint32_t slot, CKJitSamplerDim dim)
+{
     return Texture(CKJIT_OP_LEVELS, CKJIT_TYPE_INT, slot, dim, {});
 }
 
-bool CKJitBuilder::Finish(CKJitValue color, CKJitValue discard, CKJitFragmentShader &out) const {
+bool CKJitBuilder::Finish(CKJitValue color, CKJitValue discard, CKJitFragmentShader &out) const
+{
     if (m_Failed || m_Regions.Size() != 0 || !Valid(color) || TypeOf(color) != CKJIT_TYPE_FLOAT4)
         return false;
     if (discard.IsValid() && (!Valid(discard) || TypeOf(discard) != CKJIT_TYPE_BOOL))
@@ -1231,7 +1564,9 @@ bool CKJitBuilder::Finish(CKJitValue color, CKJitValue discard, CKJitFragmentSha
 }
 
 bool CKJitBuilder::FinishVertex(CKJitValue position, const CKJitVertexOutput *outputs, uint32_t outputCount,
-                                CKJitVertexShader &out, const CKJitValue *clipDistances, uint32_t clipCount) const {
+                                CKJitVertexShader &out, const CKJitValue *clipDistances,
+                                uint32_t clipCount) const
+{
     if (!Valid(position) || TypeOf(position) != CKJIT_TYPE_FLOAT4 || (outputCount && !outputs) ||
         clipCount > 8 || (clipCount && !clipDistances))
         return false;
@@ -1243,7 +1578,8 @@ bool CKJitBuilder::FinishVertex(CKJitValue position, const CKJitVertexOutput *ou
         roots.PushBack(outputs[i].Value);
     }
     for (uint32_t i = 0; i < clipCount; ++i) {
-        if (!Valid(clipDistances[i]) || TypeOf(clipDistances[i]) != CKJIT_TYPE_FLOAT) return false;
+        if (!Valid(clipDistances[i]) || TypeOf(clipDistances[i]) != CKJIT_TYPE_FLOAT)
+            return false;
         roots.PushBack(clipDistances[i]);
     }
     XArray<uint32_t> remap;
@@ -1266,7 +1602,8 @@ bool CKJitBuilder::FinishVertex(CKJitValue position, const CKJitVertexOutput *ou
 }
 
 bool CKJitBuilder::FinishNodes(const CKJitValue *roots, uint32_t rootCount, CKJitShader &out,
-                               XArray<uint32_t> &remap) const {
+                               XArray<uint32_t> &remap) const
+{
     if (m_Failed || m_Regions.Size() != 0)
         return false;
 
@@ -1284,8 +1621,8 @@ bool CKJitBuilder::FinishNodes(const CKJitValue *roots, uint32_t rootCount, CKJi
         // A loop kept binds every carried value to its RESULT.
         if (m_Nodes[i].Op != CKJIT_OP_ENDLOOP)
             continue;
-        for (int j = i + 1; j < count && m_Nodes[j].Op == CKJIT_OP_RESULT && m_Nodes[j].Operands[2] == (uint32_t)i;
-             ++j) {
+        for (int j = i + 1;
+             j < count && m_Nodes[j].Op == CKJIT_OP_RESULT && m_Nodes[j].Operands[2] == (uint32_t)i; ++j) {
             live[j] = 1;
             live[m_Nodes[j].Operands[0]] = 1;
             live[m_Nodes[j].Operands[1]] = 1;

@@ -3,8 +3,10 @@
 
 CKBOOL CKSdlGpuNativeClearShaders(SDL_GPUShaderFormat format, CKShaderDesc &vertex, CKShaderDesc &fragment)
 {
-    vertex = CKShaderDesc(); fragment = CKShaderDesc();
-    vertex.Stage = CKRST_SHADER_VERTEX; fragment.Stage = CKRST_SHADER_PIXEL;
+    vertex = CKShaderDesc();
+    fragment = CKShaderDesc();
+    vertex.Stage = CKRST_SHADER_VERTEX;
+    fragment.Stage = CKRST_SHADER_PIXEL;
     vertex.UniformBufferCount = fragment.UniformBufferCount = 1;
     return CKSdlGpuShaderPayload(format, vertex) && CKSdlGpuShaderPayload(format, fragment) &&
            CKSdlGpuShaderCode(format, CKSDL_SHADER_VS_CLEAR, vertex.Code, vertex.CodeSize) &&
@@ -13,23 +15,25 @@ CKBOOL CKSdlGpuNativeClearShaders(SDL_GPUShaderFormat format, CKShaderDesc &vert
 
 CKBOOL CKSdlGpuNativeVolumeShaders(SDL_GPUShaderFormat format, CKShaderDesc &vertex, CKShaderDesc &fragment)
 {
-    if (!CKSdlGpuNativeClearShaders(format, vertex, fragment)) return FALSE;
+    if (!CKSdlGpuNativeClearShaders(format, vertex, fragment))
+        return FALSE;
     fragment.SamplerCount = 1;
     return CKSdlGpuShaderCode(format, CKSDL_SHADER_FS_VOLUME_MIP, fragment.Code, fragment.CodeSize);
 }
 
 CKBOOL CKSdlGpuNativeDitherShaders(SDL_GPUShaderFormat format, CKShaderDesc &vertex, CKShaderDesc &fragment)
 {
-    if (!CKSdlGpuNativeClearShaders(format, vertex, fragment)) return FALSE;
+    if (!CKSdlGpuNativeClearShaders(format, vertex, fragment))
+        return FALSE;
     fragment.SamplerCount = 1;
     return CKSdlGpuShaderCode(format, CKSDL_SHADER_FS_DITHER_RESOLVE, fragment.Code, fragment.CodeSize);
 }
 
-CKFFProgramDesc CKSdlGpuNativeProgram(CKDWORD vertex, CKDWORD fragment,
-                                      CKSdlGpuNativeProgramKind kind)
+CKFFProgramDesc CKSdlGpuNativeProgram(CKDWORD vertex, CKDWORD fragment, CKSdlGpuNativeProgramKind kind)
 {
     CKFFProgramDesc program;
-    program.VertexShader = vertex; program.PixelShader = fragment;
+    program.VertexShader = vertex;
+    program.PixelShader = fragment;
     CKFFUniformBufferBinding buffer;
     buffer.Stage = CKRST_SHADER_VERTEX;
     buffer.Size = 16;
@@ -40,9 +44,11 @@ CKFFProgramDesc CKSdlGpuNativeProgram(CKDWORD vertex, CKDWORD fragment,
     CKFFUniformBinding uniform;
     uniform.Name = "ckClear";
     program.Uniforms.PushBack(uniform);
-    uniform.Slot = 1; uniform.Stage = CKRST_SHADER_PIXEL;
-    uniform.Name = kind == CKSDL_NATIVE_VOLUME ? "ckVolumeParams" :
-                   (kind == CKSDL_NATIVE_DITHER ? "ckDitherParams" : "ckClear");
+    uniform.Slot = 1;
+    uniform.Stage = CKRST_SHADER_PIXEL;
+    uniform.Name = kind == CKSDL_NATIVE_VOLUME
+                       ? "ckVolumeParams"
+                       : (kind == CKSDL_NATIVE_DITHER ? "ckDitherParams" : "ckClear");
     uniform.Count = kind == CKSDL_NATIVE_VOLUME ? 2 : 1;
     program.Uniforms.PushBack(uniform);
     if (kind != CKSDL_NATIVE_CLEAR) {

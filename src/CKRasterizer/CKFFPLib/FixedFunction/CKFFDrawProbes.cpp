@@ -8,9 +8,7 @@
 #include <string.h>
 
 #if CKRE_ENABLE_FFP_DIAGNOSTICS
-static bool CKFFTextureSetEquals(
-    CKDWORD aCount, const CKDWORD *a,
-    CKDWORD bCount, const CKDWORD *b)
+static bool CKFFTextureSetEquals(CKDWORD aCount, const CKDWORD *a, CKDWORD bCount, const CKDWORD *b)
 {
     if (aCount != bCount)
         return false;
@@ -64,8 +62,8 @@ void CKFFDrawProbes::OnTextureSet(CKDWORD activeTextureCount, const CKDWORD *tex
     if (!StatsEnabled() || !textures)
         return;
     if (Stats.HasLastTextureSet &&
-        CKFFTextureSetEquals(Stats.LastActiveTextureCount, Stats.LastTextureHandles,
-                             activeTextureCount, textures))
+        CKFFTextureSetEquals(Stats.LastActiveTextureCount, Stats.LastTextureHandles, activeTextureCount,
+                             textures))
         ++Stats.ConsecutiveTextureSetRepeats;
     Stats.LastActiveTextureCount = activeTextureCount;
     memcpy(Stats.LastTextureHandles, textures, sizeof(Stats.LastTextureHandles));
@@ -76,9 +74,7 @@ void CKFFDrawProbes::OnVertexBuffers(CKDWORD vb, CKDWORD ib, CKDWORD vertexLayou
 {
     if (!StatsEnabled())
         return;
-    if (Stats.HasLastVertexBuffer &&
-        Stats.LastVertexBuffer == vb &&
-        Stats.LastVertexLayout == vertexLayout)
+    if (Stats.HasLastVertexBuffer && Stats.LastVertexBuffer == vb && Stats.LastVertexLayout == vertexLayout)
         ++Stats.ConsecutiveVertexBufferRepeats;
     Stats.LastVertexBuffer = vb;
     Stats.LastVertexLayout = vertexLayout;
@@ -111,69 +107,42 @@ void CKFFDrawProbes::LogAndReset(CKDrawStateCache &drawStateCache)
     Stats.DrawStateRebuilds = drawStateCache.GetBuildRebuilds();
     if (Config.StatsEnabled && Stats.FrameIndex > 0 &&
         (Config.StatsInterval == 1 || (Stats.FrameIndex % (CKDWORD)Config.StatsInterval) == 0)) {
-        const double vec4PerDraw = Stats.SubmittedDraws > 0
-            ? (double)Stats.UniformVec4s / (double)Stats.SubmittedDraws
-            : 0.0;
-        const double uniformsPerDraw = Stats.SubmittedDraws > 0
-            ? (double)Stats.UniformSets / (double)Stats.SubmittedDraws
-            : 0.0;
-        const double texBindsPerDraw = Stats.SubmittedDraws > 0
-            ? (double)Stats.TextureBinds / (double)Stats.SubmittedDraws
-            : 0.0;
+        const double vec4PerDraw =
+            Stats.SubmittedDraws > 0 ? (double)Stats.UniformVec4s / (double)Stats.SubmittedDraws : 0.0;
+        const double uniformsPerDraw =
+            Stats.SubmittedDraws > 0 ? (double)Stats.UniformSets / (double)Stats.SubmittedDraws : 0.0;
+        const double texBindsPerDraw =
+            Stats.SubmittedDraws > 0 ? (double)Stats.TextureBinds / (double)Stats.SubmittedDraws : 0.0;
         CK_LOG_FMT("FFPStats.Core",
-                   "frame=%u sw=%u hw=%u submitted=%u prepareFail=%u programMiss=%u uniforms=%u uniformsPerDraw=%.2f vec4=%u vec4PerDraw=%.2f texBinds=%u texBindsPerDraw=%.2f layouts=%u vbSets=%u ibSets=%u transforms=%u repeatProgram=%u repeatState=%u repeatTexSet=%u repeatVB=%u repeatIB=%u repeatWorld=%u drawStateHits=%u drawStateRebuilds=%u transientVB=%u transientIB=%u",
-                   Stats.FrameIndex,
-                   Stats.SoftwareDraws,
-                   Stats.HardwareDraws,
-                   Stats.SubmittedDraws,
-                   Stats.PrepareFailures,
-                   Stats.ProgramMisses,
-                   Stats.UniformSets,
-                   uniformsPerDraw,
-                   Stats.UniformVec4s,
-                   vec4PerDraw,
-                   Stats.TextureBinds,
-                   texBindsPerDraw,
-                   Stats.VertexLayoutSets,
-                   Stats.VertexBufferSets,
-                   Stats.IndexBufferSets,
-                   Stats.TransformSets,
-                   Stats.ConsecutiveProgramRepeats,
-                   Stats.ConsecutiveDrawStateRepeats,
-                   Stats.ConsecutiveTextureSetRepeats,
-                   Stats.ConsecutiveVertexBufferRepeats,
-                   Stats.ConsecutiveIndexBufferRepeats,
-                   Stats.ConsecutiveWorldMatrixRepeats,
-                   Stats.DrawStateCacheHits,
-                   Stats.DrawStateRebuilds,
-                   Stats.TransientVertexBytes,
+                   "frame=%u sw=%u hw=%u submitted=%u prepareFail=%u programMiss=%u uniforms=%u "
+                   "uniformsPerDraw=%.2f vec4=%u vec4PerDraw=%.2f texBinds=%u texBindsPerDraw=%.2f "
+                   "layouts=%u vbSets=%u ibSets=%u transforms=%u repeatProgram=%u repeatState=%u "
+                   "repeatTexSet=%u repeatVB=%u repeatIB=%u repeatWorld=%u drawStateHits=%u "
+                   "drawStateRebuilds=%u transientVB=%u transientIB=%u",
+                   Stats.FrameIndex, Stats.SoftwareDraws, Stats.HardwareDraws, Stats.SubmittedDraws,
+                   Stats.PrepareFailures, Stats.ProgramMisses, Stats.UniformSets, uniformsPerDraw,
+                   Stats.UniformVec4s, vec4PerDraw, Stats.TextureBinds, texBindsPerDraw,
+                   Stats.VertexLayoutSets, Stats.VertexBufferSets, Stats.IndexBufferSets,
+                   Stats.TransformSets, Stats.ConsecutiveProgramRepeats, Stats.ConsecutiveDrawStateRepeats,
+                   Stats.ConsecutiveTextureSetRepeats, Stats.ConsecutiveVertexBufferRepeats,
+                   Stats.ConsecutiveIndexBufferRepeats, Stats.ConsecutiveWorldMatrixRepeats,
+                   Stats.DrawStateCacheHits, Stats.DrawStateRebuilds, Stats.TransientVertexBytes,
                    Stats.TransientIndexBytes);
         CK_LOG_FMT("FFPStats.Timing",
-                   "frame=%u prepareUs=%.1f stateUs=%.1f programUs=%.1f uniformUs=%.1f textureUs=%.1f transformUs=%.1f drawStateBuildUs=%.1f pipelineStateUs=%.1f stencilUs=%.1f layoutUs=%.1f bufferBindUs=%.1f submitUs=%.1f",
-                   Stats.FrameIndex,
-                   Stats.PrepareUs,
-                   Stats.StateUs,
-                   Stats.ProgramUs,
-                   Stats.UniformUs,
-                   Stats.TextureUs,
-                   Stats.TransformUs,
-                   Stats.DrawStateBuildUs,
-                   Stats.PipelineStateUs,
-                   Stats.StencilUs,
-                   Stats.LayoutUs,
-                   Stats.BufferBindUs,
-                   Stats.SubmitUs);
+                   "frame=%u prepareUs=%.1f stateUs=%.1f programUs=%.1f uniformUs=%.1f textureUs=%.1f "
+                   "transformUs=%.1f drawStateBuildUs=%.1f pipelineStateUs=%.1f stencilUs=%.1f "
+                   "layoutUs=%.1f bufferBindUs=%.1f submitUs=%.1f",
+                   Stats.FrameIndex, Stats.PrepareUs, Stats.StateUs, Stats.ProgramUs, Stats.UniformUs,
+                   Stats.TextureUs, Stats.TransformUs, Stats.DrawStateBuildUs, Stats.PipelineStateUs,
+                   Stats.StencilUs, Stats.LayoutUs, Stats.BufferBindUs, Stats.SubmitUs);
         if (Config.UniformHistEnabled) {
             for (CKDWORD slot = 0; slot < 64; ++slot) {
                 if (Stats.UniformHandleSets[slot] == 0)
                     continue;
-                CK_LOG_FMT("FFPUniformHist",
-                           "frame=%u uniform=%u name=%s sets=%u vec4=%u",
-                           Stats.FrameIndex,
-                           slot,
+                CK_LOG_FMT("FFPUniformHist", "frame=%u uniform=%u name=%s sets=%u vec4=%u",
+                           Stats.FrameIndex, slot,
                            slot >= 1 ? CKFFUniformDebugName((CKFFConstantBlock)(slot - 1)) : "unknown",
-                           Stats.UniformHandleSets[slot],
-                           Stats.UniformHandleVec4s[slot]);
+                           Stats.UniformHandleSets[slot], Stats.UniformHandleVec4s[slot]);
             }
         }
     }
@@ -186,13 +155,28 @@ void CKFFDrawProbes::LogAndReset(CKDrawStateCache &drawStateCache)
 
 #else
 
-void CKFFDrawProbes::OnTransientGeometry(CKDWORD, CKDWORD) {}
-void CKFFDrawProbes::OnProgram(CKDWORD) {}
-void CKFFDrawProbes::OnWorldMatrix(const VxMatrix &) {}
-void CKFFDrawProbes::OnDrawState(const CKDrawState &) {}
-void CKFFDrawProbes::OnTextureSet(CKDWORD, const CKDWORD *) {}
-void CKFFDrawProbes::OnVertexBuffers(CKDWORD, CKDWORD, CKDWORD) {}
-void CKFFDrawProbes::OnUniform(CKFFConstantBlock, CKDWORD) {}
-void CKFFDrawProbes::LogAndReset(CKDrawStateCache &) {}
+void CKFFDrawProbes::OnTransientGeometry(CKDWORD, CKDWORD)
+{}
+
+void CKFFDrawProbes::OnProgram(CKDWORD)
+{}
+
+void CKFFDrawProbes::OnWorldMatrix(const VxMatrix &)
+{}
+
+void CKFFDrawProbes::OnDrawState(const CKDrawState &)
+{}
+
+void CKFFDrawProbes::OnTextureSet(CKDWORD, const CKDWORD *)
+{}
+
+void CKFFDrawProbes::OnVertexBuffers(CKDWORD, CKDWORD, CKDWORD)
+{}
+
+void CKFFDrawProbes::OnUniform(CKFFConstantBlock, CKDWORD)
+{}
+
+void CKFFDrawProbes::LogAndReset(CKDrawStateCache &)
+{}
 
 #endif

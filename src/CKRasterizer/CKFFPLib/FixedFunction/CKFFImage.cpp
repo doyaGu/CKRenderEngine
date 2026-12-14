@@ -3,13 +3,10 @@
 
 #include <string.h>
 
-CKBOOL CKFFSameImageFormat(const VxImageDescEx &First,
-                           const VxImageDescEx &Second)
+CKBOOL CKFFSameImageFormat(const VxImageDescEx &First, const VxImageDescEx &Second)
 {
-    return First.BitsPerPixel == Second.BitsPerPixel &&
-           First.RedMask == Second.RedMask &&
-           First.GreenMask == Second.GreenMask &&
-           First.BlueMask == Second.BlueMask &&
+    return First.BitsPerPixel == Second.BitsPerPixel && First.RedMask == Second.RedMask &&
+           First.GreenMask == Second.GreenMask && First.BlueMask == Second.BlueMask &&
            First.AlphaMask == Second.AlphaMask;
 }
 
@@ -17,17 +14,13 @@ CKBOOL CKFFValidateRect(const CKRECT *Rect, CKDWORD Width, CKDWORD Height)
 {
     if (!Rect)
         return TRUE;
-    return Rect->left >= 0 && Rect->top >= 0 &&
-           Rect->right > Rect->left && Rect->bottom > Rect->top &&
+    return Rect->left >= 0 && Rect->top >= 0 && Rect->right > Rect->left && Rect->bottom > Rect->top &&
            (CKDWORD)Rect->right <= Width && (CKDWORD)Rect->bottom <= Height;
 }
 
-CKBOOL CKFFBuildReadbackImage(CKBOOL Success, CKDWORD Width, CKDWORD Height,
-                              CKDWORD Pitch, VX_PIXELFORMAT Format,
-                              CKBOOL YFlip, const CKRECT *Rect,
-                              const XArray<CKBYTE> &Data,
-                              VxImageDescEx &Desc,
-                              XArray<CKBYTE> &Pixels)
+CKBOOL CKFFBuildReadbackImage(CKBOOL Success, CKDWORD Width, CKDWORD Height, CKDWORD Pitch,
+                              VX_PIXELFORMAT Format, CKBOOL YFlip, const CKRECT *Rect,
+                              const XArray<CKBYTE> &Data, VxImageDescEx &Desc, XArray<CKBYTE> &Pixels)
 {
     if (!Success || Data.IsEmpty() || Width == 0 || Height == 0)
         return FALSE;
@@ -39,8 +32,7 @@ CKBOOL CKFFBuildReadbackImage(CKBOOL Success, CKDWORD Width, CKDWORD Height,
     const CKDWORD sourceBpp = (CKDWORD)source.BitsPerPixel / 8;
     if (Pitch < (CKQWORD)Width * sourceBpp)
         return FALSE;
-    if ((CKQWORD)(Height - 1) * Pitch + (CKQWORD)Width * sourceBpp >
-        (CKQWORD)Data.Size())
+    if ((CKQWORD)(Height - 1) * Pitch + (CKQWORD)Width * sourceBpp > (CKQWORD)Data.Size())
         return FALSE;
 
     int left = 0;
@@ -71,8 +63,7 @@ CKBOOL CKFFBuildReadbackImage(CKBOOL Success, CKDWORD Width, CKDWORD Height,
         const CKDWORD logicalRow = (CKDWORD)(top + row);
         const CKDWORD sourceRow = YFlip ? Height - 1 - logicalRow : logicalRow;
         memcpy(cropped.Begin() + row * width * sourceBpp,
-               Data.Begin() + sourceRow * Pitch + left * sourceBpp,
-               width * sourceBpp);
+               Data.Begin() + sourceRow * Pitch + left * sourceBpp, width * sourceBpp);
     }
 
     source.Width = width;
@@ -93,11 +84,10 @@ CKBOOL CKFFBuildReadbackImage(CKBOOL Success, CKDWORD Width, CKDWORD Height,
     return TRUE;
 }
 
-CKBOOL CKFFScaleImagePoint(VxImageDescEx &Image, XArray<CKBYTE> &Pixels,
-                           int Width, int Height)
+CKBOOL CKFFScaleImagePoint(VxImageDescEx &Image, XArray<CKBYTE> &Pixels, int Width, int Height)
 {
-    if (Image.Width <= 0 || Image.Height <= 0 || Image.BitsPerPixel != 32 ||
-        Image.BytesPerLine <= 0 || (CKQWORD)Image.BytesPerLine < (CKQWORD)Image.Width * 4 || Width <= 0 || Height <= 0 ||
+    if (Image.Width <= 0 || Image.Height <= 0 || Image.BitsPerPixel != 32 || Image.BytesPerLine <= 0 ||
+        (CKQWORD)Image.BytesPerLine < (CKQWORD)Image.Width * 4 || Width <= 0 || Height <= 0 ||
         (CKQWORD)Width * Height * 4 > 0x7fffffffu)
         return FALSE;
     const CKQWORD requiredSourceBytes =
@@ -126,15 +116,13 @@ CKBOOL CKFFScaleImagePoint(VxImageDescEx &Image, XArray<CKBYTE> &Pixels,
     return TRUE;
 }
 
-CKFFMemoryBufferCopy::CKFFMemoryBufferCopy()
-    : m_TargetRect{0, 0, 0, 0}, m_Rect{0, 0, 0, 0}, m_ImageSize(0)
+CKFFMemoryBufferCopy::CKFFMemoryBufferCopy() : m_TargetRect{0, 0, 0, 0}, m_Rect{0, 0, 0, 0}, m_ImageSize(0)
 {
     memset(&m_DrawData, 0, sizeof(m_DrawData));
 }
 
-CKBOOL CKFFMemoryBufferCopy::Prepare(
-    const CKRECT *RequestedRect, const CKRECT &TargetRect,
-    const VxImageDescEx &Source)
+CKBOOL CKFFMemoryBufferCopy::Prepare(const CKRECT *RequestedRect, const CKRECT &TargetRect,
+                                     const VxImageDescEx &Source)
 {
     m_ImageSize = 0;
     m_Converted.Clear();
@@ -143,14 +131,17 @@ CKBOOL CKFFMemoryBufferCopy::Prepare(
 
     m_TargetRect = TargetRect;
     m_Rect = RequestedRect ? *RequestedRect : TargetRect;
-    if (m_Rect.left < 0) m_Rect.left = 0;
-    if (m_Rect.top < 0) m_Rect.top = 0;
-    if (m_Rect.right > TargetRect.right) m_Rect.right = TargetRect.right;
-    if (m_Rect.bottom > TargetRect.bottom) m_Rect.bottom = TargetRect.bottom;
+    if (m_Rect.left < 0)
+        m_Rect.left = 0;
+    if (m_Rect.top < 0)
+        m_Rect.top = 0;
+    if (m_Rect.right > TargetRect.right)
+        m_Rect.right = TargetRect.right;
+    if (m_Rect.bottom > TargetRect.bottom)
+        m_Rect.bottom = TargetRect.bottom;
     const int width = m_Rect.right - m_Rect.left;
     const int height = m_Rect.bottom - m_Rect.top;
-    if (width <= 0 || height <= 0 || Source.Width != width ||
-        Source.Height != height ||
+    if (width <= 0 || height <= 0 || Source.Width != width || Source.Height != height ||
         (CKQWORD)width * (CKQWORD)height * 4 > 0x7fffffffu)
         return FALSE;
 
@@ -167,14 +158,12 @@ CKBOOL CKFFMemoryBufferCopy::Prepare(
         m_UploadImage.Image = m_Converted.Begin();
         VxDoBlit(Source, m_UploadImage);
     } else if (m_UploadImage.BytesPerLine <= 0) {
-        m_UploadImage.BytesPerLine =
-            width * m_UploadImage.BitsPerPixel / 8;
+        m_UploadImage.BytesPerLine = width * m_UploadImage.BitsPerPixel / 8;
     }
     return TRUE;
 }
 
-void CKFFMemoryBufferCopy::PrepareDraw(
-    CKFixedFunctionPipeline &Pipeline, CKDWORD Texture)
+void CKFFMemoryBufferCopy::PrepareDraw(CKFixedFunctionPipeline &Pipeline, CKDWORD Texture)
 {
     Pipeline.SetRenderState(VXRENDERSTATE_CULLMODE, VXCULL_NONE);
     Pipeline.SetRenderState(VXRENDERSTATE_FILLMODE, VXFILL_SOLID);
@@ -189,20 +178,14 @@ void CKFFMemoryBufferCopy::PrepareDraw(
     Pipeline.SetRenderState(VXRENDERSTATE_ALPHATESTENABLE, FALSE);
     Pipeline.SetRenderState(VXRENDERSTATE_CLIPPLANEENABLE, 0);
     Pipeline.DisableTextureStagesFrom(0);
-    Pipeline.SetTexture(0, Texture,
-        CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA);
-    Pipeline.SetTextureStageState(0, CKRST_TSS_OP,
-                                  CKRST_TOP_SELECTARG1);
+    Pipeline.SetTexture(0, Texture, CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA);
+    Pipeline.SetTextureStageState(0, CKRST_TSS_OP, CKRST_TOP_SELECTARG1);
     Pipeline.SetTextureStageState(0, CKRST_TSS_ARG1, CKRST_TA_TEXTURE);
-    Pipeline.SetTextureStageState(0, CKRST_TSS_AOP,
-                                  CKRST_TOP_SELECTARG1);
+    Pipeline.SetTextureStageState(0, CKRST_TSS_AOP, CKRST_TOP_SELECTARG1);
     Pipeline.SetTextureStageState(0, CKRST_TSS_AARG1, CKRST_TA_TEXTURE);
-    Pipeline.SetTextureStageState(0, CKRST_TSS_MAGFILTER,
-                                  VXTEXTUREFILTER_NEAREST);
-    Pipeline.SetTextureStageState(0, CKRST_TSS_MINFILTER,
-                                  VXTEXTUREFILTER_NEAREST);
-    Pipeline.SetTextureStageState(0, CKRST_TSS_ADDRESS,
-                                  VXTEXTURE_ADDRESSCLAMP);
+    Pipeline.SetTextureStageState(0, CKRST_TSS_MAGFILTER, VXTEXTUREFILTER_NEAREST);
+    Pipeline.SetTextureStageState(0, CKRST_TSS_MINFILTER, VXTEXTUREFILTER_NEAREST);
+    Pipeline.SetTextureStageState(0, CKRST_TSS_ADDRESS, VXTEXTURE_ADDRESSCLAMP);
 
     CKViewportData viewport;
     viewport.ViewX = 0;
@@ -217,8 +200,7 @@ void CKFFMemoryBufferCopy::PrepareDraw(
     const float y0 = (float)m_Rect.top - 0.5f;
     const float x1 = (float)m_Rect.right - 0.5f;
     const float y1 = (float)m_Rect.bottom - 0.5f;
-    const float coords[8] = {
-        0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+    const float coords[8] = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
     const float xs[4] = {x0, x1, x1, x0};
     const float ys[4] = {y0, y0, y1, y1};
     for (int i = 0; i < 4; ++i) {

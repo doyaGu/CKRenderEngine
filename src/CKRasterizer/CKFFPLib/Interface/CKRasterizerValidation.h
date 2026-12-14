@@ -7,20 +7,15 @@
 
 inline CKDWORD CKRasterizerKnownObjectMask()
 {
-    return CKRST_OBJ_TEXTURE |
-           CKRST_OBJ_VERTEXBUFFER |
-           CKRST_OBJ_INDEXBUFFER |
-           CKRST_OBJ_SHADER |
-           CKRST_OBJ_PROGRAM |
-           CKRST_OBJ_FRAMEBUFFER |
-           CKRST_OBJ_VERTEXLAYOUT;
+    return CKRST_OBJ_TEXTURE | CKRST_OBJ_VERTEXBUFFER | CKRST_OBJ_INDEXBUFFER | CKRST_OBJ_SHADER |
+           CKRST_OBJ_PROGRAM | CKRST_OBJ_FRAMEBUFFER | CKRST_OBJ_VERTEXLAYOUT;
 }
 
 inline CKERROR CKRasterizerValidateObjectMask(CKDWORD TypeMask)
 {
-    return TypeMask == CKRST_OBJ_ALL ||
-           (TypeMask & ~CKRasterizerKnownObjectMask()) == 0
-        ? CK_OK : CKERR_INVALIDPARAMETER;
+    return TypeMask == CKRST_OBJ_ALL || (TypeMask & ~CKRasterizerKnownObjectMask()) == 0
+               ? CK_OK
+               : CKERR_INVALIDPARAMETER;
 }
 
 inline CKERROR CKRasterizerValidateSampler(const CKSamplerDesc *Sampler)
@@ -34,19 +29,20 @@ inline CKERROR CKRasterizerValidateSampler(const CKSamplerDesc *Sampler)
     const bool magValid = Sampler->MagFilter == CKRST_FILTER_NEAREST ||
                           Sampler->MagFilter == CKRST_FILTER_LINEAR ||
                           Sampler->MagFilter == CKRST_FILTER_ANISOTROPIC;
-    const bool mipValid = Sampler->MipFilter >= CKRST_FILTER_NONE &&
-                          Sampler->MipFilter <= CKRST_FILTER_ANISOTROPIC;
+    const bool mipValid =
+        Sampler->MipFilter >= CKRST_FILTER_NONE && Sampler->MipFilter <= CKRST_FILTER_ANISOTROPIC;
     const bool addressValid =
         Sampler->AddressU >= CKRST_ADDRESS_WRAP && Sampler->AddressU <= CKRST_ADDRESS_BORDER &&
         Sampler->AddressV >= CKRST_ADDRESS_WRAP && Sampler->AddressV <= CKRST_ADDRESS_BORDER &&
         Sampler->AddressW >= CKRST_ADDRESS_WRAP && Sampler->AddressW <= CKRST_ADDRESS_BORDER;
-    const bool compareValid = Sampler->CompareFunc >= CKRST_COMPARE_NONE &&
-                              Sampler->CompareFunc <= CKRST_COMPARE_ALWAYS;
+    const bool compareValid =
+        Sampler->CompareFunc >= CKRST_COMPARE_NONE && Sampler->CompareFunc <= CKRST_COMPARE_ALWAYS;
 
     return minValid && magValid && mipValid && addressValid && compareValid &&
-           Sampler->MinMipLevel <= 30u && Sampler->MaxAnisotropy <= 16u &&
-           Sampler->ShaderAnisotropy <= 1u
-        ? CK_OK : CKERR_INVALIDPARAMETER;
+                   Sampler->MinMipLevel <= 30u && Sampler->MaxAnisotropy <= 16u &&
+                   Sampler->ShaderAnisotropy <= 1u
+               ? CK_OK
+               : CKERR_INVALIDPARAMETER;
 }
 
 inline CKDWORD CKRasterizerVertexElementSize(const CKVertexElementDesc &Element)
@@ -68,23 +64,20 @@ inline CKDWORD CKRasterizerVertexElementSize(const CKVertexElementDesc &Element)
     }
 }
 
-inline CKERROR CKRasterizerValidateVertexLayout(
-    const CKVertexLayoutDesc *Desc)
+inline CKERROR CKRasterizerValidateVertexLayout(const CKVertexLayoutDesc *Desc)
 {
-    if (!Desc || !Desc->Elements || Desc->ElementCount == 0 ||
-        Desc->ElementCount > CKRST_ATTRIB_COUNT || Desc->Stride == 0)
+    if (!Desc || !Desc->Elements || Desc->ElementCount == 0 || Desc->ElementCount > CKRST_ATTRIB_COUNT ||
+        Desc->Stride == 0)
         return CKERR_INVALIDPARAMETER;
 
     for (CKDWORD i = 0; i < Desc->ElementCount; ++i) {
         const CKVertexElementDesc &element = Desc->Elements[i];
         const CKDWORD size = CKRasterizerVertexElementSize(element);
-        if (static_cast<CKDWORD>(element.Attrib) >= CKRST_ATTRIB_COUNT ||
-            element.Count < 1 || element.Count > 4 || size == 0 ||
+        if (static_cast<CKDWORD>(element.Attrib) >= CKRST_ATTRIB_COUNT || element.Count < 1 ||
+            element.Count > 4 || size == 0 ||
             (element.AsInt != FALSE &&
-             (element.Type == CKRST_ATTRIBTYPE_HALF ||
-              element.Type == CKRST_ATTRIBTYPE_FLOAT)) ||
-            element.Offset >= Desc->Stride ||
-            size > static_cast<CKDWORD>(Desc->Stride - element.Offset))
+             (element.Type == CKRST_ATTRIBTYPE_HALF || element.Type == CKRST_ATTRIBTYPE_FLOAT)) ||
+            element.Offset >= Desc->Stride || size > static_cast<CKDWORD>(Desc->Stride - element.Offset))
             return CKERR_INVALIDPARAMETER;
 
         const CKDWORD begin = element.Offset;
@@ -92,10 +85,8 @@ inline CKERROR CKRasterizerValidateVertexLayout(
         for (CKDWORD j = 0; j < i; ++j) {
             const CKVertexElementDesc &previous = Desc->Elements[j];
             const CKDWORD previousBegin = previous.Offset;
-            const CKDWORD previousEnd = previousBegin +
-                CKRasterizerVertexElementSize(previous);
-            if (previous.Attrib == element.Attrib ||
-                (begin < previousEnd && previousBegin < end))
+            const CKDWORD previousEnd = previousBegin + CKRasterizerVertexElementSize(previous);
+            if (previous.Attrib == element.Attrib || (begin < previousEnd && previousBegin < end))
                 return CKERR_INVALIDPARAMETER;
         }
     }
@@ -124,43 +115,39 @@ inline CKERROR CKRasterizerValidateDrawState(CKDrawState State)
     const CKDWORD backPass = (State.Hi >> 12) & 0xF;
 
     const bool depthValid = (State.Lo & CKRST_STATE_DEPTH_TEST) != 0
-        ? depthFunc >= VXCMP_NEVER && depthFunc <= VXCMP_ALWAYS
-        : depthFunc == 0 || (depthFunc >= VXCMP_NEVER && depthFunc <= VXCMP_ALWAYS);
+                                ? depthFunc >= VXCMP_NEVER && depthFunc <= VXCMP_ALWAYS
+                                : depthFunc == 0 || (depthFunc >= VXCMP_NEVER && depthFunc <= VXCMP_ALWAYS);
     const bool colorBlendValid = blendSrc == 0
-        ? blendDst == 0
-        : blendSrc >= VXBLEND_ZERO && blendSrc <= VXBLEND_SRCALPHASAT &&
-          blendDst >= VXBLEND_ZERO && blendDst <= VXBLEND_SRCALPHASAT;
+                                     ? blendDst == 0
+                                     : blendSrc >= VXBLEND_ZERO && blendSrc <= VXBLEND_SRCALPHASAT &&
+                                           blendDst >= VXBLEND_ZERO && blendDst <= VXBLEND_SRCALPHASAT;
     const bool alphaBlendValid = blendSrcA == 0
-        ? blendDstA == 0
-        : blendSrcA >= VXBLEND_ZERO && blendSrcA <= VXBLEND_SRCALPHASAT &&
-          blendDstA >= VXBLEND_ZERO && blendDstA <= VXBLEND_SRCALPHASAT;
+                                     ? blendDstA == 0
+                                     : blendSrcA >= VXBLEND_ZERO && blendSrcA <= VXBLEND_SRCALPHASAT &&
+                                           blendDstA >= VXBLEND_ZERO && blendDstA <= VXBLEND_SRCALPHASAT;
     const bool blendEquationValid =
         (blendEq == 0 || (blendEq >= VXBLENDOP_ADD && blendEq <= VXBLENDOP_MAX)) &&
         (blendEqA == 0 || (blendEqA >= VXBLENDOP_ADD && blendEqA <= VXBLENDOP_MAX));
     const bool stencilEnabled = (State.Mid & CKRST_STENCIL_ENABLE) != 0;
-    const bool frontStencilValid = !stencilEnabled ||
-        (stencilFunc >= VXCMP_NEVER && stencilFunc <= VXCMP_ALWAYS &&
-         stencilFail >= VXSTENCILOP_KEEP && stencilFail <= VXSTENCILOP_DECR &&
-         stencilZFail >= VXSTENCILOP_KEEP && stencilZFail <= VXSTENCILOP_DECR &&
-         stencilPass >= VXSTENCILOP_KEEP && stencilPass <= VXSTENCILOP_DECR);
-    const bool hasBackStencil = backFunc != 0 || backFail != 0 ||
-                                backZFail != 0 || backPass != 0;
-    const bool backStencilValid = !hasBackStencil ||
+    const bool frontStencilValid =
+        !stencilEnabled || (stencilFunc >= VXCMP_NEVER && stencilFunc <= VXCMP_ALWAYS &&
+                            stencilFail >= VXSTENCILOP_KEEP && stencilFail <= VXSTENCILOP_DECR &&
+                            stencilZFail >= VXSTENCILOP_KEEP && stencilZFail <= VXSTENCILOP_DECR &&
+                            stencilPass >= VXSTENCILOP_KEEP && stencilPass <= VXSTENCILOP_DECR);
+    const bool hasBackStencil = backFunc != 0 || backFail != 0 || backZFail != 0 || backPass != 0;
+    const bool backStencilValid =
+        !hasBackStencil ||
         (stencilEnabled && backFunc >= VXCMP_NEVER && backFunc <= VXCMP_ALWAYS &&
-         backFail >= VXSTENCILOP_KEEP && backFail <= VXSTENCILOP_DECR &&
-         backZFail >= VXSTENCILOP_KEEP && backZFail <= VXSTENCILOP_DECR &&
-         backPass >= VXSTENCILOP_KEEP && backPass <= VXSTENCILOP_DECR);
+         backFail >= VXSTENCILOP_KEEP && backFail <= VXSTENCILOP_DECR && backZFail >= VXSTENCILOP_KEEP &&
+         backZFail <= VXSTENCILOP_DECR && backPass >= VXSTENCILOP_KEEP && backPass <= VXSTENCILOP_DECR);
 
-    if (!depthValid || cullMode == 3 || fillMode == 3 ||
-        !colorBlendValid || !alphaBlendValid || !blendEquationValid ||
-        primitive > VX_TRIANGLEFAN ||
-        !frontStencilValid || !backStencilValid ||
+    if (!depthValid || cullMode == 3 || fillMode == 3 || !colorBlendValid || !alphaBlendValid ||
+        !blendEquationValid || primitive > VX_TRIANGLEFAN || !frontStencilValid || !backStencilValid ||
         (State.Mid & 0xFC000000UL) != 0 || (State.Hi & 0xFFFE0000UL) != 0)
         return CKERR_INVALIDPARAMETER;
 
-    if (primitive == VX_TRIANGLEFAN || blendSrc > VXBLEND_SRCALPHASAT ||
-        blendDst > VXBLEND_SRCALPHASAT || blendSrcA > VXBLEND_SRCALPHASAT ||
-        blendDstA > VXBLEND_SRCALPHASAT)
+    if (primitive == VX_TRIANGLEFAN || blendSrc > VXBLEND_SRCALPHASAT || blendDst > VXBLEND_SRCALPHASAT ||
+        blendSrcA > VXBLEND_SRCALPHASAT || blendDstA > VXBLEND_SRCALPHASAT)
         return CKERR_NOTIMPLEMENTED;
 
     return CK_OK;

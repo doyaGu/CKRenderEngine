@@ -11,22 +11,33 @@ namespace CKSdlGpuPack {
 namespace {
 
 enum {
-    DXIL_CONTAINER, DXIL_SPLIT, DXIL_BLOCK, DXIL_DEFINE, DXIL_VALUE,
-    DXIL_GLOBAL, DXIL_LOCAL, DXIL_BB, DXIL_TYPE, DXIL_FORWARD_TYPE
+    DXIL_CONTAINER,
+    DXIL_SPLIT,
+    DXIL_BLOCK,
+    DXIL_DEFINE,
+    DXIL_VALUE,
+    DXIL_GLOBAL,
+    DXIL_LOCAL,
+    DXIL_BB,
+    DXIL_TYPE,
+    DXIL_FORWARD_TYPE
 };
+
 enum { DXIL_EVENT = 1, DXIL_ABBREV, DXIL_COUNT, DXIL_LITERAL };
+
 enum { EVENT_END, EVENT_ENTER, EVENT_DEFINE, EVENT_RECORD };
+
 enum { OP_LITERAL, OP_FIXED, OP_VBR, OP_ARRAY, OP_CHAR6, OP_BLOB };
 
 // LLVM 3.7 block and record ids of the value numbering.
 const CKQWORD BLOCK_TOP = ~(CKQWORD)0, BLOCK_INFO = 0, BLOCK_MODULE = 8;
 const CKQWORD BLOCK_CONSTANTS = 11, BLOCK_FUNCTION = 12, BLOCK_TYPES = 17;
 const CKQWORD TYPE_VOID = 2, TYPE_FUNCTION = 21;
-const CKQWORD NO_VALUE_CODES = 1ull << 1 | 1ull << 10 | 1ull << 11 | 1ull << 12 | 1ull << 15 |
-                               1ull << 24 | 1ull << 31 | 1ull << 33 | 1ull << 35 | 1ull << 36 |
-                               1ull << 39 | 1ull << 42 | 1ull << 44 | 1ull << 45;
-const CKQWORD TERMINATOR_CODES = 1ull << 10 | 1ull << 11 | 1ull << 12 | 1ull << 13 |
-                                 1ull << 15 | 1ull << 31 | 1ull << 39;
+const CKQWORD NO_VALUE_CODES = 1ull << 1 | 1ull << 10 | 1ull << 11 | 1ull << 12 | 1ull << 15 | 1ull << 24 |
+                               1ull << 31 | 1ull << 33 | 1ull << 35 | 1ull << 36 | 1ull << 39 | 1ull << 42 |
+                               1ull << 44 | 1ull << 45;
+const CKQWORD TERMINATOR_CODES =
+    1ull << 10 | 1ull << 11 | 1ull << 12 | 1ull << 13 | 1ull << 15 | 1ull << 31 | 1ull << 39;
 
 CKBOOL InCodes(CKQWORD codes, CKQWORD code)
 {
@@ -40,9 +51,12 @@ CKDWORD Context(CKDWORD kind, CKQWORD block, CKQWORD code = 0)
 
 int Char6Index(CKQWORD c)
 {
-    if (c >= 'a' && c <= 'z') return (int)(c - 'a');
-    if (c >= 'A' && c <= 'Z') return (int)(c - 'A') + 26;
-    if (c >= '0' && c <= '9') return (int)(c - '0') + 52;
+    if (c >= 'a' && c <= 'z')
+        return (int)(c - 'a');
+    if (c >= 'A' && c <= 'Z')
+        return (int)(c - 'A') + 26;
+    if (c >= '0' && c <= '9')
+        return (int)(c - '0') + 52;
     return c == '.' ? 62 : (c == '_' ? 63 : -1);
 }
 
@@ -66,13 +80,22 @@ public:
         memcpy(out, container, (size_t)start);
         memcpy(out + start + length, container + start, (size_t)(rest - start));
 
-        m_Bits = out + start; m_Capacity = (CKDWORD)length;
-        m_Byte = 0; m_Acc = 0; m_Pending = 0;
+        m_Bits = out + start;
+        m_Capacity = (CKDWORD)length;
+        m_Byte = 0;
+        m_Acc = 0;
+        m_Pending = 0;
         Scope top = {BLOCK_TOP, 2, 0, 0};
-        m_Scopes.Resize(0); m_Scopes.PushBack(top);
-        m_Abbrevs.Resize(0); m_Specs.Resize(0); m_SpecOps.Resize(0);
-        m_BlockInfo.Resize(0); m_BlockInfoTarget = BLOCK_TOP;
-        m_Types.Resize(0); m_Bodies.Resize(0); m_Body = 0;
+        m_Scopes.Resize(0);
+        m_Scopes.PushBack(top);
+        m_Abbrevs.Resize(0);
+        m_Specs.Resize(0);
+        m_SpecOps.Resize(0);
+        m_BlockInfo.Resize(0);
+        m_BlockInfoTarget = BLOCK_TOP;
+        m_Types.Resize(0);
+        m_Bodies.Resize(0);
+        m_Body = 0;
         m_Globals = m_Constants = m_Valno = m_Local = m_Bb = 0;
         m_Ids.Clear();
         const CKQWORD end = length * 8;
@@ -84,22 +107,25 @@ public:
 private:
     struct Scope {
         CKQWORD Block;
-        CKDWORD Width;          // abbreviation id width
-        CKDWORD Abbrevs;        // first abbreviation of the block in m_Abbrevs
-        CKDWORD Length;         // offset of the length word of the block
+        CKDWORD Width;   // abbreviation id width
+        CKDWORD Abbrevs; // first abbreviation of the block in m_Abbrevs
+        CKDWORD Length;  // offset of the length word of the block
     };
+
     struct Spec {
-        CKDWORD First;          // operands in m_SpecOps, value << 3 | encoding
+        CKDWORD First; // operands in m_SpecOps, value << 3 | encoding
         CKDWORD Count;
     };
+
     struct BlockInfo {
         CKQWORD Block;
         CKDWORD Spec;
     };
+
     struct Type {
         CKQWORD Code;
         CKDWORD Count;
-        CKQWORD Op1;            // the return type of a function type
+        CKQWORD Op1; // the return type of a function type
     };
 
     void Event()
@@ -223,17 +249,17 @@ private:
 
         const CKDWORD count = (CKDWORD)m_Fields.Size();
         if (scope.Block == BLOCK_TYPES) {
-            if (code != 1 && code != 19) {          // NUMENTRY, STRUCT_NAME
+            if (code != 1 && code != 19) { // NUMENTRY, STRUCT_NAME
                 Type type = {code, count, count > 1 ? m_Fields[1] : 0};
                 m_Types.PushBack(type);
             }
         } else if (scope.Block == BLOCK_MODULE) {
-            if (code == 7 || code == 8 || code == 9 || code == 14) {  // globals, functions, aliases
+            if (code == 7 || code == 8 || code == 9 || code == 14) { // globals, functions, aliases
                 ++m_Globals;
                 if (code == 8 && count > 2 && m_Fields[2] == 0)
                     m_Bodies.PushBack(m_Fields[0]);
             }
-        } else if (scope.Block == BLOCK_CONSTANTS && code != 1) {   // SETTYPE
+        } else if (scope.Block == BLOCK_CONSTANTS && code != 1) { // SETTYPE
             ++m_Valno;
         }
 
@@ -246,7 +272,7 @@ private:
         } else {
             Abbreviated(*spec, code);
         }
-        if (scope.Block == BLOCK_INFO && code == 1 && count)  // SETBID
+        if (scope.Block == BLOCK_INFO && code == 1 && count) // SETBID
             m_BlockInfoTarget = m_Fields[0];
     }
 
@@ -299,10 +325,7 @@ private:
             m_Symbols.Fail();
     }
 
-    CKQWORD Value(CKQWORD code, CKDWORD at) const
-    {
-        return at ? m_Fields[(int)at - 1] : code;
-    }
+    CKQWORD Value(CKQWORD code, CKDWORD at) const { return at ? m_Fields[(int)at - 1] : code; }
 
     void Scalar(CKDWORD encoding, CKQWORD width, CKQWORD value)
     {
@@ -328,7 +351,7 @@ private:
         const CKDWORD literal = Context(DXIL_LITERAL, BLOCK_FUNCTION, code);
         CKBOOL produces = !InCodes(NO_VALUE_CODES, code);
         switch (code) {
-        case 34: {      // CALL [attrs, cc, fnty, callee, args...]
+        case 34: { // CALL [attrs, cc, fnty, callee, args...]
             CKQWORD cc = 0, type = 0;
             Literal(literal);
             const CKBOOL typed = Literal(literal, &cc) && (cc & 1 << 15) && Literal(DXIL_TYPE, &type);
@@ -338,61 +361,61 @@ private:
             produces = !typed || !ReturnsVoid(type);
             break;
         }
-        case 16:        // PHI [ty, (value, bb)*]
+        case 16: // PHI [ty, (value, bb)*]
             Literal(DXIL_TYPE);
             while (More(2)) {
                 RelativeValue(TRUE);
                 BasicBlock();
             }
             break;
-        case 2:         // BINOP [a+ty, b, ...]
-        case 28:        // CMP2
+        case 2:  // BINOP [a+ty, b, ...]
+        case 28: // CMP2
             TypedValue();
             RelativeValue(FALSE);
             break;
-        case 3:         // CAST [a+ty, ty, ...]
-        case 20:        // LOAD
+        case 3:  // CAST [a+ty, ty, ...]
+        case 20: // LOAD
             TypedValue();
             Literal(DXIL_TYPE);
             break;
-        case 7:         // INSERTELT [a+ty, b, index+ty]
-        case 29:        // VSELECT [a+ty, b, cond+ty]
+        case 7:  // INSERTELT [a+ty, b, index+ty]
+        case 29: // VSELECT [a+ty, b, cond+ty]
             TypedValue();
             RelativeValue(FALSE);
             TypedValue();
             break;
-        case 6:         // EXTRACTELT [a+ty, index+ty]
-        case 27:        // INSERTVAL [a+ty, b+ty, ...]
-        case 44:        // STORE
+        case 6:  // EXTRACTELT [a+ty, index+ty]
+        case 27: // INSERTVAL [a+ty, b+ty, ...]
+        case 44: // STORE
             TypedValue();
             TypedValue();
             break;
-        case 26:        // EXTRACTVAL [a+ty, indices...]
+        case 26: // EXTRACTVAL [a+ty, indices...]
             TypedValue();
             break;
-        case 8:         // SHUFFLEVEC [a+ty, b, mask]
+        case 8: // SHUFFLEVEC [a+ty, b, mask]
             TypedValue();
             RelativeValue(FALSE);
             RelativeValue(FALSE);
             break;
-        case 43:        // GEP [inbounds, ty, (value+ty)*]
+        case 43: // GEP [inbounds, ty, (value+ty)*]
             Literal(literal);
             Literal(DXIL_TYPE);
             while (More())
                 TypedValue();
             break;
-        case 11:        // BR [bb, (bb, cond)]
+        case 11: // BR [bb, (bb, cond)]
             BasicBlock();
             if (m_Count == 3) {
                 BasicBlock();
                 RelativeValue(FALSE);
             }
             break;
-        case 10:        // RET [(value+ty)*]
+        case 10: // RET [(value+ty)*]
             while (More())
                 TypedValue();
             break;
-        case 12:        // SWITCH [ty, cond, ...]
+        case 12: // SWITCH [ty, cond, ...]
             Literal(DXIL_TYPE);
             RelativeValue(FALSE);
             break;
@@ -481,10 +504,7 @@ private:
             m_Fields.PushBack(m_Bb + Unzig(m_Symbols(DXIL_BB)));
     }
 
-    CKQWORD Position() const
-    {
-        return (CKQWORD)m_Byte * 8 + m_Pending;
-    }
+    CKQWORD Position() const { return (CKQWORD)m_Byte * 8 + m_Pending; }
 
     // Appends a field of up to 32 bits, which the value must fit. Fewer
     // than 8 bits stay pending, so 32-bit arithmetic suffices.
@@ -524,10 +544,7 @@ private:
         Write(word, bits);
     }
 
-    void Align()
-    {
-        Write(0, (CKDWORD)(0 - Position()) & 31);
-    }
+    void Align() { Write(0, (CKDWORD)(0 - Position()) & 31); }
 
     SymbolStreams &m_Symbols;
 
@@ -538,19 +555,19 @@ private:
     CKDWORD m_Pending;
 
     XArray<Scope> m_Scopes;
-    XArray<CKDWORD> m_Abbrevs;          // abbreviations in scope, by block
+    XArray<CKDWORD> m_Abbrevs; // abbreviations in scope, by block
     XArray<Spec> m_Specs;
     XArray<CKQWORD> m_SpecOps;
     XArray<BlockInfo> m_BlockInfo;
     CKQWORD m_BlockInfoTarget;
 
     XArray<Type> m_Types;
-    XArray<CKQWORD> m_Bodies;           // types of the functions with bodies
+    XArray<CKQWORD> m_Bodies; // types of the functions with bodies
     CKDWORD m_Body;
     CKQWORD m_Globals, m_Constants, m_Valno, m_Local, m_Bb;
     RecencyList<CKQWORD> m_Ids;
 
-    XArray<CKQWORD> m_Fields;           // the operands of the current record
+    XArray<CKQWORD> m_Fields; // the operands of the current record
     CKQWORD m_Count;
 };
 

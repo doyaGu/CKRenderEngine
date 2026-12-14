@@ -14,10 +14,23 @@ double CKRenderPerfElapsedUs(double start);
 void CKRenderPerfResetNowCallCountForTests();
 CKDWORD CKRenderPerfNowCallCountForTests();
 #else
-inline double CKRenderPerfNow() { return 0.0; }
-inline double CKRenderPerfElapsedUs(double) { return 0.0; }
-inline void CKRenderPerfResetNowCallCountForTests() {}
-inline CKDWORD CKRenderPerfNowCallCountForTests() { return 0; }
+inline double CKRenderPerfNow()
+{
+    return 0.0;
+}
+
+inline double CKRenderPerfElapsedUs(double)
+{
+    return 0.0;
+}
+
+inline void CKRenderPerfResetNowCallCountForTests()
+{}
+
+inline CKDWORD CKRenderPerfNowCallCountForTests()
+{
+    return 0;
+}
 #endif
 
 #endif

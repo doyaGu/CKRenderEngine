@@ -21,9 +21,8 @@ CKDWORD CKSdlGpuRasterizerContext::GetNativeVertexLayout(CKDWORD FormatFlags)
 
     CKVertexElementDesc elements[20];
     CKVertexLayoutDesc desc;
-    if (!CKFFVertexLayout::BuildLayout(
-            FormatFlags, elements,
-            (CKDWORD)(sizeof(elements) / sizeof(elements[0])), desc))
+    if (!CKFFVertexLayout::BuildLayout(FormatFlags, elements,
+                                       (CKDWORD)(sizeof(elements) / sizeof(elements[0])), desc))
         return 0;
 
     CKDWORD handle = 0;
@@ -39,8 +38,7 @@ CKDWORD CKSdlGpuRasterizerContext::GetNativeVertexLayout(CKDWORD FormatFlags)
 void CKSdlGpuRasterizerContext::ClearNativeVertexLayouts()
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
-    for (XSHashTable<CKDWORD, CKDWORD>::Iterator it =
-             m_NativeVertexLayouts.Begin();
+    for (XSHashTable<CKDWORD, CKDWORD>::Iterator it = m_NativeVertexLayouts.Begin();
          it != m_NativeVertexLayouts.End(); ++it)
         DestroyObject(*it, CKRST_OBJ_VERTEXLAYOUT);
     m_NativeVertexLayouts.Clear();
@@ -61,7 +59,7 @@ CKBOOL CKSdlGpuRasterizerContext::GetIndexBufferDesc(CKDWORD IB, CKIndexBufferDe
 int CKSdlGpuRasterizerContext::GetLiveResourceCountForTests(CKDWORD TypeMask) const
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
-    return m_PublicResources.GetLiveCount((CKRST_OBJECTMASK) TypeMask);
+    return m_PublicResources.GetLiveCount((CKRST_OBJECTMASK)TypeMask);
 }
 
 CKBOOL CKSdlGpuRasterizerContext::CreateTexture(const CKTextureDesc *Desc, CKDWORD *OutHandle)
@@ -101,8 +99,7 @@ CKBOOL CKSdlGpuRasterizerContext::CreateTexture(const CKTextureDesc *Desc, CKDWO
 }
 
 CKBOOL CKSdlGpuRasterizerContext::ImportTexture(const CKTextureDesc *Desc,
-                                                const CKTextureImportDesc *Import,
-                                                CKDWORD *OutTexture)
+                                                const CKTextureImportDesc *Import, CKDWORD *OutTexture)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (OutTexture)
@@ -111,12 +108,11 @@ CKBOOL CKSdlGpuRasterizerContext::ImportTexture(const CKTextureDesc *Desc,
     // counters are render-thread state.
     if (SDL_GetCurrentThreadID() != Thread)
         return FALSE;
-    if (!Ready() || !m_Created || m_ShuttingDown || !Desc || !Import ||
-        !OutTexture || Import->Type != CKSDL_GPU_TEXTURE_GUID ||
-        !Import->Data || Import->DataSize != sizeof(CKSdlGpuTextureImportData))
+    if (!Ready() || !m_Created || m_ShuttingDown || !Desc || !Import || !OutTexture ||
+        Import->Type != CKSDL_GPU_TEXTURE_GUID || !Import->Data ||
+        Import->DataSize != sizeof(CKSdlGpuTextureImportData))
         return FALSE;
-    const CKSdlGpuTextureImportData *native =
-        static_cast<const CKSdlGpuTextureImportData *>(Import->Data);
+    const CKSdlGpuTextureImportData *native = static_cast<const CKSdlGpuTextureImportData *>(Import->Data);
     if (native->Device != Device || !native->Texture)
         return FALSE;
 
@@ -126,15 +122,12 @@ CKBOOL CKSdlGpuRasterizerContext::ImportTexture(const CKTextureDesc *Desc,
         publicDesc.Depth = 1;
     if (publicDesc.MipMapCount == 0)
         publicDesc.MipMapCount = 1;
-    std::shared_ptr<CKSdlGpuTexture> texture =
-        std::make_shared<CKSdlGpuTexture>();
+    std::shared_ptr<CKSdlGpuTexture> texture = std::make_shared<CKSdlGpuTexture>();
     const CKERROR configured = ConfigureTexture(*texture, publicDesc, TRUE);
     if (configured != CK_OK)
         return FALSE;
-    texture->Image = std::shared_ptr<SDL_GPUTexture>(
-        native->Texture, [](SDL_GPUTexture *) {});
-    const int subresources = (int)(texture->Info.num_levels *
-                                   texture->Info.layer_count_or_depth);
+    texture->Image = std::shared_ptr<SDL_GPUTexture>(native->Texture, [](SDL_GPUTexture *) {});
+    const int subresources = (int)(texture->Info.num_levels * texture->Info.layer_count_or_depth);
     texture->Defined.CheckSize(subresources - 1);
     for (int index = 0; index < subresources; ++index)
         texture->Defined.Set(index);
@@ -152,7 +145,7 @@ CKBOOL CKSdlGpuRasterizerContext::ImportTexture(const CKTextureDesc *Desc,
 }
 
 CKBOOL CKSdlGpuRasterizerContext::LoadTexture(CKDWORD Texture, const VxImageDescEx &Image, int MipLevel,
-                                        CKRST_CUBEFACE Face, const CKRECT *Region)
+                                              CKRST_CUBEFACE Face, const CKRECT *Region)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!m_Created || m_ShuttingDown)
@@ -168,14 +161,15 @@ CKBOOL CKSdlGpuRasterizerContext::LoadTexture(CKDWORD Texture, const VxImageDesc
         return FALSE;
     }
     const CKBOOL volume = (texture->Flags & CKRST_TEXTURE_VOLUMEMAP) != 0;
-    const CKDWORD layers = cube ? CKRST_CUBEFACE_COUNT :
-        (volume ? XMax((CKDWORD)1, texture->Depth >> MipLevel) : 1);
+    const CKDWORD layers =
+        cube ? CKRST_CUBEFACE_COUNT : (volume ? XMax((CKDWORD)1, texture->Depth >> MipLevel) : 1);
     if ((CKDWORD)Face >= layers) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
-    const CKDWORD levels = texture->MipMapCount == CKRST_MIPMAP_GENERATE ? 1
-                           : (texture->MipMapCount == 0 ? 1 : texture->MipMapCount);
+    const CKDWORD levels = texture->MipMapCount == CKRST_MIPMAP_GENERATE
+                               ? 1
+                               : (texture->MipMapCount == 0 ? 1 : texture->MipMapCount);
     if ((CKDWORD)MipLevel >= levels) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
@@ -200,7 +194,8 @@ CKBOOL CKSdlGpuRasterizerContext::GetTextureDesc(CKDWORD Texture, CKTextureDesc 
     return m_PublicResources.GetTextureDesc(Texture, Desc);
 }
 
-CKBOOL CKSdlGpuRasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc, const void *Data, CKDWORD *OutHandle)
+CKBOOL CKSdlGpuRasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc, const void *Data,
+                                                     CKDWORD *OutHandle)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (OutHandle)
@@ -248,7 +243,8 @@ CKBOOL CKSdlGpuRasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *D
     return TRUE;
 }
 
-CKBOOL CKSdlGpuRasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc, const void *Data, CKDWORD *OutHandle)
+CKBOOL CKSdlGpuRasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc, const void *Data,
+                                                    CKDWORD *OutHandle)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (OutHandle)
@@ -283,7 +279,8 @@ CKBOOL CKSdlGpuRasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Des
     return TRUE;
 }
 
-void *CKSdlGpuRasterizerContext::LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount, CKRST_LOCKFLAGS Flags)
+void *CKSdlGpuRasterizerContext::LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
+                                                  CKRST_LOCKFLAGS Flags)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     VertexBufferData *buffer = m_PublicResources.FindVertexBuffer(VB);
@@ -314,10 +311,9 @@ CKBOOL CKSdlGpuRasterizerContext::UnlockVertexBuffer(CKDWORD VB)
         return FALSE;
     }
     CKBufferUpdateDesc update;
-    if (m_BufferUses.PrepareUpdate(
-            GetCompletedSubmitId(), CKRST_BUFFER_VERTEX, VB,
-            buffer->Desc.m_MaxVertexCount * buffer->NativeStride,
-            source, update) != CK_OK) {
+    if (m_BufferUses.PrepareUpdate(GetCompletedSubmitId(), CKRST_BUFFER_VERTEX, VB,
+                                   buffer->Desc.m_MaxVertexCount * buffer->NativeStride, source,
+                                   update) != CK_OK) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
@@ -328,7 +324,8 @@ CKBOOL CKSdlGpuRasterizerContext::UnlockVertexBuffer(CKDWORD VB)
     return TRUE;
 }
 
-void *CKSdlGpuRasterizerContext::LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount, CKRST_LOCKFLAGS Flags)
+void *CKSdlGpuRasterizerContext::LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount,
+                                                 CKRST_LOCKFLAGS Flags)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     IndexBufferData *buffer = m_PublicResources.FindIndexBuffer(IB);
@@ -359,9 +356,8 @@ CKBOOL CKSdlGpuRasterizerContext::UnlockIndexBuffer(CKDWORD IB)
         return FALSE;
     }
     CKBufferUpdateDesc update;
-    if (m_BufferUses.PrepareUpdate(
-            GetCompletedSubmitId(), CKRST_BUFFER_INDEX, IB,
-            buffer->Desc.m_MaxIndexCount * 2, source, update) != CK_OK) {
+    if (m_BufferUses.PrepareUpdate(GetCompletedSubmitId(), CKRST_BUFFER_INDEX, IB,
+                                   buffer->Desc.m_MaxIndexCount * 2, source, update) != CK_OK) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
@@ -387,8 +383,7 @@ CKBOOL CKSdlGpuRasterizerContext::DeleteObject(CKRST_HANDLE Handle, CKRST_OBJECT
         Diag(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
     }
-    const CKBOOL wasTarget =
-        Type == CKRST_OBJ_TEXTURE && m_TargetState.Texture == Handle;
+    const CKBOOL wasTarget = Type == CKRST_OBJ_TEXTURE && m_TargetState.Texture == Handle;
     if (wasTarget && !ReleaseTarget())
         return FALSE;
     if (DestroyObject(Handle, Type) != CK_OK)
@@ -414,13 +409,10 @@ CKBOOL CKSdlGpuRasterizerContext::FlushObjects(CKRST_OBJECTMASK TypeMask)
     return success;
 }
 
-CKBOOL CKSdlGpuRasterizerContext::SetResourceName(
-    CKRST_HANDLE Handle, CKRST_OBJECTTYPE Type, CKSTRING Name)
+CKBOOL CKSdlGpuRasterizerContext::SetResourceName(CKRST_HANDLE Handle, CKRST_OBJECTTYPE Type, CKSTRING Name)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!Name || !m_PublicResources.IsAlive(Handle, Type))
         return FALSE;
     return SetObjectName(Handle, Type, Name) == CK_OK ? TRUE : FALSE;
 }
-
-

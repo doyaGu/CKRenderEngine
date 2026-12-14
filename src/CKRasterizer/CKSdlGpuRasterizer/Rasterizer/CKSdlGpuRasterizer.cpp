@@ -14,19 +14,15 @@ public:
     SdlDriver(CKRasterizer *owner, CKDWORD index)
         : CKRasterizerDriver(owner, index, "SDL_gpu Driver", TRUE, CKRasterizerBackend::SdlGpu)
     {
-        CKRSTInitializeDriverCaps(
-            m_DisplayModes, m_TextureFormats, m_NativeCaps);
+        CKRSTInitializeDriverCaps(m_DisplayModes, m_TextureFormats, m_NativeCaps);
     }
 
-    ~SdlDriver() override
-    {
-        DestroyContexts();
-    }
+    ~SdlDriver() override { DestroyContexts(); }
 
     CKRasterizerContext *CreateContext() override
     {
-        CKSdlGpuRasterizerContext *context = new (std::nothrow)
-            CKSdlGpuRasterizerContext(this, OnContextReady, this);
+        CKSdlGpuRasterizerContext *context =
+            new (std::nothrow) CKSdlGpuRasterizerContext(this, OnContextReady, this);
         if (!context)
             return NULL;
 
@@ -96,6 +92,7 @@ CKRasterizer *StartRasterizer(WIN_HANDLE window)
     }
     return rasterizer;
 }
+
 void CloseRasterizer(CKRasterizer *rasterizer)
 {
     delete rasterizer;
@@ -104,9 +101,10 @@ void CloseRasterizer(CKRasterizer *rasterizer)
 } // namespace
 
 extern "C" int CKSdlGpuQueryFFJitSnapshotV1(const CKRasterizerContext *context, uint32_t size,
-                               CKSdlGpuFFJitSnapshotV1 *snapshot)
+                                            CKSdlGpuFFJitSnapshotV1 *snapshot)
 {
-    if (!context || !snapshot || size != sizeof(*snapshot)) return 0;
+    if (!context || !snapshot || size != sizeof(*snapshot))
+        return 0;
     const auto *sdl = dynamic_cast<const CKSdlGpuRasterizerContext *>(context);
     return sdl && sdl->CopyFFJitSnapshot(*snapshot) ? 1 : 0;
 }

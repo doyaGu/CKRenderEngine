@@ -5,7 +5,8 @@
 
 #include <string.h>
 
-float CKFFReadFloatRenderState(const CKDrawStateCache &cache, VXRENDERSTATETYPE state, float fallback) {
+float CKFFReadFloatRenderState(const CKDrawStateCache &cache, VXRENDERSTATETYPE state, float fallback)
+{
     (void)fallback;
     CKDWORD bits = cache.GetRenderState(state);
     float value = 0.0f;
@@ -13,19 +14,23 @@ float CKFFReadFloatRenderState(const CKDrawStateCache &cache, VXRENDERSTATETYPE 
     return value;
 }
 
-float CKFFNormalizeAlphaRef(CKDWORD alphaRef) {
+float CKFFNormalizeAlphaRef(CKDWORD alphaRef)
+{
     return (float)CKFFAlphaRefByte(alphaRef) / 255.0f;
 }
 
-CKBYTE CKFFAlphaRefByte(CKDWORD alphaRef) {
+CKBYTE CKFFAlphaRefByte(CKDWORD alphaRef)
+{
     return (CKBYTE)(alphaRef & 0xFFu);
 }
 
-float CKFFPackAlphaFuncPrecision(CKDWORD func, CKDWORD precision) {
+float CKFFPackAlphaFuncPrecision(CKDWORD func, CKDWORD precision)
+{
     return (float)((func & 0xFu) | ((precision & 0xFu) << 4));
 }
 
-CKDWORD CKFFAlphaTestPrecisionForFormat(const VxImageDescEx &desc) {
+CKDWORD CKFFAlphaTestPrecisionForFormat(const VxImageDescEx &desc)
+{
     CKDWORD mask = desc.AlphaMask;
     CKDWORD alphaBits = 0;
     while (mask != 0) {
@@ -40,7 +45,8 @@ CKDWORD CKFFAlphaTestPrecisionForFormat(const VxImageDescEx &desc) {
     return alphaBits - 8;
 }
 
-void CKFFPackColorARGB(CKDWORD color, float outColor[4]) {
+void CKFFPackColorARGB(CKDWORD color, float outColor[4])
+{
     if (!outColor)
         return;
 
@@ -50,33 +56,33 @@ void CKFFPackColorARGB(CKDWORD color, float outColor[4]) {
     outColor[3] = (float)ColorGetAlpha(color) / 255.0f;
 }
 
-CKDWORD CKFFResolveMaterialSource(CKBOOL lighting,
-                                  CKBOOL colorVertex,
-                                  CKBOOL fromVertex,
-                                  CKDWORD dpFlags,
-                                  CKDWORD streamFlag,
-                                  CKFFMaterialSource vertexSource) {
+CKDWORD CKFFResolveMaterialSource(CKBOOL lighting, CKBOOL colorVertex, CKBOOL fromVertex, CKDWORD dpFlags,
+                                  CKDWORD streamFlag, CKFFMaterialSource vertexSource)
+{
     (void)lighting;
     if (!colorVertex || !fromVertex || ((dpFlags & streamFlag) == 0))
         return CKFF_MS_MATERIAL;
     return vertexSource;
 }
 
-float CKFFEncodeShaderLightType(VXLIGHT_TYPE type) {
+float CKFFEncodeShaderLightType(VXLIGHT_TYPE type)
+{
     switch (type) {
-    case VX_LIGHTDIREC: return 0.0f;
-    case VX_LIGHTSPOT:  return 2.0f;
+    case VX_LIGHTDIREC:
+        return 0.0f;
+    case VX_LIGHTSPOT:
+        return 2.0f;
     case VX_LIGHTPOINT:
-    default:            return 1.0f;
+    default:
+        return 1.0f;
     }
 }
 
 void CKFFPackStageParams(const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF_MAX_TEXTURE_STAGE_STATES],
                          const CKDWORD textureHandles[CKFF_MAX_TEXTURE_STAGES],
-                         const CKDWORD textureFlags[CKFF_MAX_TEXTURE_STAGES],
-                         int activeTextureCount,
-                         CKFFStageParamsUniform &outParams,
-                         const uint64_t *stageStateSetMasks) {
+                         const CKDWORD textureFlags[CKFF_MAX_TEXTURE_STAGES], int activeTextureCount,
+                         CKFFStageParamsUniform &outParams, const uint64_t *stageStateSetMasks)
+{
     memset(&outParams, 0, sizeof(outParams));
     if (!stageStates)
         return;
@@ -87,11 +93,9 @@ void CKFFPackStageParams(const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF
         activeTextureCount = CKFF_MAX_TEXTURE_STAGES;
     for (int stage = 0; stage < activeTextureCount; ++stage) {
         const bool hasTexture = textureHandles && textureHandles[stage] != 0;
-        CKDWORD textureTransformFlags =
-            stageStates[stage][CKRST_TSS_TEXTURETRANSFORMFLAGS] |
-            CKFFResolveMirrorOnceAddressMask(stageStates[stage]);
-        if (hasTexture && textureFlags &&
-            (textureFlags[stage] & CKRST_TEXTURE_BUMPLUMINANCE) != 0) {
+        CKDWORD textureTransformFlags = stageStates[stage][CKRST_TSS_TEXTURETRANSFORMFLAGS] |
+                                        CKFFResolveMirrorOnceAddressMask(stageStates[stage]);
+        if (hasTexture && textureFlags && (textureFlags[stage] & CKRST_TEXTURE_BUMPLUMINANCE) != 0) {
             textureTransformFlags |= CKFF_TTF_BUMP_UNORM;
         }
         float *coord = outParams.Values[CKFFStageParamIndex(stage, CKFF_STAGE_PARAM_COORD)];
@@ -100,23 +104,21 @@ void CKFFPackStageParams(const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF
         coord[0] = (float)stageStates[stage][CKRST_TSS_TEXCOORDINDEX];
         coord[1] = (float)textureTransformFlags;
         coord[2] = hasTexture ? 1.0f : 0.0f;
-        coord[3] = stageStateSetMasks &&
-                           (stageStateSetMasks[stage] & (1ull << CKRST_TSS_STAGEBLEND)) != 0
-                       ? (float)stageStates[stage][CKRST_TSS_STAGEBLEND] : 0.0f;
+        coord[3] = stageStateSetMasks && (stageStateSetMasks[stage] & (1ull << CKRST_TSS_STAGEBLEND)) != 0
+                       ? (float)stageStates[stage][CKRST_TSS_STAGEBLEND]
+                       : 0.0f;
         CKFFPackColorARGB(stageStates[stage][CKRST_TSS_CONSTANT], constant);
     }
 }
 
-void CKFFPackFragmentProgram(const CKFFFragmentProgram &program,
-                             CKFFFragmentProgramUniform &outProgram) {
+void CKFFPackFragmentProgram(const CKFFFragmentProgram &program, CKFFFragmentProgramUniform &outProgram)
+{
     program.Pack24(outProgram.Values);
 }
 
-CKFFSamplerShaderState CKFFBuildSamplerShaderState(
-    const CKSamplerDesc &sampler,
-    CKDWORD textureFlags,
-    CKDWORD textureTransformFlags,
-    CKDWORD shaderTargetFlags) {
+CKFFSamplerShaderState CKFFBuildSamplerShaderState(const CKSamplerDesc &sampler, CKDWORD textureFlags,
+                                                   CKDWORD textureTransformFlags, CKDWORD shaderTargetFlags)
+{
     const bool cube = (textureFlags & CKRST_TEXTURE_CUBEMAP) != 0;
     const bool volume = (textureFlags & CKRST_TEXTURE_VOLUMEMAP) != 0;
     const bool depth = (textureFlags & CKRST_TEXTURE_DEPTHSTENCIL) != 0;
@@ -134,39 +136,34 @@ CKFFSamplerShaderState CKFFBuildSamplerShaderState(
     const bool depthCompare = depth && sampler.CompareFunc != CKRST_COMPARE_NONE;
     // SDL GPU pads comparison depth textures before binding them. That path
     // needs neither shader border evaluation nor a second depth comparison.
-    const bool manualBorder = borderAxisMask != 0 &&
-        (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_BORDER) != 0 &&
+    const bool manualBorder =
+        borderAxisMask != 0 && (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_BORDER) != 0 &&
         (!depthCompare || (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_COMPARE_BORDER) != 0);
-    const bool manualAnisotropy = sampler.ShaderAnisotropy != 0 &&
-        ((volume &&
-          (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_VOLUME_ANISO) != 0) ||
-         manualBorder);
-    const bool mirrorOnce = !cube &&
-        (textureTransformFlags & CKFF_TTF_MIRRORONCE_MASK) != 0;
-    const bool manualLod = sampler.MinMipLevel != 0 &&
-        (manualAnisotropy || manualBorder || mirrorOnce);
+    const bool manualAnisotropy =
+        sampler.ShaderAnisotropy != 0 &&
+        ((volume && (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_VOLUME_ANISO) != 0) || manualBorder);
+    const bool mirrorOnce = !cube && (textureTransformFlags & CKFF_TTF_MIRRORONCE_MASK) != 0;
+    const bool manualLod = sampler.MinMipLevel != 0 && (manualAnisotropy || manualBorder || mirrorOnce);
     // The explicit-gradient comparison applies the bias the sampler lacks.
     const bool compareBias = depthCompare && sampler.MipLodBias != 0.0f &&
-        (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS) != 0;
-    const bool explicitGradient = mirrorOnce || manualLod ||
-        manualAnisotropy || manualBorder || compareBias;
+                             (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS) != 0;
+    const bool explicitGradient =
+        mirrorOnce || manualLod || manualAnisotropy || manualBorder || compareBias;
 
-    const CKDWORD minimumMip = sampler.MinMipLevel >
-            CKFF_SAMPLER_SHADER_MIN_MIP_MASK
-        ? CKFF_SAMPLER_SHADER_MIN_MIP_MASK
-        : sampler.MinMipLevel;
+    const CKDWORD minimumMip = sampler.MinMipLevel > CKFF_SAMPLER_SHADER_MIN_MIP_MASK
+                                   ? CKFF_SAMPLER_SHADER_MIN_MIP_MASK
+                                   : sampler.MinMipLevel;
     const CKDWORD anisotropyTaps = manualAnisotropy
-        ? ((sampler.MaxAnisotropy > CKFF_SAMPLER_SHADER_ANISOTROPY_MASK
-                ? CKFF_SAMPLER_SHADER_ANISOTROPY_MASK
-                : sampler.MaxAnisotropy) &
-           CKFF_SAMPLER_SHADER_ANISOTROPY_MASK)
-        : 0u;
+                                       ? ((sampler.MaxAnisotropy > CKFF_SAMPLER_SHADER_ANISOTROPY_MASK
+                                               ? CKFF_SAMPLER_SHADER_ANISOTROPY_MASK
+                                               : sampler.MaxAnisotropy) &
+                                          CKFF_SAMPLER_SHADER_ANISOTROPY_MASK)
+                                       : 0u;
 
     CKDWORD bits =
         (minimumMip << CKFF_SAMPLER_SHADER_MIN_MIP_SHIFT) |
         (anisotropyTaps << CKFF_SAMPLER_SHADER_ANISOTROPY_SHIFT) |
-        ((borderAxisMask & CKFF_SAMPLER_SHADER_BORDER_AXIS_MASK) <<
-         CKFF_SAMPLER_SHADER_BORDER_AXIS_SHIFT);
+        ((borderAxisMask & CKFF_SAMPLER_SHADER_BORDER_AXIS_MASK) << CKFF_SAMPLER_SHADER_BORDER_AXIS_SHIFT);
     if (sampler.MinFilter != CKRST_FILTER_NEAREST)
         bits |= CKFF_SAMPLER_SHADER_MIN_FILTER_LINEAR;
     if (sampler.MagFilter != CKRST_FILTER_NEAREST)
@@ -182,7 +179,8 @@ CKFFSamplerShaderState CKFFBuildSamplerShaderState(
     return CKFFSamplerShaderState(bits);
 }
 
-int CKFFPackClipPlaneUniforms(const VxPlane planes[6], CKDWORD clipMask, CKFFClipPlaneUniform &outClip) {
+int CKFFPackClipPlaneUniforms(const VxPlane planes[6], CKDWORD clipMask, CKFFClipPlaneUniform &outClip)
+{
     memset(&outClip, 0, sizeof(outClip));
     if (!planes)
         return 0;
@@ -202,11 +200,10 @@ int CKFFPackClipPlaneUniforms(const VxPlane planes[6], CKDWORD clipMask, CKFFCli
 }
 
 int CKFFPackViewLights(const CKFFLightData lights[CKFF_MAX_LIGHTS],
-                       const CKBOOL lightEnabled[CKFF_MAX_LIGHTS],
-                       int activeLightCount,
-                       CKBOOL lightingEnabled,
-                       const VxMatrix &view,
-                       CKFFLightData outViewLights[CKFF_MAX_LIGHTS]) {
+                       const CKBOOL lightEnabled[CKFF_MAX_LIGHTS], int activeLightCount,
+                       CKBOOL lightingEnabled, const VxMatrix &view,
+                       CKFFLightData outViewLights[CKFF_MAX_LIGHTS])
+{
     if (!lights || !lightEnabled || !outViewLights || !lightingEnabled)
         return 0;
 

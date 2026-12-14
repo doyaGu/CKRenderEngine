@@ -22,10 +22,9 @@ struct CKRasterizerTargetDesc {
     CKBOOL OriginBottomLeft;
 
     CKRasterizerTargetDesc()
-        : ShaderFormat(CKRST_SHADER_FORMAT_UNKNOWN),
-          ShaderProfile(CKRST_SHADER_PROFILE_UNKNOWN),
-          HomogeneousDepth(FALSE),
-          OriginBottomLeft(FALSE) {}
+        : ShaderFormat(CKRST_SHADER_FORMAT_UNKNOWN), ShaderProfile(CKRST_SHADER_PROFILE_UNKNOWN),
+          HomogeneousDepth(FALSE), OriginBottomLeft(FALSE)
+    {}
 };
 
 struct CKReadbackDesc {
@@ -39,9 +38,9 @@ struct CKReadbackDesc {
     CKBOOL YFlip;
 
     CKReadbackDesc()
-        : Data(NULL), Capacity(0),
-          RequiredSize(0), RowPitch(0), Width(0), Height(0),
-          Format(UNKNOWN_PF), YFlip(FALSE) {}
+        : Data(NULL), Capacity(0), RequiredSize(0), RowPitch(0), Width(0), Height(0), Format(UNKNOWN_PF),
+          YFlip(FALSE)
+    {}
 };
 
 struct CKShaderDesc {
@@ -60,9 +59,9 @@ struct CKShaderDesc {
 
     CKShaderDesc()
         : Stage(CKRST_SHADER_VERTEX), Format(CKRST_SHADER_FORMAT_UNKNOWN),
-          Profile(CKRST_SHADER_PROFILE_UNKNOWN), Code(NULL), CodeSize(0),
-          EntryPoint("main"), SamplerCount(0), StorageTextureCount(0),
-          StorageBufferCount(0), UniformBufferCount(0) {}
+          Profile(CKRST_SHADER_PROFILE_UNKNOWN), Code(NULL), CodeSize(0), EntryPoint("main"),
+          SamplerCount(0), StorageTextureCount(0), StorageBufferCount(0), UniformBufferCount(0)
+    {}
 };
 
 // ===========================================================================
@@ -98,7 +97,7 @@ struct CKSamplerDesc {
     CKDWORD BorderColor;
     CK_COMPARE_MODE CompareFunc;
     CKDWORD MinMipLevel = 0;
-    CKDWORD MaxAnisotropy = 0; // 0 keeps the backend default for direct API callers.
+    CKDWORD MaxAnisotropy = 0;    // 0 keeps the backend default for direct API callers.
     CKDWORD ShaderAnisotropy = 0; // Fixed-function shader supplies the capped taps.
     float MipLodBias = 0.0f;
 };

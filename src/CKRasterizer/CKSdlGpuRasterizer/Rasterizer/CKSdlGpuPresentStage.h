@@ -15,16 +15,18 @@ class CKSdlGpuRasterizerContext;
 struct CKSdlGpuPresentTarget {
     CKDWORD ColorTexture;
     CKDWORD DepthTexture;
-    CKDWORD FrameBuffer;  // backend render target (CKRST_OBJ_RENDERTARGET)
+    CKDWORD FrameBuffer; // backend render target (CKRST_OBJ_RENDERTARGET)
     CKDWORD Width;
     CKDWORD Height;
-    CKDWORD Samples;      // 0 = single sampled
+    CKDWORD Samples; // 0 = single sampled
     CK_DEPTH_FORMAT DepthFormat;
     CKBOOL OwnsColor;
 
     CKSdlGpuPresentTarget()
         : ColorTexture(0), DepthTexture(0), FrameBuffer(0), Width(0), Height(0), Samples(0),
-          DepthFormat(CKRST_DEPTHFMT_D24S8), OwnsColor(FALSE) {}
+          DepthFormat(CKRST_DEPTHFMT_D24S8), OwnsColor(FALSE)
+    {}
+
     CKBOOL IsActive() const { return FrameBuffer != 0; }
 };
 
@@ -37,8 +39,7 @@ struct CKSdlGpuPresentResources {
     CKDWORD Program;
     CKDWORD VertexLayout;
 
-    CKSdlGpuPresentResources()
-        : VertexShader(0), PixelShader(0), Program(0), VertexLayout(0) {}
+    CKSdlGpuPresentResources() : VertexShader(0), PixelShader(0), Program(0), VertexLayout(0) {}
 };
 
 // Presentation stage of the virtual backbuffer: the scene renders
@@ -54,8 +55,7 @@ public:
     CKSdlGpuPresentStage();
     ~CKSdlGpuPresentStage();
 
-    void Init(CKSdlGpuRasterizerContext *Context,
-              const CKFFShaderSet &Shaders);
+    void Init(CKSdlGpuRasterizerContext *Context, const CKFFShaderSet &Shaders);
     // Releases every backend object. Safe to call twice.
     void Shutdown();
 
@@ -67,9 +67,9 @@ public:
     // Atomically replaces the native target with a caller-owned color texture.
     // Texture == 0 removes a custom target; the default is recreated lazily.
     CKBOOL SetNativeTargetTexture(CKDWORD texture, CKDWORD width, CKDWORD height);
-    CKBOOL HasCustomNativeTarget() const {
-        return m_Native.IsActive() && !m_Native.OwnsColor;
-    }
+
+    CKBOOL HasCustomNativeTarget() const { return m_Native.IsActive() && !m_Native.OwnsColor; }
+
     void DestroySceneTarget();
 #if defined(CKSDL_GPU_TEST_HOOKS)
     void DisableResourcesForTests();
@@ -80,12 +80,16 @@ public:
     void DestroyResources();
 
     const CKSdlGpuPresentTarget &SceneTarget() const { return m_Scene; }
+
     const CKSdlGpuPresentTarget &NativeTarget() const { return m_Native; }
+
     // Readback texture (BLIT_DST | READBACK) of the given size, recreated when
     // the size changes; 0 when the backend cannot blit or read textures back.
     // Render targets cannot be read directly, readbacks blit into this one.
     CKDWORD AcquireReadbackTexture(CKDWORD width, CKDWORD height);
+
     CKDWORD GetReadbackTexture() const { return m_ReadbackTexture; }
+
     const CKSdlGpuPresentResources &GetResourceIds() const { return m_ResourceIds; }
 
     // Draws the scene color as a fullscreen triangle into the current pass (the resolve).
@@ -98,13 +102,13 @@ public:
 
 private:
     CKBOOL CreateTarget(CKSdlGpuPresentTarget &target, CKDWORD width, CKDWORD height, CKDWORD samples);
-    CKBOOL CreateTargetAttachments(CKSdlGpuPresentTarget &target, CKDWORD width,
-                                   CKDWORD height, CKDWORD samples);
+    CKBOOL CreateTargetAttachments(CKSdlGpuPresentTarget &target, CKDWORD width, CKDWORD height,
+                                   CKDWORD samples);
     void DestroyTarget(CKSdlGpuPresentTarget &target);
     void DestroyReadbackTexture();
     CKERROR Submit(const CKSdlGpuPresentTarget &source, CKBOOL fxaa, float sharpness);
-    CKERROR SubmitTexture(CKDWORD texture, CKDWORD width, CKDWORD height,
-                          CKBOOL linear, CKBOOL fxaa, float sharpness);
+    CKERROR SubmitTexture(CKDWORD texture, CKDWORD width, CKDWORD height, CKBOOL linear, CKBOOL fxaa,
+                          float sharpness);
 
     CKSdlGpuRasterizerContext *m_Context;
     CKFFPresentDraw m_Draw;
@@ -115,7 +119,7 @@ private:
     CKSdlGpuPresentResources m_ResourceIds;
     CKSdlGpuPresentTarget m_Scene;
     CKSdlGpuPresentTarget m_Native;
-    CKDWORD m_ReadbackTexture;    // BLIT_DST | READBACK copy target for readbacks
+    CKDWORD m_ReadbackTexture; // BLIT_DST | READBACK copy target for readbacks
     CKDWORD m_ReadbackWidth;
     CKDWORD m_ReadbackHeight;
     CK_SHADER_FORMAT m_ShaderFormat;

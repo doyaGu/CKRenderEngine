@@ -14,7 +14,7 @@ void CKFFUnpackBump(const VxImageDescEx &data, ptrdiff_t sourcePitch, XArray<XBY
 // DX8 reduces each uploaded cube face separately. VxGenerateMipMap truncates
 // the byte-channel averages at every level (a black/white check becomes 127).
 // The caller supplies a tightly packed power-of-two BGRA8 or RGBA8 face.
-template<class Upload>
+template <class Upload>
 bool CKFFGenerateCubeMips(XArray<XBYTE> &base, int size, int levels, Upload upload)
 {
     VxImageDescEx src;
@@ -28,7 +28,8 @@ bool CKFFGenerateCubeMips(XArray<XBYTE> &base, int size, int levels, Upload uplo
         size /= 2;
         next.Resize(size * size * 4);
         VxGenerateMipMap(src, next.Begin());
-        if (!upload(mip, size, next)) return false;
+        if (!upload(mip, size, next))
+            return false;
         src.Image = next.Begin();
     }
     return true;

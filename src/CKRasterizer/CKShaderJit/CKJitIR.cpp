@@ -19,16 +19,18 @@ const OpInfo kOps[] = {
 };
 static_assert(sizeof(kOps) / sizeof(kOps[0]) == CKJIT_OP_COUNT, "op table out of sync");
 
-const char *TypeName(CKJitType type) {
+const char *TypeName(CKJitType type)
+{
     static const char *const kNames[] = {
-        "bool", "bool2", "bool3", "bool4", "int", "int2", "int3", "int4",
-        "float", "float2", "float3", "float4", "void",
+        "bool", "bool2", "bool3",  "bool4",  "int",    "int2", "int3",
+        "int4", "float", "float2", "float3", "float4", "void",
     };
     static_assert(sizeof(kNames) / sizeof(kNames[0]) == CKJIT_TYPE_COUNT, "type names out of sync");
     return type < CKJIT_TYPE_COUNT ? kNames[type] : "?";
 }
 
-void Append(XString &out, const char *format, ...) {
+void Append(XString &out, const char *format, ...)
+{
     char buffer[128];
     va_list args;
     va_start(args, format);
@@ -37,7 +39,8 @@ void Append(XString &out, const char *format, ...) {
     out << buffer;
 }
 
-void AppendConstant(XString &out, const CKJitNode &node) {
+void AppendConstant(XString &out, const CKJitNode &node)
+{
     const uint32_t count = CKJitComponentCount(node.Type);
     out << " (";
     for (uint32_t i = 0; i < count; ++i) {
@@ -58,7 +61,8 @@ void AppendConstant(XString &out, const CKJitNode &node) {
 
 // Called only after operand counts, indices and types have been checked.
 // Builders insert splats explicitly; backends may assume exact IR widths.
-bool CheckTypes(const CKJitShader &shader, const CKJitNode &node) {
+bool CheckTypes(const CKJitShader &shader, const CKJitNode &node)
+{
     const auto operand = [&](uint32_t i) { return shader.Nodes[(int)node.Operands[i]].Type; };
     const auto same = [&]() {
         for (uint32_t i = 0; i < node.OperandCount; ++i) {
@@ -72,7 +76,8 @@ bool CheckTypes(const CKJitShader &shader, const CKJitNode &node) {
                node.Type == CKJitBoolType(CKJitComponentCount(operand(0)));
     };
     const CKJitType coordinate = node.Imm[1] == CKJIT_SAMPLER_CUBE || node.Imm[1] == CKJIT_SAMPLER_3D
-                                    ? CKJIT_TYPE_FLOAT3 : CKJIT_TYPE_FLOAT2;
+                                     ? CKJIT_TYPE_FLOAT3
+                                     : CKJIT_TYPE_FLOAT2;
     switch (node.Op) {
     case CKJIT_OP_CONSTANT:
         if (CKJitIsBool(node.Type)) {
@@ -95,58 +100,99 @@ bool CheckTypes(const CKJitShader &shader, const CKJitNode &node) {
         }
         return node.Type != CKJIT_TYPE_VOID && width == CKJitComponentCount(node.Type);
     }
-    case CKJIT_OP_ADD: case CKJIT_OP_SUB: case CKJIT_OP_MUL: case CKJIT_OP_MAD: case CKJIT_OP_MIX: case CKJIT_OP_DIV:
-    case CKJIT_OP_MIN: case CKJIT_OP_MAX: case CKJIT_OP_NEG: case CKJIT_OP_ABS:
-    case CKJIT_OP_SATURATE: case CKJIT_OP_FLOOR: case CKJIT_OP_CEIL: case CKJIT_OP_ROUND_EVEN:
-    case CKJIT_OP_EXP2: case CKJIT_OP_LOG2: case CKJIT_OP_SQRT: case CKJIT_OP_RSQRT:
-    case CKJIT_OP_DDX: case CKJIT_OP_DDY:
+    case CKJIT_OP_ADD:
+    case CKJIT_OP_SUB:
+    case CKJIT_OP_MUL:
+    case CKJIT_OP_MAD:
+    case CKJIT_OP_MIX:
+    case CKJIT_OP_DIV:
+    case CKJIT_OP_MIN:
+    case CKJIT_OP_MAX:
+    case CKJIT_OP_NEG:
+    case CKJIT_OP_ABS:
+    case CKJIT_OP_SATURATE:
+    case CKJIT_OP_FLOOR:
+    case CKJIT_OP_CEIL:
+    case CKJIT_OP_ROUND_EVEN:
+    case CKJIT_OP_EXP2:
+    case CKJIT_OP_LOG2:
+    case CKJIT_OP_SQRT:
+    case CKJIT_OP_RSQRT:
+    case CKJIT_OP_DDX:
+    case CKJIT_OP_DDY:
         return CKJitIsFloat(node.Type) && same();
     case CKJIT_OP_DOT:
         return node.Type == CKJIT_TYPE_FLOAT && CKJitIsFloat(operand(0)) &&
                CKJitComponentCount(operand(0)) >= 2 && operand(0) == operand(1);
-    case CKJIT_OP_LT: case CKJIT_OP_LE: case CKJIT_OP_EQ: case CKJIT_OP_NE:
+    case CKJIT_OP_LT:
+    case CKJIT_OP_LE:
+    case CKJIT_OP_EQ:
+    case CKJIT_OP_NE:
         return comparison(CKJIT_TYPE_FLOAT);
     case CKJIT_OP_FTOI:
         return CKJitIsFloat(operand(0)) && node.Type == CKJitIntType(CKJitComponentCount(operand(0)));
     case CKJIT_OP_ITOF:
         return CKJitIsInt(operand(0)) && node.Type == CKJitFloatType(CKJitComponentCount(operand(0)));
-    case CKJIT_OP_IADD: case CKJIT_OP_ISUB: case CKJIT_OP_IMUL: case CKJIT_OP_IMIN: case CKJIT_OP_IMAX:
-    case CKJIT_OP_IMOD: case CKJIT_OP_IAND: case CKJIT_OP_ISHR:
+    case CKJIT_OP_IADD:
+    case CKJIT_OP_ISUB:
+    case CKJIT_OP_IMUL:
+    case CKJIT_OP_IMIN:
+    case CKJIT_OP_IMAX:
+    case CKJIT_OP_IMOD:
+    case CKJIT_OP_IAND:
+    case CKJIT_OP_ISHR:
         return CKJitIsInt(node.Type) && same();
-    case CKJIT_OP_ILT: case CKJIT_OP_ILE: case CKJIT_OP_IEQ: case CKJIT_OP_INE:
+    case CKJIT_OP_ILT:
+    case CKJIT_OP_ILE:
+    case CKJIT_OP_IEQ:
+    case CKJIT_OP_INE:
         return comparison(CKJIT_TYPE_INT);
-    case CKJIT_OP_AND: case CKJIT_OP_OR: case CKJIT_OP_NOT:
+    case CKJIT_OP_AND:
+    case CKJIT_OP_OR:
+    case CKJIT_OP_NOT:
         return CKJitIsBool(node.Type) && same();
-    case CKJIT_OP_ANY: case CKJIT_OP_ALL:
-        return node.Type == CKJIT_TYPE_BOOL && CKJitIsBool(operand(0)) && CKJitComponentCount(operand(0)) >= 2;
+    case CKJIT_OP_ANY:
+    case CKJIT_OP_ALL:
+        return node.Type == CKJIT_TYPE_BOOL && CKJitIsBool(operand(0)) &&
+               CKJitComponentCount(operand(0)) >= 2;
     case CKJIT_OP_SELECT:
         return node.Type != CKJIT_TYPE_VOID && operand(1) == node.Type && operand(2) == node.Type &&
-               (operand(0) == CKJIT_TYPE_BOOL || operand(0) == CKJitBoolType(CKJitComponentCount(node.Type)));
+               (operand(0) == CKJIT_TYPE_BOOL ||
+                operand(0) == CKJitBoolType(CKJitComponentCount(node.Type)));
     case CKJIT_OP_IF:
         return node.Type == CKJIT_TYPE_VOID && operand(0) == CKJIT_TYPE_BOOL;
     case CKJIT_OP_LOOP:
         return node.Type == CKJIT_TYPE_VOID && operand(0) == CKJIT_TYPE_INT;
-    case CKJIT_OP_ELSE: case CKJIT_OP_ENDIF: case CKJIT_OP_ENDLOOP:
+    case CKJIT_OP_ELSE:
+    case CKJIT_OP_ENDIF:
+    case CKJIT_OP_ENDLOOP:
         return node.Type == CKJIT_TYPE_VOID && operand(0) == CKJIT_TYPE_VOID;
     case CKJIT_OP_INDEX:
         return node.Type == CKJIT_TYPE_INT && operand(0) == CKJIT_TYPE_VOID;
     case CKJIT_OP_CARRY:
         return node.Type != CKJIT_TYPE_VOID && operand(0) == node.Type && operand(1) == CKJIT_TYPE_VOID;
-    case CKJIT_OP_PHI: case CKJIT_OP_RESULT:
+    case CKJIT_OP_PHI:
+    case CKJIT_OP_RESULT:
         return node.Type != CKJIT_TYPE_VOID && operand(0) == node.Type && operand(1) == node.Type &&
                operand(2) == CKJIT_TYPE_VOID;
-    case CKJIT_OP_SAMPLE: case CKJIT_OP_SAMPLE_LEVEL:
+    case CKJIT_OP_SAMPLE:
+    case CKJIT_OP_SAMPLE_LEVEL:
         return node.Type == CKJIT_TYPE_FLOAT4 && operand(0) == coordinate && operand(1) == CKJIT_TYPE_FLOAT;
     case CKJIT_OP_SAMPLE_GRAD:
-        return node.Type == CKJIT_TYPE_FLOAT4 && operand(0) == coordinate && operand(1) == coordinate && operand(2) == coordinate;
+        return node.Type == CKJIT_TYPE_FLOAT4 && operand(0) == coordinate && operand(1) == coordinate &&
+               operand(2) == coordinate;
     case CKJIT_OP_CALC_LOD:
         return node.Type == CKJIT_TYPE_FLOAT && operand(0) == coordinate;
-    case CKJIT_OP_SAMPLE_CMP: case CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO:
-        return node.Type == CKJIT_TYPE_FLOAT && operand(0) == CKJIT_TYPE_FLOAT2 && operand(1) == CKJIT_TYPE_FLOAT;
+    case CKJIT_OP_SAMPLE_CMP:
+    case CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO:
+        return node.Type == CKJIT_TYPE_FLOAT && operand(0) == CKJIT_TYPE_FLOAT2 &&
+               operand(1) == CKJIT_TYPE_FLOAT;
     case CKJIT_OP_LOAD:
-        return node.Type == CKJIT_TYPE_FLOAT4 && operand(0) == (node.Imm[1] == CKJIT_SAMPLER_3D ? CKJIT_TYPE_INT4 : CKJIT_TYPE_INT3);
+        return node.Type == CKJIT_TYPE_FLOAT4 &&
+               operand(0) == (node.Imm[1] == CKJIT_SAMPLER_3D ? CKJIT_TYPE_INT4 : CKJIT_TYPE_INT3);
     case CKJIT_OP_SIZE:
-        return node.Type == (node.Imm[1] == CKJIT_SAMPLER_3D ? CKJIT_TYPE_INT3 : CKJIT_TYPE_INT2) && operand(0) == CKJIT_TYPE_INT;
+        return node.Type == (node.Imm[1] == CKJIT_SAMPLER_3D ? CKJIT_TYPE_INT3 : CKJIT_TYPE_INT2) &&
+               operand(0) == CKJIT_TYPE_INT;
     case CKJIT_OP_LEVELS:
         return node.Type == CKJIT_TYPE_INT;
     default:
@@ -161,14 +207,16 @@ class RegionChecker {
 public:
     static const uint32_t Root = 0xffffffffu;
 
-    explicit RegionChecker(const CKJitShader &shader) : m_Nodes(shader.Nodes), m_Results{Root, Root, 0} {
+    explicit RegionChecker(const CKJitShader &shader) : m_Nodes(shader.Nodes), m_Results{Root, Root, 0}
+    {
         m_Scopes.Resize(m_Nodes.Size());
         m_Open.Resize(m_Nodes.Size());
         m_Open.Memset(0);
         m_Varying.Resize(m_Nodes.Size());
     }
 
-    bool Check(uint32_t i) {
+    bool Check(uint32_t i)
+    {
         const CKJitNode &node = m_Nodes[(int)i];
         const uint32_t flags = kOps[node.Op].Flags;
         if (((flags & CKJIT_OPFLAG_MARKER) != 0) != (node.Type == CKJIT_TYPE_VOID) ||
@@ -262,6 +310,7 @@ public:
     }
 
     bool Closed() const { return m_Regions.Size() == 0 && m_Results.Left == 0; }
+
     bool AtRoot(CKJitValue value) const { return m_Scopes[(int)value.Id] == Root; }
 
 private:
@@ -272,6 +321,7 @@ private:
         uint32_t Carries;
         bool Divergent; // not every pixel of a quad may run the arm or body
     };
+
     // The RESULTs due after an ENDLOOP.
     struct Results {
         uint32_t EndLoop;
@@ -279,31 +329,49 @@ private:
         uint32_t Left;
     };
 
-    uint32_t Current() const {
+    uint32_t Current() const
+    {
         if (m_Regions.Size() == 0)
             return Root;
         return m_Regions.Back().Else != Root ? m_Regions.Back().Else : m_Regions.Back().Marker;
     }
+
     bool Divergent() const { return m_Regions.Size() != 0 && m_Regions.Back().Divergent; }
-    void Open(uint32_t marker) {
+
+    void Open(uint32_t marker)
+    {
         m_Regions.PushBack(Region{marker, Root, Root, 0, Divergent() || m_Varying[(int)marker] != 0});
         m_Open[(int)marker] = 1;
     }
-    void Close(uint32_t end) {
+
+    void Close(uint32_t end)
+    {
         m_Open[(int)m_Nodes[(int)end].Operands[0]] = 0;
         m_Regions.PopBack();
         m_Scopes[(int)end] = Current();
     }
+
     // Whether the marker of the op opened the arm or body being checked.
-    bool Innermost(uint32_t marker, CKJitOp op) const {
+    bool Innermost(uint32_t marker, CKJitOp op) const
+    {
         return m_Regions.Size() != 0 && m_Regions.Back().Marker == marker && m_Nodes[(int)marker].Op == op;
     }
-    bool IsMarker(uint32_t id) const { return (kOps[m_Nodes[(int)id].Op].Flags & CKJIT_OPFLAG_MARKER) != 0; }
-    bool Visible(uint32_t id) const {
+
+    bool IsMarker(uint32_t id) const
+    {
+        return (kOps[m_Nodes[(int)id].Op].Flags & CKJIT_OPFLAG_MARKER) != 0;
+    }
+
+    bool Visible(uint32_t id) const
+    {
         const uint32_t scope = m_Scopes[(int)id];
         return !IsMarker(id) && (scope == Root || m_Open[(int)scope]);
     }
-    bool FromArm(uint32_t id, uint32_t arm) const { return Visible(id) || (!IsMarker(id) && m_Scopes[(int)id] == arm); }
+
+    bool FromArm(uint32_t id, uint32_t arm) const
+    {
+        return Visible(id) || (!IsMarker(id) && m_Scopes[(int)id] == arm);
+    }
 
     const XArray<CKJitNode> &m_Nodes;
     XArray<uint32_t> m_Scopes;
@@ -315,32 +383,41 @@ private:
 
 } // namespace
 
-const char *CKJitOpName(CKJitOp op) {
+const char *CKJitOpName(CKJitOp op)
+{
     return op < CKJIT_OP_COUNT ? kOps[op].Name : "?";
 }
 
-uint32_t CKJitOpOperandCount(CKJitOp op) {
+uint32_t CKJitOpOperandCount(CKJitOp op)
+{
     return op < CKJIT_OP_COUNT ? kOps[op].Operands : 0u;
 }
 
-uint32_t CKJitOpFlags(CKJitOp op) {
+uint32_t CKJitOpFlags(CKJitOp op)
+{
     return op < CKJIT_OP_COUNT ? kOps[op].Flags : 0u;
 }
 
-bool CKJitTextureAccepts(CKJitOp op, CKJitSamplerDim dim) {
+bool CKJitTextureAccepts(CKJitOp op, CKJitSamplerDim dim)
+{
     switch (op) {
     case CKJIT_OP_SAMPLE_CMP:
-    case CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO: return dim == CKJIT_SAMPLER_2D_COMPARE;
-    case CKJIT_OP_LOAD: return dim != CKJIT_SAMPLER_CUBE;
+    case CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO:
+        return dim == CKJIT_SAMPLER_2D_COMPARE;
+    case CKJIT_OP_LOAD:
+        return dim != CKJIT_SAMPLER_CUBE;
     case CKJIT_OP_SIZE:
-    case CKJIT_OP_LEVELS: return true;
-    default: return dim != CKJIT_SAMPLER_2D_COMPARE;
+    case CKJIT_OP_LEVELS:
+        return true;
+    default:
+        return dim != CKJIT_SAMPLER_2D_COMPARE;
     }
 }
 
 namespace {
 
-bool VerifyNodes(const CKJitShader &shader, bool vertex, RegionChecker &regions) {
+bool VerifyNodes(const CKJitShader &shader, bool vertex, RegionChecker &regions)
+{
     if (shader.UniformBufferCount > CKJIT_MAX_UNIFORM_BUFFERS || shader.SamplerCount > CKJIT_MAX_SAMPLERS)
         return false;
     for (int i = 0; i < shader.Inputs.Size(); ++i) {
@@ -424,28 +501,32 @@ bool VerifyNodes(const CKJitShader &shader, bool vertex, RegionChecker &regions)
 
 } // namespace
 
-bool CKJitVerify(const CKJitFragmentShader &shader) {
+bool CKJitVerify(const CKJitFragmentShader &shader)
+{
     RegionChecker regions(shader);
     const uint32_t count = (uint32_t)shader.Nodes.Size();
     if (!VerifyNodes(shader, false, regions) || !shader.Color.IsValid() || shader.Color.Id >= count ||
         shader.Node(shader.Color).Type != CKJIT_TYPE_FLOAT4 || !regions.AtRoot(shader.Color)) {
         return false;
     }
-    return !shader.Discard.IsValid() || (shader.Discard.Id < count &&
-                                         shader.Node(shader.Discard).Type == CKJIT_TYPE_BOOL &&
-                                         regions.AtRoot(shader.Discard));
+    return !shader.Discard.IsValid() ||
+           (shader.Discard.Id < count && shader.Node(shader.Discard).Type == CKJIT_TYPE_BOOL &&
+            regions.AtRoot(shader.Discard));
 }
 
-bool CKJitVerify(const CKJitVertexShader &shader) {
+bool CKJitVerify(const CKJitVertexShader &shader)
+{
     RegionChecker regions(shader);
     const uint32_t count = (uint32_t)shader.Nodes.Size();
     if (!VerifyNodes(shader, true, regions) || !shader.Position.IsValid() || shader.Position.Id >= count ||
         shader.Node(shader.Position).Type != CKJIT_TYPE_FLOAT4 || !regions.AtRoot(shader.Position))
         return false;
-    if (shader.ClipDistances.Size() > 8) return false;
+    if (shader.ClipDistances.Size() > 8)
+        return false;
     for (const CKJitValue value : shader.ClipDistances) {
         if (!value.IsValid() || value.Id >= count || shader.Node(value).Type != CKJIT_TYPE_FLOAT ||
-            !regions.AtRoot(value)) return false;
+            !regions.AtRoot(value))
+            return false;
     }
     for (int i = 0; i < shader.Outputs.Size(); ++i) {
         const CKJitVertexOutput &output = shader.Outputs[i];
@@ -460,7 +541,8 @@ bool CKJitVerify(const CKJitVertexShader &shader) {
     return true;
 }
 
-static XString DumpNodes(const CKJitShader &shader) {
+static XString DumpNodes(const CKJitShader &shader)
+{
     static const char kComponents[] = "xyzw";
     XString out;
     uint32_t depth = 0; // of the arms around the node
@@ -512,7 +594,8 @@ static XString DumpNodes(const CKJitShader &shader) {
     return out;
 }
 
-XString CKJitDump(const CKJitFragmentShader &shader) {
+XString CKJitDump(const CKJitFragmentShader &shader)
+{
     XString out = DumpNodes(shader);
     if (shader.Color.IsValid())
         Append(out, "color %%%u\n", shader.Color.Id);
@@ -521,7 +604,8 @@ XString CKJitDump(const CKJitFragmentShader &shader) {
     return out;
 }
 
-XString CKJitDump(const CKJitVertexShader &shader) {
+XString CKJitDump(const CKJitVertexShader &shader)
+{
     XString out = DumpNodes(shader);
     if (shader.Position.IsValid())
         Append(out, "position %%%u\n", shader.Position.Id);

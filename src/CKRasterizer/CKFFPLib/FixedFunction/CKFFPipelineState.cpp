@@ -8,7 +8,8 @@
 #include <math.h>
 #include <string.h>
 
-static CKBYTE CKFFTexcoordComponentCount(CKDWORD count) {
+static CKBYTE CKFFTexcoordComponentCount(CKDWORD count)
+{
     if (count < 1 || count > 4)
         return 2;
     return (CKBYTE)count;
@@ -45,15 +46,16 @@ static CKBOOL CKFFRenderStateAffectsProgram(VXRENDERSTATETYPE state)
 }
 
 void CKFixedFunctionPipeline::SetRenderOptions(CKBOOL DisableTextureFiltering, CKBOOL DisableMipmaps,
-                                               CKBOOL ForceAnisotropicFiltering) {
+                                               CKBOOL ForceAnisotropicFiltering)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (m_TextureBinder.SetRenderOptions(DisableTextureFiltering, DisableMipmaps,
                                          ForceAnisotropicFiltering))
-        OnFixedFunctionStateChanged(CKFF_CHANGE_DRAW_VALIDATION |
-                                    CKFF_CHANGE_STATIC_UNIFORM);
+        OnFixedFunctionStateChanged(CKFF_CHANGE_DRAW_VALIDATION | CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::SetAlphaTestPrecision(CKDWORD precision) {
+void CKFixedFunctionPipeline::SetAlphaTestPrecision(CKDWORD precision)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     precision &= 0xFu;
     if (m_State.AlphaTestPrecision == precision)
@@ -62,23 +64,25 @@ void CKFixedFunctionPipeline::SetAlphaTestPrecision(CKDWORD precision) {
     OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-CKDWORD CKFixedFunctionPipeline::GetAlphaTestPrecision() const {
+CKDWORD CKFixedFunctionPipeline::GetAlphaTestPrecision() const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return m_State.AlphaTestPrecision;
 }
 
-void CKFixedFunctionPipeline::SetColorTargetFormat(CKFFColorTargetFormat format) {
+void CKFixedFunctionPipeline::SetColorTargetFormat(CKFFColorTargetFormat format)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (format < CKFF_COLOR_TARGET_RGBA8 || format >= CKFF_COLOR_TARGET_COUNT)
         format = CKFF_COLOR_TARGET_RGBA8;
     if (m_State.ColorTargetFormat == format)
         return;
     m_State.ColorTargetFormat = format;
-    OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM |
-                                CKFF_CHANGE_DRAW_VALIDATION);
+    OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_DRAW_VALIDATION);
 }
 
-void CKFixedFunctionPipeline::SetDepthBiasFormat(CK_DEPTH_FORMAT format) {
+void CKFixedFunctionPipeline::SetDepthBiasFormat(CK_DEPTH_FORMAT format)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if ((CKDWORD)format > (CKDWORD)CKRST_DEPTHFMT_D32F)
         format = CKRST_DEPTHFMT_D24S8;
@@ -88,12 +92,12 @@ void CKFixedFunctionPipeline::SetDepthBiasFormat(CK_DEPTH_FORMAT format) {
     OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-CKBOOL CKFixedFunctionPipeline::SetVertexBlendMatrix(CKDWORD index, const VxMatrix &matrix) {
+CKBOOL CKFixedFunctionPipeline::SetVertexBlendMatrix(CKDWORD index, const VxMatrix &matrix)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (index >= CKFF_VERTEX_BLEND_MATRIX_COUNT)
         return FALSE;
-    if (m_State.VertexBlendMatrixSet[index] &&
-        m_State.VertexBlendMatrices[index] == matrix)
+    if (m_State.VertexBlendMatrixSet[index] && m_State.VertexBlendMatrices[index] == matrix)
         return TRUE;
     m_State.VertexBlendMatrices[index] = matrix;
     m_State.VertexBlendMatrixSet[index] = TRUE;
@@ -101,7 +105,8 @@ CKBOOL CKFixedFunctionPipeline::SetVertexBlendMatrix(CKDWORD index, const VxMatr
     return TRUE;
 }
 
-void CKFixedFunctionPipeline::ResetVertexBlendMatrices() {
+void CKFixedFunctionPipeline::ResetVertexBlendMatrices()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKBOOL changed = FALSE;
     for (int i = 0; i < CKFF_VERTEX_BLEND_MATRIX_COUNT && !changed; ++i)
@@ -115,7 +120,8 @@ void CKFixedFunctionPipeline::ResetVertexBlendMatrices() {
     OnFixedFunctionStateChanged(CKFF_CHANGE_OBJECT_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::SetTexcoordComponentCount(CKDWORD stage, CKDWORD count) {
+void CKFixedFunctionPipeline::SetTexcoordComponentCount(CKDWORD stage, CKDWORD count)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (stage >= CKFF_MAX_TEXTURE_STAGES)
         return;
@@ -126,7 +132,8 @@ void CKFixedFunctionPipeline::SetTexcoordComponentCount(CKDWORD stage, CKDWORD c
     OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::ResetTexcoordComponentCounts() {
+void CKFixedFunctionPipeline::ResetTexcoordComponentCounts()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKBOOL changed = FALSE;
     for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES && !changed; ++stage)
@@ -138,26 +145,28 @@ void CKFixedFunctionPipeline::ResetTexcoordComponentCounts() {
     OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::SetRenderState(VXRENDERSTATETYPE state, CKDWORD value) {
+void CKFixedFunctionPipeline::SetRenderState(VXRENDERSTATETYPE state, CKDWORD value)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     const CKDWORD previous = m_State.DrawState.GetRenderState(state);
     m_State.DrawState.SetRenderState(state, value);
     if (previous == value)
         return;
 
-    CKDWORD changeMask = CKFF_CHANGE_STATIC_UNIFORM |
-                         CKFF_CHANGE_DRAW_VALIDATION;
+    CKDWORD changeMask = CKFF_CHANGE_STATIC_UNIFORM | CKFF_CHANGE_DRAW_VALIDATION;
     if (CKFFRenderStateAffectsProgram(state))
         changeMask |= CKFF_CHANGE_PROGRAM;
     OnFixedFunctionStateChanged(changeMask);
 }
 
-CKDWORD CKFixedFunctionPipeline::GetRenderState(VXRENDERSTATETYPE state) const {
+CKDWORD CKFixedFunctionPipeline::GetRenderState(VXRENDERSTATETYPE state) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return m_State.DrawState.GetRenderState(state);
 }
 
-void CKFixedFunctionPipeline::InitDefaultStates() {
+void CKFixedFunctionPipeline::InitDefaultStates()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     m_State.DrawState.ResetQueryDefaults();
     for (CKDWORD state = 0; state < VXRENDERSTATE_MAXSTATE; ++state) {
@@ -169,7 +178,8 @@ void CKFixedFunctionPipeline::InitDefaultStates() {
         ResetTextureStage(stage);
 }
 
-void CKFixedFunctionPipeline::SetColorWriteMask(CKBOOL r, CKBOOL g, CKBOOL b, CKBOOL a) {
+void CKFixedFunctionPipeline::SetColorWriteMask(CKBOOL r, CKBOOL g, CKBOOL b, CKBOOL a)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     const CKDWORD previous = m_State.DrawState.GetColorWriteMask();
     m_State.DrawState.SetColorWriteMask(r, g, b, a);
@@ -177,12 +187,14 @@ void CKFixedFunctionPipeline::SetColorWriteMask(CKBOOL r, CKBOOL g, CKBOOL b, CK
         OnFixedFunctionStateChanged(CKFF_CHANGE_DRAW_VALIDATION);
 }
 
-CKDWORD CKFixedFunctionPipeline::GetColorWriteMask() const {
+CKDWORD CKFixedFunctionPipeline::GetColorWriteMask() const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return m_State.DrawState.GetColorWriteMask();
 }
 
-void CKFixedFunctionPipeline::SetColorWriteMask(CKDWORD mask) {
+void CKFixedFunctionPipeline::SetColorWriteMask(CKDWORD mask)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     const CKDWORD previous = m_State.DrawState.GetColorWriteMask();
     m_State.DrawState.SetColorWriteMask(mask);
@@ -190,20 +202,14 @@ void CKFixedFunctionPipeline::SetColorWriteMask(CKDWORD mask) {
         OnFixedFunctionStateChanged(CKFF_CHANGE_DRAW_VALIDATION);
 }
 
-static uint64_t TextureCombineStateMask() {
-    return (1ull << CKRST_TSS_OP) |
-           (1ull << CKRST_TSS_ARG1) |
-           (1ull << CKRST_TSS_ARG2) |
-           (1ull << CKRST_TSS_AOP) |
-           (1ull << CKRST_TSS_AARG1) |
-           (1ull << CKRST_TSS_AARG2) |
-           (1ull << CKRST_TSS_COLORARG0) |
-           (1ull << CKRST_TSS_ALPHAARG0) |
-           (1ull << CKRST_TSS_RESULTARG0);
+static uint64_t TextureCombineStateMask()
+{
+    return (1ull << CKRST_TSS_OP) | (1ull << CKRST_TSS_ARG1) | (1ull << CKRST_TSS_ARG2) |
+           (1ull << CKRST_TSS_AOP) | (1ull << CKRST_TSS_AARG1) | (1ull << CKRST_TSS_AARG2) |
+           (1ull << CKRST_TSS_COLORARG0) | (1ull << CKRST_TSS_ALPHAARG0) | (1ull << CKRST_TSS_RESULTARG0);
 }
 
-static CKBOOL CKFFTextureStageStateAffectsProgram(
-    CKRST_TEXTURESTAGESTATETYPE type)
+static CKBOOL CKFFTextureStageStateAffectsProgram(CKRST_TEXTURESTAGESTATETYPE type)
 {
     switch (type) {
     case CKRST_TSS_OP:
@@ -226,8 +232,7 @@ static CKBOOL CKFFTextureStageStateAffectsProgram(
     }
 }
 
-static CKBOOL CKFFTextureStageStateAffectsSampler(
-    CKRST_TEXTURESTAGESTATETYPE type)
+static CKBOOL CKFFTextureStageStateAffectsSampler(CKRST_TEXTURESTAGESTATETYPE type)
 {
     switch (type) {
     case CKRST_TSS_ADDRESS:
@@ -247,8 +252,8 @@ static CKBOOL CKFFTextureStageStateAffectsSampler(
     }
 }
 
-static void ClearExplicitTextureCombineState(CKDWORD *stageState,
-                                             uint64_t *stateSetMask) {
+static void ClearExplicitTextureCombineState(CKDWORD *stageState, uint64_t *stateSetMask)
+{
     if (!stageState)
         return;
 
@@ -279,37 +284,34 @@ struct CKFFTextureStageResets {
     CKFFTextureStageReset Stages[2][CKFF_MAX_TEXTURE_STAGES];
     VxMatrix Identity;
 
-    CKFFTextureStageResets() {
-        static_assert(CKRST_TSS_MAXSTATE < 64,
-                      "stage states must fit the presence masks");
+    CKFFTextureStageResets()
+    {
+        static_assert(CKRST_TSS_MAXSTATE < 64, "stage states must fit the presence masks");
         memset(Stages, 0, sizeof(Stages));
         Identity.SetIdentity();
-        const uint64_t queryMask = ((1ull << CKRST_TSS_MAXSTATE) - 1) &
-                                   ~((1ull << CKRST_TSS_OP) - 1);
+        const uint64_t queryMask = ((1ull << CKRST_TSS_MAXSTATE) - 1) & ~((1ull << CKRST_TSS_OP) - 1);
         for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
             CKFFTextureStageReset &plain = Stages[0][stage];
             plain.Values[CKRST_TSS_TEXCOORDINDEX] = (CKDWORD)stage;
             plain.Values[CKRST_TSS_TEXTURETRANSFORMFLAGS] = CKRST_TTF_NONE;
-            for (CKDWORD item = CKRST_TSS_OP;
-                 item < CKFF_MAX_TEXTURE_STAGE_STATES; ++item) {
-                plain.QueryValues[item] = CKRSTDefaultTextureStageStateValue(
-                    stage, (CKRST_TEXTURESTAGESTATETYPE)item);
+            for (CKDWORD item = CKRST_TSS_OP; item < CKFF_MAX_TEXTURE_STAGE_STATES; ++item) {
+                plain.QueryValues[item] =
+                    CKRSTDefaultTextureStageStateValue(stage, (CKRST_TEXTURESTAGESTATETYPE)item);
             }
 
             CKFFTextureStageReset &marked = Stages[1][stage];
             marked.Values[CKRST_TSS_TEXCOORDINDEX] = (CKDWORD)stage;
             marked.QueryValues[CKRST_TSS_TEXCOORDINDEX] = (CKDWORD)stage;
             marked.QueryMask = queryMask;
-            marked.SetMask = queryMask & ~TextureCombineStateMask() &
-                             ~(1ull << CKRST_TSS_STAGEBLEND);
+            marked.SetMask = queryMask & ~TextureCombineStateMask() & ~(1ull << CKRST_TSS_STAGEBLEND);
         }
     }
 };
 
 static const CKFFTextureStageResets s_TextureStageResets;
 
-static CKBOOL ResetTextureStageValues(CKFFStateStore &state, int stage,
-                                      CKBOOL markDefaultsSet) {
+static CKBOOL ResetTextureStageValues(CKFFStateStore &state, int stage, CKBOOL markDefaultsSet)
+{
     const int flavour = markDefaultsSet ? 1 : 0;
     const CKDWORD stageBit = 1u << stage;
     // Materials reset their unused stages every time they become current;
@@ -321,16 +323,12 @@ static CKBOOL ResetTextureStageValues(CKFFStateStore &state, int stage,
 
     const CKFFTextureStageReset &reset = s_TextureStageResets.Stages[flavour][stage];
     const VxMatrix &identity = s_TextureStageResets.Identity;
-    const CKBOOL drawChanged =
-        state.TextureHandles[stage] != 0 ||
-        state.TextureFlags[stage] != 0 ||
-        state.StageStateSetMasks[stage] != reset.SetMask ||
-        memcmp(state.StageStates[stage], reset.Values, sizeof(reset.Values)) != 0 ||
-        state.TexMatrix[stage] != identity;
-    if (!drawChanged &&
-        state.StageStateQueryMasks[stage] == reset.QueryMask &&
-        memcmp(state.StageQueryStates[stage], reset.QueryValues,
-               sizeof(reset.QueryValues)) == 0)
+    const CKBOOL drawChanged = state.TextureHandles[stage] != 0 || state.TextureFlags[stage] != 0 ||
+                               state.StageStateSetMasks[stage] != reset.SetMask ||
+                               memcmp(state.StageStates[stage], reset.Values, sizeof(reset.Values)) != 0 ||
+                               state.TexMatrix[stage] != identity;
+    if (!drawChanged && state.StageStateQueryMasks[stage] == reset.QueryMask &&
+        memcmp(state.StageQueryStates[stage], reset.QueryValues, sizeof(reset.QueryValues)) == 0)
         return FALSE;
 
     state.TextureHandles[stage] = 0;
@@ -343,19 +341,20 @@ static CKBOOL ResetTextureStageValues(CKFFStateStore &state, int stage,
     return drawChanged;
 }
 
-void CKFixedFunctionPipeline::ResetTextureStage(int stage) {
+void CKFixedFunctionPipeline::ResetTextureStage(int stage)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
         return;
     if (ResetTextureStageValues(m_State, stage, FALSE)) {
         m_TextureBinder.InvalidateStage(stage);
-        OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM |
-                                    CKFF_CHANGE_STATIC_UNIFORM |
+        OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_STATIC_UNIFORM |
                                     CKFF_CHANGE_DRAW_VALIDATION);
     }
 }
 
-void CKFixedFunctionPipeline::DisableTextureStagesFrom(int firstStage) {
+void CKFixedFunctionPipeline::DisableTextureStagesFrom(int firstStage)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (firstStage < 0)
         firstStage = 0;
@@ -367,12 +366,12 @@ void CKFixedFunctionPipeline::DisableTextureStagesFrom(int firstStage) {
         }
     }
     if (changed)
-        OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM |
-                                    CKFF_CHANGE_STATIC_UNIFORM |
+        OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_STATIC_UNIFORM |
                                     CKFF_CHANGE_DRAW_VALIDATION);
 }
 
-void CKFixedFunctionPipeline::ResetTextureStages(int firstStage, int stageCount) {
+void CKFixedFunctionPipeline::ResetTextureStages(int firstStage, int stageCount)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (firstStage < 0 || firstStage > CKFF_MAX_TEXTURE_STAGES || stageCount <= 0 ||
         stageCount > CKFF_MAX_TEXTURE_STAGES - firstStage)
@@ -386,12 +385,12 @@ void CKFixedFunctionPipeline::ResetTextureStages(int firstStage, int stageCount)
         }
     }
     if (changed)
-        OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM |
-                                    CKFF_CHANGE_STATIC_UNIFORM |
+        OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_STATIC_UNIFORM |
                                     CKFF_CHANGE_DRAW_VALIDATION);
 }
 
-void CKFixedFunctionPipeline::SaveTextureStage(int stage, CKFFTextureStageSnapshot &snapshot) const {
+void CKFixedFunctionPipeline::SaveTextureStage(int stage, CKFFTextureStageSnapshot &snapshot) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     memset(&snapshot, 0, sizeof(snapshot));
     if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
@@ -405,7 +404,8 @@ void CKFixedFunctionPipeline::SaveTextureStage(int stage, CKFFTextureStageSnapsh
     snapshot.TextureMatrix = m_State.TexMatrix[stage];
 }
 
-void CKFixedFunctionPipeline::RestoreTextureStage(int stage, const CKFFTextureStageSnapshot &snapshot) {
+void CKFixedFunctionPipeline::RestoreTextureStage(int stage, const CKFFTextureStageSnapshot &snapshot)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
         return;
@@ -418,9 +418,10 @@ void CKFixedFunctionPipeline::RestoreTextureStage(int stage, const CKFFTextureSt
     m_State.StageStateQueryMasks[stage] = snapshot.StateQueryMask;
     for (CKDWORD state = CKRST_TSS_OP; state < CKFF_MAX_TEXTURE_STAGE_STATES; ++state) {
         const uint64_t stateBit = 1ull << state;
-        m_State.StageQueryStates[stage][state] = (snapshot.StateQueryMask & stateBit) != 0
-            ? snapshot.States[state]
-            : CKRSTDefaultTextureStageStateValue(stage, (CKRST_TEXTURESTAGESTATETYPE)state);
+        m_State.StageQueryStates[stage][state] =
+            (snapshot.StateQueryMask & stateBit) != 0
+                ? snapshot.States[state]
+                : CKRSTDefaultTextureStageStateValue(stage, (CKRST_TEXTURESTAGESTATETYPE)state);
     }
     m_State.TexMatrix[stage] = snapshot.TextureMatrix;
     m_TextureBinder.InvalidateStage(stage);
@@ -428,10 +429,14 @@ void CKFixedFunctionPipeline::RestoreTextureStage(int stage, const CKFFTextureSt
                                 CKFF_CHANGE_DRAW_VALIDATION);
 }
 
-void CKFixedFunctionPipeline::SetTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type, CKDWORD value) {
+void CKFixedFunctionPipeline::SetTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type,
+                                                   CKDWORD value)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES) return;
-    if ((int)type < 0 || (int)type >= CKFF_MAX_TEXTURE_STAGE_STATES) return;
+    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
+        return;
+    if ((int)type < 0 || (int)type >= CKFF_MAX_TEXTURE_STAGE_STATES)
+        return;
 
     if (type == CKRST_TSS_STAGEBLEND && value == 0 && stage > 0) {
         DisableTextureStagesFrom(stage);
@@ -439,29 +444,24 @@ void CKFixedFunctionPipeline::SetTextureStageState(int stage, CKRST_TEXTURESTAGE
     }
 
     m_State.MarkStageWritten(stage);
-    const CKDWORD oldMirrorOnceMask =
-        CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
+    const CKDWORD oldMirrorOnceMask = CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
     const uint64_t stateBit = 1ull << (CKDWORD)type;
     m_State.StageStateQueryMasks[stage] |= stateBit;
     m_State.StageQueryStates[stage][type] = value;
-    CKBOOL changed = m_State.StageStates[stage][type] != value ||
-                     (m_State.StageStateSetMasks[stage] & stateBit) == 0;
+    CKBOOL changed =
+        m_State.StageStates[stage][type] != value || (m_State.StageStateSetMasks[stage] & stateBit) == 0;
     m_State.StageStates[stage][(int)type] = value;
     m_State.StageStateSetMasks[stage] |= stateBit;
 
     if (type == CKRST_TSS_TEXTUREMAPBLEND) {
-        changed = changed ||
-                  (m_State.StageStateSetMasks[stage] & TextureCombineStateMask()) != 0;
-        ClearExplicitTextureCombineState(m_State.StageStates[stage],
-                                         &m_State.StageStateSetMasks[stage]);
+        changed = changed || (m_State.StageStateSetMasks[stage] & TextureCombineStateMask()) != 0;
+        ClearExplicitTextureCombineState(m_State.StageStates[stage], &m_State.StageStateSetMasks[stage]);
         m_State.StageStateQueryMasks[stage] |= TextureCombineStateMask();
         ClearExplicitTextureCombineState(m_State.StageQueryStates[stage], nullptr);
     } else if (type == CKRST_TSS_ADDRESS) {
-        constexpr uint64_t addressMask = (1ull << CKRST_TSS_ADDRESSU) |
-                                         (1ull << CKRST_TSS_ADDRESSV) |
-                                         (1ull << CKRST_TSS_ADDRESW);
-        changed = changed ||
-                  (m_State.StageStateSetMasks[stage] & addressMask) != addressMask ||
+        constexpr uint64_t addressMask =
+            (1ull << CKRST_TSS_ADDRESSU) | (1ull << CKRST_TSS_ADDRESSV) | (1ull << CKRST_TSS_ADDRESW);
+        changed = changed || (m_State.StageStateSetMasks[stage] & addressMask) != addressMask ||
                   m_State.StageStates[stage][CKRST_TSS_ADDRESSU] != value ||
                   m_State.StageStates[stage][CKRST_TSS_ADDRESSV] != value ||
                   m_State.StageStates[stage][CKRST_TSS_ADDRESW] != value;
@@ -480,9 +480,8 @@ void CKFixedFunctionPipeline::SetTextureStageState(int stage, CKRST_TEXTURESTAGE
         CKDWORD alphaOp = 0;
         CKDWORD alphaArg1 = 0;
         CKDWORD alphaArg2 = 0;
-        if (CKFFStageBlendToTextureOps(value,
-                                       colorOp, colorArg1, colorArg2,
-                                       alphaOp, alphaArg1, alphaArg2)) {
+        if (CKFFStageBlendToTextureOps(value, colorOp, colorArg1, colorArg2, alphaOp, alphaArg1,
+                                       alphaArg2)) {
             m_State.StageStates[stage][CKRST_TSS_OP] = colorOp;
             m_State.StageStates[stage][CKRST_TSS_ARG1] = colorArg1;
             m_State.StageStates[stage][CKRST_TSS_ARG2] = colorArg2;
@@ -495,15 +494,10 @@ void CKFixedFunctionPipeline::SetTextureStageState(int stage, CKRST_TEXTURESTAGE
             m_State.StageQueryStates[stage][CKRST_TSS_AOP] = alphaOp;
             m_State.StageQueryStates[stage][CKRST_TSS_AARG1] = alphaArg1;
             m_State.StageQueryStates[stage][CKRST_TSS_AARG2] = alphaArg2;
-            constexpr uint64_t derivedMask =
-                (1ull << CKRST_TSS_OP) |
-                (1ull << CKRST_TSS_ARG1) |
-                (1ull << CKRST_TSS_ARG2) |
-                (1ull << CKRST_TSS_AOP) |
-                (1ull << CKRST_TSS_AARG1) |
-                (1ull << CKRST_TSS_AARG2);
-            changed = changed ||
-                      (m_State.StageStateSetMasks[stage] & derivedMask) != derivedMask ||
+            constexpr uint64_t derivedMask = (1ull << CKRST_TSS_OP) | (1ull << CKRST_TSS_ARG1) |
+                                             (1ull << CKRST_TSS_ARG2) | (1ull << CKRST_TSS_AOP) |
+                                             (1ull << CKRST_TSS_AARG1) | (1ull << CKRST_TSS_AARG2);
+            changed = changed || (m_State.StageStateSetMasks[stage] & derivedMask) != derivedMask ||
                       m_State.StageStates[stage][CKRST_TSS_OP] != colorOp ||
                       m_State.StageStates[stage][CKRST_TSS_ARG1] != colorArg1 ||
                       m_State.StageStates[stage][CKRST_TSS_ARG2] != colorArg2 ||
@@ -517,61 +511,61 @@ void CKFixedFunctionPipeline::SetTextureStageState(int stage, CKRST_TEXTURESTAGE
     if (changed) {
         if (CKFFTextureStageStateAffectsSampler(type))
             m_TextureBinder.InvalidateStage(stage);
-        CKDWORD changeMask = CKFF_CHANGE_STATIC_UNIFORM |
-                             CKFF_CHANGE_DRAW_VALIDATION;
-        const CKDWORD newMirrorOnceMask =
-            CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
-        if (CKFFTextureStageStateAffectsProgram(type) ||
-            oldMirrorOnceMask != newMirrorOnceMask) {
+        CKDWORD changeMask = CKFF_CHANGE_STATIC_UNIFORM | CKFF_CHANGE_DRAW_VALIDATION;
+        const CKDWORD newMirrorOnceMask = CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
+        if (CKFFTextureStageStateAffectsProgram(type) || oldMirrorOnceMask != newMirrorOnceMask) {
             changeMask |= CKFF_CHANGE_PROGRAM;
         }
         OnFixedFunctionStateChanged(changeMask);
     }
 }
 
-void CKFixedFunctionPipeline::ClearTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type) {
+void CKFixedFunctionPipeline::ClearTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES) return;
-    if ((int)type < 0 || (int)type >= CKFF_MAX_TEXTURE_STAGE_STATES) return;
+    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
+        return;
+    if ((int)type < 0 || (int)type >= CKFF_MAX_TEXTURE_STAGE_STATES)
+        return;
     m_State.MarkStageWritten(stage);
-    const CKDWORD oldMirrorOnceMask =
-        CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
+    const CKDWORD oldMirrorOnceMask = CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
     const uint64_t stateBit = 1ull << (CKDWORD)type;
     m_State.StageStateQueryMasks[stage] |= stateBit;
     m_State.StageQueryStates[stage][type] = 0;
-    if (m_State.StageStates[stage][(int)type] == 0 &&
-        (m_State.StageStateSetMasks[stage] & stateBit) == 0)
+    if (m_State.StageStates[stage][(int)type] == 0 && (m_State.StageStateSetMasks[stage] & stateBit) == 0)
         return;
     m_State.StageStates[stage][(int)type] = 0;
     m_State.StageStateSetMasks[stage] &= ~stateBit;
     if (CKFFTextureStageStateAffectsSampler(type))
         m_TextureBinder.InvalidateStage(stage);
-    CKDWORD changeMask = CKFF_CHANGE_STATIC_UNIFORM |
-                         CKFF_CHANGE_DRAW_VALIDATION;
-    const CKDWORD newMirrorOnceMask =
-        CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
-    if (CKFFTextureStageStateAffectsProgram(type) ||
-        oldMirrorOnceMask != newMirrorOnceMask) {
+    CKDWORD changeMask = CKFF_CHANGE_STATIC_UNIFORM | CKFF_CHANGE_DRAW_VALIDATION;
+    const CKDWORD newMirrorOnceMask = CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
+    if (CKFFTextureStageStateAffectsProgram(type) || oldMirrorOnceMask != newMirrorOnceMask) {
         changeMask |= CKFF_CHANGE_PROGRAM;
     }
     OnFixedFunctionStateChanged(changeMask);
 }
 
-CKDWORD CKFixedFunctionPipeline::GetTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type) const {
+CKDWORD CKFixedFunctionPipeline::GetTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES) return 0;
-    if ((int)type < 0 || (int)type >= CKFF_MAX_TEXTURE_STAGE_STATES) return 0;
+    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
+        return 0;
+    if ((int)type < 0 || (int)type >= CKFF_MAX_TEXTURE_STAGE_STATES)
+        return 0;
     return m_State.StageStates[stage][(int)type];
 }
 
-CKDWORD CKFixedFunctionPipeline::QueryTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type) const {
+CKDWORD CKFixedFunctionPipeline::QueryTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES || !CKRSTIsValidTextureStageStateType(type))
         return 0;
     return m_State.StageQueryStates[stage][type];
 }
 
-CKBOOL CKFixedFunctionPipeline::GetTransform(VXMATRIX_TYPE type, VxMatrix &matrix) const {
+CKBOOL CKFixedFunctionPipeline::GetTransform(VXMATRIX_TYPE type, VxMatrix &matrix) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     const int slot = CKRSTMatrixSlot(type);
     if (slot < 0)
@@ -589,7 +583,8 @@ CKBOOL CKFixedFunctionPipeline::GetTransform(VXMATRIX_TYPE type, VxMatrix &matri
     return TRUE;
 }
 
-void CKFixedFunctionPipeline::SetRenderTargetActive(CKBOOL active) {
+void CKFixedFunctionPipeline::SetRenderTargetActive(CKBOOL active)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     active = active ? TRUE : FALSE;
     if (m_State.RenderTargetActive == active)
@@ -600,22 +595,22 @@ void CKFixedFunctionPipeline::SetRenderTargetActive(CKBOOL active) {
     OnFixedFunctionStateChanged(CKFF_CHANGE_OBJECT_UNIFORM | CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-CKBOOL CKFixedFunctionPipeline::RenderTargetOriginFlip() const {
+CKBOOL CKFixedFunctionPipeline::RenderTargetOriginFlip() const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return m_State.RenderTargetActive &&
            (m_ShaderTargetFlags & CKRST_SHADER_TARGET_ORIGIN_BOTTOM_LEFT) != 0;
 }
 
-void CKFixedFunctionPipeline::SetViewport(const CKViewportData &viewport) {
+void CKFixedFunctionPipeline::SetViewport(const CKViewportData &viewport)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CK_FRAME_COST_ADD_VIEWPORT_SET();
 
     const CKViewportData &current = m_State.ViewportData;
     if (current.ViewX == viewport.ViewX && current.ViewY == viewport.ViewY &&
-        current.ViewWidth == viewport.ViewWidth &&
-        current.ViewHeight == viewport.ViewHeight &&
-        current.ViewZMin == viewport.ViewZMin &&
-        current.ViewZMax == viewport.ViewZMax)
+        current.ViewWidth == viewport.ViewWidth && current.ViewHeight == viewport.ViewHeight &&
+        current.ViewZMin == viewport.ViewZMin && current.ViewZMax == viewport.ViewZMax)
         return;
 
     const float w = viewport.ViewWidth > 0 ? (float)viewport.ViewWidth : 1.0f;
@@ -633,7 +628,8 @@ void CKFixedFunctionPipeline::SetViewport(const CKViewportData &viewport) {
 }
 
 void CKFixedFunctionPipeline::SetTargetExtents(CKDWORD logicalWidth, CKDWORD logicalHeight,
-                                               CKDWORD physicalWidth, CKDWORD physicalHeight) {
+                                               CKDWORD physicalWidth, CKDWORD physicalHeight)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (m_State.TargetLogicalWidth == logicalWidth && m_State.TargetLogicalHeight == logicalHeight &&
         m_State.TargetPhysicalWidth == physicalWidth && m_State.TargetPhysicalHeight == physicalHeight)
@@ -646,7 +642,8 @@ void CKFixedFunctionPipeline::SetTargetExtents(CKDWORD logicalWidth, CKDWORD log
     OnFixedFunctionStateChanged(CKFF_CHANGE_OBJECT_UNIFORM | CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-CKBOOL CKFixedFunctionPipeline::GetViewportScissor(CKRECT *rect) const {
+CKBOOL CKFixedFunctionPipeline::GetViewportScissor(CKRECT *rect) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (rect)
         *rect = m_State.Scissor;
@@ -656,7 +653,8 @@ CKBOOL CKFixedFunctionPipeline::GetViewportScissor(CKRECT *rect) const {
 // Viewport-relative clip space -> target clip space, and the scissor that
 // clips to the viewport on the physical target. Identity / no scissor when the
 // viewport covers the whole logical target or the extents are unknown.
-void CKFixedFunctionPipeline::UpdateViewportMapping() {
+void CKFixedFunctionPipeline::UpdateViewportMapping()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKFFStateStore &st = m_State;
     st.MarkObjectViewProjectionDirty();
@@ -693,10 +691,14 @@ void CKFixedFunctionPipeline::UpdateViewportMapping() {
     double right = (fx + fw) * sx, bottom = (fy + fh) * sy;
     int l = (int)floor(left), t = (int)floor(top);
     int r = (int)ceil(right), b = (int)ceil(bottom);
-    if (l < 0) l = 0;
-    if (t < 0) t = 0;
-    if (r > (int)pw) r = (int)pw;
-    if (b > (int)ph) b = (int)ph;
+    if (l < 0)
+        l = 0;
+    if (t < 0)
+        t = 0;
+    if (r > (int)pw)
+        r = (int)pw;
+    if (b > (int)ph)
+        b = (int)ph;
     if (r <= l || b <= t) {
         // Viewport outside the target: clip everything.
         l = t = 0;
@@ -717,7 +719,8 @@ void CKFixedFunctionPipeline::UpdateViewportMapping() {
     st.ScissorEnabled = TRUE;
 }
 
-void CKFixedFunctionPipeline::SetUserClipPlane(int index, const VxPlane &plane) {
+void CKFixedFunctionPipeline::SetUserClipPlane(int index, const VxPlane &plane)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (index < 0 || index >= 6)
         return;
@@ -727,7 +730,8 @@ void CKFixedFunctionPipeline::SetUserClipPlane(int index, const VxPlane &plane) 
     OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::SetTransform(VXMATRIX_TYPE type, const VxMatrix &matrix) {
+void CKFixedFunctionPipeline::SetTransform(VXMATRIX_TYPE type, const VxMatrix &matrix)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     switch (type) {
     case VXMATRIX_WORLD:
@@ -765,7 +769,8 @@ void CKFixedFunctionPipeline::SetTransform(VXMATRIX_TYPE type, const VxMatrix &m
     }
 }
 
-void CKFixedFunctionPipeline::ApplyMaterial(const CKMaterialRenderState &state) {
+void CKFixedFunctionPipeline::ApplyMaterial(const CKMaterialRenderState &state)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     SetMaterial(&state.Material);
     SetRenderState(VXRENDERSTATE_CULLMODE, state.CullMode);
@@ -781,7 +786,8 @@ void CKFixedFunctionPipeline::ApplyMaterial(const CKMaterialRenderState &state) 
     SetRenderState(VXRENDERSTATE_ZFUNC, state.ZFunc);
 }
 
-void CKFixedFunctionPipeline::ResetMaterial() {
+void CKFixedFunctionPipeline::ResetMaterial()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     m_State.Material = CKMaterialData();
     m_State.Material.Diffuse = m_State.Material.Ambient = VxColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -797,9 +803,11 @@ void CKFixedFunctionPipeline::ResetMaterial() {
     OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::SetMaterial(const CKMaterialData *mat) {
+void CKFixedFunctionPipeline::SetMaterial(const CKMaterialData *mat)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (!mat) return;
+    if (!mat)
+        return;
     if (memcmp(&m_State.Material, mat, sizeof(*mat)) == 0)
         return;
     m_State.Material = *mat;
@@ -823,9 +831,11 @@ void CKFixedFunctionPipeline::SetMaterial(const CKMaterialData *mat) {
     OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::SetLight(int index, const CKLightData *light) {
+void CKFixedFunctionPipeline::SetLight(int index, const CKLightData *light)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (index < 0 || index >= CKFF_MAX_LIGHTS || !light) return;
+    if (index < 0 || index >= CKFF_MAX_LIGHTS || !light)
+        return;
     if (memcmp(&m_State.Lights[index], light, sizeof(*light)) == 0)
         return;
     m_State.Lights[index] = *light;
@@ -873,10 +883,10 @@ void CKFixedFunctionPipeline::SetLight(int index, const CKLightData *light) {
     if (light->Type != VX_LIGHTDIREC && sum > 0.0 && light->Range > 0.0f) {
         const double constant = 1.0 / sum;
         const double range = light->Range;
-        const double linear = (2.0 * light->Attenuation2 + light->Attenuation1) *
-                              (constant / range) * constant;
-        const double quadratic = constant * light->Attenuation2 * constant / (range * range) +
-                                 linear * linear / constant;
+        const double linear =
+            (2.0 * light->Attenuation2 + light->Attenuation1) * (constant / range) * constant;
+        const double quadratic =
+            constant * light->Attenuation2 * constant / (range * range) + linear * linear / constant;
         dst.Attenuation[0] = float(constant);
         dst.Attenuation[1] = float(linear);
         dst.Attenuation[2] = float(quadratic);
@@ -890,9 +900,11 @@ void CKFixedFunctionPipeline::SetLight(int index, const CKLightData *light) {
     OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::EnableLight(int index, CKBOOL enable) {
+void CKFixedFunctionPipeline::EnableLight(int index, CKBOOL enable)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (index < 0 || index >= CKFF_MAX_LIGHTS) return;
+    if (index < 0 || index >= CKFF_MAX_LIGHTS)
+        return;
     enable = enable ? TRUE : FALSE;
     if (m_State.LightEnabled[index] == enable)
         return;
@@ -900,19 +912,23 @@ void CKFixedFunctionPipeline::EnableLight(int index, CKBOOL enable) {
 
     m_State.ActiveLightCount = 0;
     for (int i = 0; i < CKFF_MAX_LIGHTS; i++) {
-        if (m_State.LightEnabled[i]) m_State.ActiveLightCount++;
+        if (m_State.LightEnabled[i])
+            m_State.ActiveLightCount++;
     }
     OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_STATIC_UNIFORM);
 }
 
-void CKFixedFunctionPipeline::SetTexture(int stage, CKDWORD textureHandle) {
+void CKFixedFunctionPipeline::SetTexture(int stage, CKDWORD textureHandle)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     SetTexture(stage, textureHandle, textureHandle != 0 ? CKRST_TEXTURE_VALID : 0);
 }
 
-void CKFixedFunctionPipeline::SetTexture(int stage, CKDWORD textureHandle, CKDWORD textureFlags) {
+void CKFixedFunctionPipeline::SetTexture(int stage, CKDWORD textureHandle, CKDWORD textureFlags)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES) return;
+    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
+        return;
     const CKDWORD normalizedFlags = textureHandle != 0 ? textureFlags : 0;
     if (m_State.TextureHandles[stage] == textureHandle && m_State.TextureFlags[stage] == normalizedFlags)
         return;
@@ -931,13 +947,14 @@ void CKFixedFunctionPipeline::SetTexture(int stage, CKDWORD textureHandle, CKDWO
     } else if (oldFlags != normalizedFlags) {
         // Non-program texture flags such as BUMPLUMINANCE are packed into the
         // stage-parameter uniform even when the sampler dimension is unchanged.
-        OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM |
-                                    CKFF_CHANGE_DRAW_VALIDATION);
+        OnFixedFunctionStateChanged(CKFF_CHANGE_STATIC_UNIFORM | CKFF_CHANGE_DRAW_VALIDATION);
     }
 }
 
-CKDWORD CKFixedFunctionPipeline::GetTexture(int stage) const {
+CKDWORD CKFixedFunctionPipeline::GetTexture(int stage) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES) return 0;
+    if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES)
+        return 0;
     return m_State.TextureHandles[stage];
 }

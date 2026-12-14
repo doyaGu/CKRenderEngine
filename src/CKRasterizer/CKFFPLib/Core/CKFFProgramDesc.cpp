@@ -15,11 +15,15 @@ bool ValidShaderTarget(CK_SHADER_FORMAT format, CK_SHADER_PROFILE profile)
     switch (format) {
     case CKRST_SHADER_FORMAT_DXBC:
         return profile == CKRST_SHADER_PROFILE_DX11 || profile == CKRST_SHADER_PROFILE_DX12;
-    case CKRST_SHADER_FORMAT_DXIL: return profile == CKRST_SHADER_PROFILE_DX12;
-    case CKRST_SHADER_FORMAT_SPIRV: return profile == CKRST_SHADER_PROFILE_SPIRV;
+    case CKRST_SHADER_FORMAT_DXIL:
+        return profile == CKRST_SHADER_PROFILE_DX12;
+    case CKRST_SHADER_FORMAT_SPIRV:
+        return profile == CKRST_SHADER_PROFILE_SPIRV;
     case CKRST_SHADER_FORMAT_MSL:
-    case CKRST_SHADER_FORMAT_METALLIB: return profile == CKRST_SHADER_PROFILE_MSL;
-    default: return false;
+    case CKRST_SHADER_FORMAT_METALLIB:
+        return profile == CKRST_SHADER_PROFILE_MSL;
+    default:
+        return false;
     }
 }
 
@@ -29,8 +33,8 @@ struct BufferRanges {
 
     bool Reserve(CKDWORD offset, CKDWORD size)
     {
-        if (!Binding || offset % 16 != 0 || size == 0 || size % 16 != 0 ||
-            offset > Binding->Size || size > Binding->Size - offset)
+        if (!Binding || offset % 16 != 0 || size == 0 || size % 16 != 0 || offset > Binding->Size ||
+            size > Binding->Size - offset)
             return false;
         for (CKDWORD i = offset / 16; i < (offset + size) / 16; ++i) {
             if (Occupied[i])
@@ -44,6 +48,7 @@ struct BufferRanges {
 
 struct SharedWrite {
     enum Kind { Uniform, BorderColor, SamplerState } Type;
+
     CKDWORD LogicalSlot;
     CKFFUniformType UniformType;
     CKDWORD Count;
@@ -72,8 +77,8 @@ struct SharedBufferRanges {
     }
 };
 
-bool ReserveShared(XClassArray<SharedBufferRanges> &sharedBuffers,
-                   const BufferRanges &buffer, const SharedWrite &write)
+bool ReserveShared(XClassArray<SharedBufferRanges> &sharedBuffers, const BufferRanges &buffer,
+                   const SharedWrite &write)
 {
     if (buffer.Binding->SharedData == UINT32_MAX)
         return true;
@@ -90,17 +95,16 @@ bool ReserveShared(XClassArray<SharedBufferRanges> &sharedBuffers,
 
 } // namespace
 
-CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc,
-                                const CKShaderDesc &vertex, const CKShaderDesc &pixel)
+CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc, const CKShaderDesc &vertex,
+                            const CKShaderDesc &pixel)
 {
     // The backend must resolve both handles before calling this function;
     // resource lifetime and generation checks belong to its handle table.
     if (!desc.VertexShader || !desc.PixelShader || desc.VertexShader == desc.PixelShader ||
         vertex.Stage != CKRST_SHADER_VERTEX || pixel.Stage != CKRST_SHADER_PIXEL ||
         vertex.Format != pixel.Format || vertex.Profile != pixel.Profile ||
-        !ValidShaderTarget(vertex.Format, vertex.Profile) ||
-        vertex.StorageTextureCount || vertex.StorageBufferCount ||
-        pixel.StorageTextureCount || pixel.StorageBufferCount)
+        !ValidShaderTarget(vertex.Format, vertex.Profile) || vertex.StorageTextureCount ||
+        vertex.StorageBufferCount || pixel.StorageTextureCount || pixel.StorageBufferCount)
         return CKERR_INVALIDPARAMETER;
 
     BufferRanges buffers[2][CKFF_UNIFORM_BUFFER_COUNT];
@@ -108,8 +112,8 @@ CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc,
     CKDWORD bufferCounts[2] = {};
     for (int i = 0; i < desc.UniformBuffers.Size(); ++i) {
         const CKFFUniformBufferBinding &buffer = desc.UniformBuffers[i];
-        if (!ValidStage(buffer.Stage) || buffer.Slot >= CKFF_UNIFORM_BUFFER_COUNT ||
-            !buffer.Size || buffer.Size > CKFF_MAX_CONSTANT_BYTES || buffer.Size % 16 != 0)
+        if (!ValidStage(buffer.Stage) || buffer.Slot >= CKFF_UNIFORM_BUFFER_COUNT || !buffer.Size ||
+            buffer.Size > CKFF_MAX_CONSTANT_BYTES || buffer.Size % 16 != 0)
             return CKERR_INVALIDPARAMETER;
         auto &ranges = buffers[buffer.Stage][buffer.Slot];
         if (ranges.Binding)
@@ -155,14 +159,15 @@ CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc,
             return CKERR_INVALIDPARAMETER;
         auto &logical = uniforms[uniform.Stage][uniform.Slot];
         const auto *otherStage = uniforms[1 - uniform.Stage][uniform.Slot];
-        if (logical || (otherStage &&
-                       (otherStage->Type != uniform.Type || otherStage->Count != uniform.Count)))
+        if (logical ||
+            (otherStage && (otherStage->Type != uniform.Type || otherStage->Count != uniform.Count)))
             return CKERR_INVALIDPARAMETER;
         logical = &uniform;
         auto &buffer = buffers[uniform.Stage][uniform.BufferSlot];
         if (!buffer.Reserve(uniform.Offset, uniform.Size()) ||
-            !ReserveShared(sharedBuffers, buffer, {SharedWrite::Uniform, uniform.Slot,
-                uniform.Type, uniform.Count, uniform.Offset, uniform.Size()}))
+            !ReserveShared(sharedBuffers, buffer,
+                           {SharedWrite::Uniform, uniform.Slot, uniform.Type, uniform.Count, uniform.Offset,
+                            uniform.Size()}))
             return CKERR_INVALIDPARAMETER;
     }
 
@@ -175,7 +180,8 @@ CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc,
             sampler.NativeSlot >= CKFF_TEXTURE_SLOT_COUNT ||
             (sampler.Dimension != CKFF_TEXTURE_2D && sampler.Dimension != CKFF_TEXTURE_CUBE &&
              sampler.Dimension != CKFF_TEXTURE_3D) ||
-            logicalSamplers[sampler.Stage][sampler.Slot] || nativeSamplers[sampler.Stage][sampler.NativeSlot])
+            logicalSamplers[sampler.Stage][sampler.Slot] ||
+            nativeSamplers[sampler.Stage][sampler.NativeSlot])
             return CKERR_INVALIDPARAMETER;
         // BindTexture supplies one image per logical slot to both stages.
         // Native indices and zero-binding defaults may differ, but one image
@@ -192,10 +198,12 @@ CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc,
             auto &buffer = buffers[sampler.Stage][sampler.MetadataBufferSlot];
             if (!buffer.Reserve(sampler.BorderColorOffset, 16) ||
                 !buffer.Reserve(sampler.SamplerStateOffset, 16) ||
-                !ReserveShared(sharedBuffers, buffer, {SharedWrite::BorderColor, sampler.Slot,
-                    CKFF_UNIFORM_VEC4, 1, sampler.BorderColorOffset, 16}) ||
-                !ReserveShared(sharedBuffers, buffer, {SharedWrite::SamplerState, sampler.Slot,
-                    CKFF_UNIFORM_VEC4, 1, sampler.SamplerStateOffset, 16}))
+                !ReserveShared(sharedBuffers, buffer,
+                               {SharedWrite::BorderColor, sampler.Slot, CKFF_UNIFORM_VEC4, 1,
+                                sampler.BorderColorOffset, 16}) ||
+                !ReserveShared(sharedBuffers, buffer,
+                               {SharedWrite::SamplerState, sampler.Slot, CKFF_UNIFORM_VEC4, 1,
+                                sampler.SamplerStateOffset, 16}))
                 return CKERR_INVALIDPARAMETER;
         }
     }
@@ -215,8 +223,8 @@ CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc,
     for (int i = 0; i < desc.VertexInputs.Size(); ++i) {
         const CKFFVertexInput &input = desc.VertexInputs[i];
         if (static_cast<CKDWORD>(input.Attribute) >= CKRST_ATTRIB_COUNT || input.Location >= 16 ||
-            (input.Integer != FALSE && input.Integer != TRUE) ||
-            attributes[input.Attribute] || locations[input.Location])
+            (input.Integer != FALSE && input.Integer != TRUE) || attributes[input.Attribute] ||
+            locations[input.Location])
             return CKERR_INVALIDPARAMETER;
         attributes[input.Attribute] = true;
         locations[input.Location] = true;

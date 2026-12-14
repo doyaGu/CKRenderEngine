@@ -6,11 +6,13 @@
 
 #include <string.h>
 
-static size_t HashCombine(size_t seed, size_t value) {
+static size_t HashCombine(size_t seed, size_t value)
+{
     return seed ^ (value + 0x9e3779b9u + (seed << 6) + (seed >> 2));
 }
 
-static uint32_t DefaultTexcoordDeclMask() {
+static uint32_t DefaultTexcoordDeclMask()
+{
     uint32_t mask = 0;
     for (CKDWORD stage = 0; stage < CKFF_STATE_DESC_TEXTURE_STAGES; ++stage)
         mask |= (2u << (stage * 3));
@@ -18,21 +20,25 @@ static uint32_t DefaultTexcoordDeclMask() {
 }
 
 CKFFShaderKeyVS::CKFFShaderKeyVS()
-    : Bits(0), VertexTexcoordDeclMask(DefaultTexcoordDeclMask()), TexGen{}, TexCoordIndex{}, TexTransformFlags{} {
+    : Bits(0), VertexTexcoordDeclMask(DefaultTexcoordDeclMask()), TexGen{}, TexCoordIndex{},
+      TexTransformFlags{}
+{
     for (CKDWORD stage = 0; stage < CKFF_STATE_DESC_TEXTURE_STAGES; ++stage)
         TexCoordIndex[stage] = (uint8_t)stage;
 }
 
 CKFFShaderKeyVS::CKFFShaderKeyVS(const CKFFVSStateDesc &desc)
-    : Bits(desc.bits), VertexTexcoordDeclMask(desc.VertexTexcoordDeclMask), TexGen{}, TexCoordIndex{}, TexTransformFlags{} {
+    : Bits(desc.bits), VertexTexcoordDeclMask(desc.VertexTexcoordDeclMask), TexGen{}, TexCoordIndex{},
+      TexTransformFlags{}
+{
     memcpy(TexGen, desc.TexGen, sizeof(TexGen));
     memcpy(TexCoordIndex, desc.TexCoordIndex, sizeof(TexCoordIndex));
     memcpy(TexTransformFlags, desc.TexTransformFlags, sizeof(TexTransformFlags));
 }
 
-bool CKFFShaderKeyVS::operator==(const CKFFShaderKeyVS &other) const {
-    return Bits == other.Bits &&
-           VertexTexcoordDeclMask == other.VertexTexcoordDeclMask &&
+bool CKFFShaderKeyVS::operator==(const CKFFShaderKeyVS &other) const
+{
+    return Bits == other.Bits && VertexTexcoordDeclMask == other.VertexTexcoordDeclMask &&
            memcmp(TexGen, other.TexGen, sizeof(TexGen)) == 0 &&
            memcmp(TexCoordIndex, other.TexCoordIndex, sizeof(TexCoordIndex)) == 0 &&
            memcmp(TexTransformFlags, other.TexTransformFlags, sizeof(TexTransformFlags)) == 0;
@@ -41,44 +47,33 @@ bool CKFFShaderKeyVS::operator==(const CKFFShaderKeyVS &other) const {
 CKFFShaderKeyFS::CKFFShaderKeyFS()
     : Stages{}, LastActiveTextureStage(0), AlphaFunc(0), VertexFogMode(0), PixelFogMode(0),
       GlobalSpecularEnable(false), AlphaTestEnable(false), FogEnable(false), RangeFog(false),
-      FlatShade(false), DitherEnable(false), ColorTargetFormat(CKFF_COLOR_TARGET_RGBA8) {}
+      FlatShade(false), DitherEnable(false), ColorTargetFormat(CKFF_COLOR_TARGET_RGBA8)
+{}
 
-bool CKFFShaderKeyFS::operator==(const CKFFShaderKeyFS &other) const {
-    if (LastActiveTextureStage != other.LastActiveTextureStage ||
-        AlphaFunc != other.AlphaFunc ||
-        VertexFogMode != other.VertexFogMode ||
-        PixelFogMode != other.PixelFogMode ||
-        GlobalSpecularEnable != other.GlobalSpecularEnable ||
-        AlphaTestEnable != other.AlphaTestEnable ||
-        FogEnable != other.FogEnable ||
-        RangeFog != other.RangeFog ||
-        FlatShade != other.FlatShade ||
-        DitherEnable != other.DitherEnable ||
-        ColorTargetFormat != other.ColorTargetFormat)
+bool CKFFShaderKeyFS::operator==(const CKFFShaderKeyFS &other) const
+{
+    if (LastActiveTextureStage != other.LastActiveTextureStage || AlphaFunc != other.AlphaFunc ||
+        VertexFogMode != other.VertexFogMode || PixelFogMode != other.PixelFogMode ||
+        GlobalSpecularEnable != other.GlobalSpecularEnable || AlphaTestEnable != other.AlphaTestEnable ||
+        FogEnable != other.FogEnable || RangeFog != other.RangeFog || FlatShade != other.FlatShade ||
+        DitherEnable != other.DitherEnable || ColorTargetFormat != other.ColorTargetFormat)
         return false;
     for (CKDWORD stage = 0; stage < CKFF_STATE_DESC_TEXTURE_STAGES; ++stage) {
         const CKFFShaderKeyFSStage &a = Stages[stage];
         const CKFFShaderKeyFSStage &b = other.Stages[stage];
-        if (a.ColorOp != b.ColorOp ||
-            a.ColorArg0 != b.ColorArg0 ||
-            a.ColorArg1 != b.ColorArg1 ||
-            a.ColorArg2 != b.ColorArg2 ||
-            a.AlphaOp != b.AlphaOp ||
-            a.AlphaArg0 != b.AlphaArg0 ||
-            a.AlphaArg1 != b.AlphaArg1 ||
-            a.AlphaArg2 != b.AlphaArg2 ||
-            a.ResultIsTemp != b.ResultIsTemp ||
-            a.HasTexture != b.HasTexture ||
-            a.ProjectedSampler != b.ProjectedSampler ||
-            a.SamplerType != b.SamplerType ||
-            a.SamplerCompareFunc != b.SamplerCompareFunc ||
+        if (a.ColorOp != b.ColorOp || a.ColorArg0 != b.ColorArg0 || a.ColorArg1 != b.ColorArg1 ||
+            a.ColorArg2 != b.ColorArg2 || a.AlphaOp != b.AlphaOp || a.AlphaArg0 != b.AlphaArg0 ||
+            a.AlphaArg1 != b.AlphaArg1 || a.AlphaArg2 != b.AlphaArg2 || a.ResultIsTemp != b.ResultIsTemp ||
+            a.HasTexture != b.HasTexture || a.ProjectedSampler != b.ProjectedSampler ||
+            a.SamplerType != b.SamplerType || a.SamplerCompareFunc != b.SamplerCompareFunc ||
             a.MirrorOnceMask != b.MirrorOnceMask)
             return false;
     }
     return true;
 }
 
-size_t CKFFShaderKeyHash::operator()(const CKFFShaderKey &key) const {
+size_t CKFFShaderKeyHash::operator()(const CKFFShaderKey &key) const
+{
     size_t seed = (size_t)key.VS.Bits;
     seed = HashCombine(seed, key.VS.VertexTexcoordDeclMask);
     for (uint8_t texGen : key.VS.TexGen)
@@ -117,7 +112,8 @@ size_t CKFFShaderKeyHash::operator()(const CKFFShaderKey &key) const {
     return seed;
 }
 
-CKDWORD CKFFShaderKeyArgsMask(CKDWORD op) {
+CKDWORD CKFFShaderKeyArgsMask(CKDWORD op)
+{
     switch (op) {
     case CKRST_TOP_DISABLE:
         return 0b000u;
@@ -134,12 +130,13 @@ CKDWORD CKFFShaderKeyArgsMask(CKDWORD op) {
     }
 }
 
-bool CKFFShaderKeyArgUsesTexture(CKDWORD arg) {
+bool CKFFShaderKeyArgUsesTexture(CKDWORD arg)
+{
     return CKFFBaseTextureArg(arg) == CKRST_TA_TEXTURE;
 }
 
-static bool CKFFShaderKeyOpUsesArg(CKDWORD op, CKDWORD arg0, CKDWORD arg1,
-                                   CKDWORD arg2, CKDWORD targetArg) {
+static bool CKFFShaderKeyOpUsesArg(CKDWORD op, CKDWORD arg0, CKDWORD arg1, CKDWORD arg2, CKDWORD targetArg)
+{
     const CKDWORD mask = CKFFShaderKeyArgsMask(op);
     return ((mask & 0b001u) != 0 && CKFFBaseTextureArg(arg0) == targetArg) ||
            ((mask & 0b010u) != 0 && CKFFBaseTextureArg(arg1) == targetArg) ||
@@ -149,47 +146,46 @@ static bool CKFFShaderKeyOpUsesArg(CKDWORD op, CKDWORD arg0, CKDWORD arg1,
 // On Apple GPUs, both an untaken discard and the set of live interpolants
 // affect which triangles share a derivative quad. Only drop inputs which
 // the draw cannot read, including specular used by either combiner.
-CKFFCubeProgram CKFFSelectCubeProgram(const CKFFShaderKey &key, bool perspective) {
+CKFFCubeProgram CKFFSelectCubeProgram(const CKFFShaderKey &key, bool perspective)
+{
     const auto &fs = key.FS;
     const auto &stage = fs.Stages[0];
     if (fs.AlphaTestEnable || key.VS.GetEdgeAntialias() || fs.LastActiveTextureStage != 0 ||
         !stage.HasTexture || stage.SamplerType != CKFF_SAMPLER_CUBE)
         return CKFFCubeProgram::General;
     if (!perspective || fs.FlatShade || fs.FogEnable || fs.GlobalSpecularEnable ||
-        CKFFShaderKeyOpUsesArg(stage.ColorOp, stage.ColorArg0, stage.ColorArg1, stage.ColorArg2, CKRST_TA_SPECULAR) ||
-        CKFFShaderKeyOpUsesArg(stage.AlphaOp, stage.AlphaArg0, stage.AlphaArg1, stage.AlphaArg2, CKRST_TA_SPECULAR))
+        CKFFShaderKeyOpUsesArg(stage.ColorOp, stage.ColorArg0, stage.ColorArg1, stage.ColorArg2,
+                               CKRST_TA_SPECULAR) ||
+        CKFFShaderKeyOpUsesArg(stage.AlphaOp, stage.AlphaArg0, stage.AlphaArg1, stage.AlphaArg2,
+                               CKRST_TA_SPECULAR))
         return CKFFCubeProgram::NoDiscard;
     return CKFFCubeProgram::Compact;
 }
 
-bool CKFFShaderKeyStageUsesTexture(const CKFFShaderKeyFSStage &stage,
-                                   CKDWORD previousColorOp,
-                                   CKDWORD previousAlphaOp) {
-    if (stage.ColorOp == CKRST_TOP_BUMPENVMAP ||
-        stage.ColorOp == CKRST_TOP_BUMPENVMAPLUMINANCE) {
+bool CKFFShaderKeyStageUsesTexture(const CKFFShaderKeyFSStage &stage, CKDWORD previousColorOp,
+                                   CKDWORD previousAlphaOp)
+{
+    if (stage.ColorOp == CKRST_TOP_BUMPENVMAP || stage.ColorOp == CKRST_TOP_BUMPENVMAPLUMINANCE) {
         return true;
     }
-    if (CKFFShaderKeyOpUsesArg(stage.ColorOp, stage.ColorArg0,
-                               stage.ColorArg1, stage.ColorArg2,
+    if (CKFFShaderKeyOpUsesArg(stage.ColorOp, stage.ColorArg0, stage.ColorArg1, stage.ColorArg2,
                                CKRST_TA_TEXTURE) ||
-        CKFFShaderKeyOpUsesArg(stage.AlphaOp, stage.AlphaArg0,
-                               stage.AlphaArg1, stage.AlphaArg2,
+        CKFFShaderKeyOpUsesArg(stage.AlphaOp, stage.AlphaArg0, stage.AlphaArg1, stage.AlphaArg2,
                                CKRST_TA_TEXTURE)) {
         return true;
     }
     if (previousColorOp == CKRST_TOP_PREMODULATE &&
-        CKFFShaderKeyOpUsesArg(stage.ColorOp, stage.ColorArg0,
-                               stage.ColorArg1, stage.ColorArg2,
+        CKFFShaderKeyOpUsesArg(stage.ColorOp, stage.ColorArg0, stage.ColorArg1, stage.ColorArg2,
                                CKRST_TA_CURRENT)) {
         return true;
     }
     return previousAlphaOp == CKRST_TOP_PREMODULATE &&
-           CKFFShaderKeyOpUsesArg(stage.AlphaOp, stage.AlphaArg0,
-                                  stage.AlphaArg1, stage.AlphaArg2,
+           CKFFShaderKeyOpUsesArg(stage.AlphaOp, stage.AlphaArg0, stage.AlphaArg1, stage.AlphaArg2,
                                   CKRST_TA_CURRENT);
 }
 
-CKFFShaderKeyFS CKFFBuildShaderKeyFS(const CKFFFSStateDesc &desc, CKDWORD textureBoundMask) {
+CKFFShaderKeyFS CKFFBuildShaderKeyFS(const CKFFFSStateDesc &desc, CKDWORD textureBoundMask)
+{
     CKFFShaderKeyFS key;
     key.GlobalSpecularEnable = desc.GetSpecularAdd();
     key.AlphaTestEnable = desc.GetAlphaTestEnabled();
@@ -224,8 +220,7 @@ CKFFShaderKeyFS CKFFBuildShaderKeyFS(const CKFFFSStateDesc &desc, CKDWORD textur
         if (dst.ColorOp == 0 || dst.ColorOp == CKRST_TOP_DISABLE)
             break;
 
-        dst.HasTexture = CKFFShaderKeyStageUsesTexture(
-                             dst, previousColorOp, previousAlphaOp) &&
+        dst.HasTexture = CKFFShaderKeyStageUsesTexture(dst, previousColorOp, previousAlphaOp) &&
                          ((textureBoundMask & (1u << stage)) != 0);
         if (!dst.HasTexture) {
             dst.ProjectedSampler = false;
@@ -245,7 +240,8 @@ CKFFShaderKeyFS CKFFBuildShaderKeyFS(const CKFFFSStateDesc &desc, CKDWORD textur
     return key;
 }
 
-CKFFSamplerLayoutPlan CKFFBuildSamplerLayoutPlan(const CKFFShaderKeyFS &key) {
+CKFFSamplerLayoutPlan CKFFBuildSamplerLayoutPlan(const CKFFShaderKeyFS &key)
+{
     CKFFSamplerLayoutPlan plan;
     CKDWORD cubeCount = 0;
     CKDWORD volumeCount = 0;
@@ -285,8 +281,7 @@ CKFFSamplerLayoutPlan CKFFBuildSamplerLayoutPlan(const CKFFShaderKeyFS &key) {
         } else if (stageKey.SamplerType == CKFF_SAMPLER_DEPTH &&
                    stageKey.SamplerCompareFunc != CKRST_COMPARE_NONE) {
             ordinal = comparison2DOrdinal++;
-        } else if (comparison2DCount == 0 &&
-                   plan.Layout == CKFF_SAMPLER_LAYOUT_WIDE_2D) {
+        } else if (comparison2DCount == 0 && plan.Layout == CKFF_SAMPLER_LAYOUT_WIDE_2D) {
             // D3D12 requires the common wide-2D shader to select resources by
             // logical texture stage. Preserve that sparse static placement.
             ordinal = stage;
@@ -294,22 +289,22 @@ CKFFSamplerLayoutPlan CKFFBuildSamplerLayoutPlan(const CKFFShaderKeyFS &key) {
             ordinal = ordinary2DOrdinal++;
         }
         plan.Stages[stage].Ordinal = (CKBYTE)ordinal;
-        plan.Stages[stage].NativeSlot = (CKBYTE)CKFFSamplerSlot(
-            stageKey.SamplerType, ordinal, plan.Layout);
+        plan.Stages[stage].NativeSlot = (CKBYTE)CKFFSamplerSlot(stageKey.SamplerType, ordinal, plan.Layout);
     }
     return plan;
 }
 
-CKFFShaderKey CKFFBuildShaderKey(const CKFFStateDesc &desc, CKDWORD textureBoundMask) {
+CKFFShaderKey CKFFBuildShaderKey(const CKFFStateDesc &desc, CKDWORD textureBoundMask)
+{
     CKFFShaderKey key;
     key.VS = CKFFShaderKeyVS(desc.VS);
     key.FS = CKFFBuildShaderKeyFS(desc.FS, textureBoundMask);
     return key;
 }
 
-CKFFFragmentProgram CKFFBuildFragmentProgram(
-    const CKFFShaderKeyFS &key,
-    const CKFFSamplerLayoutPlan &samplerLayoutPlan) {
+CKFFFragmentProgram CKFFBuildFragmentProgram(const CKFFShaderKeyFS &key,
+                                             const CKFFSamplerLayoutPlan &samplerLayoutPlan)
+{
     CKFFFragmentProgram program;
     program.Set(CKFF_FRAGMENT_PROGRAM_LAST_ACTIVE_TEXTURE_STAGE, key.LastActiveTextureStage);
     program.Set(CKFF_FRAGMENT_PROGRAM_GLOBAL_SPECULAR_ENABLED, key.GlobalSpecularEnable ? 1u : 0u);
@@ -320,24 +315,30 @@ CKFFFragmentProgram CKFFBuildFragmentProgram(
     program.Set(CKFF_FRAGMENT_PROGRAM_PIXEL_FOG_MODE, key.PixelFogMode);
     program.Set(CKFF_FRAGMENT_PROGRAM_RANGE_FOG, key.RangeFog ? 1u : 0u);
     program.Set(CKFF_FRAGMENT_PROGRAM_FLAT_SHADE, key.FlatShade ? 1u : 0u);
-    const CKDWORD stageCount =
-        key.LastActiveTextureStage < CKFF_STATE_DESC_TEXTURE_STAGES
-            ? key.LastActiveTextureStage + 1
-            : CKFF_STATE_DESC_TEXTURE_STAGES;
+    const CKDWORD stageCount = key.LastActiveTextureStage < CKFF_STATE_DESC_TEXTURE_STAGES
+                                   ? key.LastActiveTextureStage + 1
+                                   : CKFF_STATE_DESC_TEXTURE_STAGES;
     for (CKDWORD stage = 0; stage < stageCount; ++stage) {
         const CKFFShaderKeyFSStage &src = key.Stages[stage];
         program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_OP, src.ColorOp);
-        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_ARG0, CKFFFragmentProgram::RepackArg(src.ColorArg0));
-        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_ARG1, CKFFFragmentProgram::RepackArg(src.ColorArg1));
-        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_ARG2, CKFFFragmentProgram::RepackArg(src.ColorArg2));
+        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_ARG0,
+                         CKFFFragmentProgram::RepackArg(src.ColorArg0));
+        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_ARG1,
+                         CKFFFragmentProgram::RepackArg(src.ColorArg1));
+        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_ARG2,
+                         CKFFFragmentProgram::RepackArg(src.ColorArg2));
         program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_ALPHA_OP, src.AlphaOp);
-        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_ALPHA_ARG0, CKFFFragmentProgram::RepackArg(src.AlphaArg0));
-        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_ALPHA_ARG1, CKFFFragmentProgram::RepackArg(src.AlphaArg1));
-        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_ALPHA_ARG2, CKFFFragmentProgram::RepackArg(src.AlphaArg2));
+        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_ALPHA_ARG0,
+                         CKFFFragmentProgram::RepackArg(src.AlphaArg0));
+        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_ALPHA_ARG1,
+                         CKFFFragmentProgram::RepackArg(src.AlphaArg1));
+        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_ALPHA_ARG2,
+                         CKFFFragmentProgram::RepackArg(src.AlphaArg2));
         program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_RESULT_IS_TEMP, src.ResultIsTemp ? 1u : 0u);
         program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE, src.SamplerType & 3u);
         program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_PROJECTED, src.ProjectedSampler ? 1u : 0u);
-        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_COMPARE_FUNC, src.SamplerCompareFunc & 0xFu);
+        program.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_COMPARE_FUNC,
+                         src.SamplerCompareFunc & 0xFu);
         program.SetSamplerOrdinal(stage, samplerLayoutPlan.Stages[stage].Ordinal);
     }
 

@@ -13,17 +13,14 @@
 // ===========================================================================
 
 CKSdlGpuRasterizerContext::CKSdlGpuRasterizerContext()
-    : CKRasterizerContext(), m_Ready(NULL), m_ReadyUser(NULL),
-      m_PassTarget(0), m_LastDeviceFrame(0),
-      m_TargetFrameBuffer(0), m_TargetDepthTexture(0), m_BackBufferTexture(0),
-      m_CopyTexture(0), m_CopyWidth(0), m_CopyHeight(0),
-      m_FrameDrawCalls(0), m_FramePrimitives(0), m_FramePasses(0), m_FrameClears(0),
-      m_FrameTextureUploads(0), m_FrameBufferUploads(0), m_LayoutMismatchLogged(FALSE)
-{
-}
+    : CKRasterizerContext(), m_Ready(NULL), m_ReadyUser(NULL), m_PassTarget(0), m_LastDeviceFrame(0),
+      m_TargetFrameBuffer(0), m_TargetDepthTexture(0), m_BackBufferTexture(0), m_CopyTexture(0),
+      m_CopyWidth(0), m_CopyHeight(0), m_FrameDrawCalls(0), m_FramePrimitives(0), m_FramePasses(0),
+      m_FrameClears(0), m_FrameTextureUploads(0), m_FrameBufferUploads(0), m_LayoutMismatchLogged(FALSE)
+{}
 
-CKSdlGpuRasterizerContext::CKSdlGpuRasterizerContext(
-    CKRasterizerDriver *Driver, CKSdlGpuContextReadyFunction Ready, void *ReadyUser)
+CKSdlGpuRasterizerContext::CKSdlGpuRasterizerContext(CKRasterizerDriver *Driver,
+                                                     CKSdlGpuContextReadyFunction Ready, void *ReadyUser)
     : CKSdlGpuRasterizerContext()
 {
     m_Driver = Driver;
@@ -42,8 +39,9 @@ CKSdlGpuRasterizerContext::~CKSdlGpuRasterizerContext()
         Shutdown();
 }
 
-CKBOOL CKSdlGpuRasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height, int Bpp,
-                                   CKBOOL Fullscreen, int RefreshRate, int Zbpp, int StencilBpp)
+CKBOOL CKSdlGpuRasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height,
+                                         int Bpp, CKBOOL Fullscreen, int RefreshRate, int Zbpp,
+                                         int StencilBpp)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (m_Created || !m_Driver)
@@ -80,10 +78,8 @@ CKBOOL CKSdlGpuRasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, 
         return FALSE;
     }
     if (!m_FFP.Init(backendCaps.Features, backendCaps.MaxTextureBindings,
-                    m_ShaderCache.GetTargetFlags() |
-                    CKRST_SHADER_TARGET_MANUAL_VOLUME_ANISO |
-                    CKRST_SHADER_TARGET_MANUAL_BORDER |
-                    CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS)) {
+                    m_ShaderCache.GetTargetFlags() | CKRST_SHADER_TARGET_MANUAL_VOLUME_ANISO |
+                        CKRST_SHADER_TARGET_MANUAL_BORDER | CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS)) {
         ClearNativeVertexLayouts();
         ClearNativeFFPrograms();
         Shutdown();
@@ -134,7 +130,8 @@ CKBOOL CKSdlGpuRasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, 
 
 CKBOOL CKSdlGpuRasterizerContext::Resize(int PosX, int PosY, int Width, int Height, CKDWORD Flags)
 {
-    if (!m_Created || m_ShuttingDown || m_FrameState.Open || !ResolveResize(PosX, PosY, Width, Height, Flags))
+    if (!m_Created || m_ShuttingDown || m_FrameState.Open ||
+        !ResolveResize(PosX, PosY, Width, Height, Flags))
         return FALSE;
     const bool sizeChanged = Width != (int)m_Width || Height != (int)m_Height;
     if (!sizeChanged && PosX == (int)m_PosX && PosY == (int)m_PosY)
@@ -174,8 +171,7 @@ CKBOOL CKSdlGpuRasterizerContext::SetOptions(const CKRasterizerOptions *Options)
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
-    if (m_Created && !CKFFSupportedMSAASamples(Options->MSAASamples,
-                                               GetCaps().MaxMSAASamples)) {
+    if (m_Created && !CKFFSupportedMSAASamples(Options->MSAASamples, GetCaps().MaxMSAASamples)) {
         Diag(CKRST_DIAG_REJECT_UNSUPPORTED_STATE);
         return FALSE;
     }
@@ -278,7 +274,8 @@ CKBOOL CKSdlGpuRasterizerContext::GetRenderState(VXRENDERSTATETYPE State, CKDWOR
     return CKFFGetRenderState(m_FFP, m_Stats, State, Value);
 }
 
-CKBOOL CKSdlGpuRasterizerContext::SetTextureStageState(int Stage, CKRST_TEXTURESTAGESTATETYPE Tss, CKDWORD Value)
+CKBOOL CKSdlGpuRasterizerContext::SetTextureStageState(int Stage, CKRST_TEXTURESTAGESTATETYPE Tss,
+                                                       CKDWORD Value)
 {
     return CKFFSetTextureStageState(m_FFP, m_Stats, Stage, Tss, Value);
 }
@@ -288,15 +285,15 @@ CKBOOL CKSdlGpuRasterizerContext::ResetTextureStages(int FirstStage, int StageCo
     return CKFFResetTextureStages(m_FFP, m_Stats, FirstStage, StageCount);
 }
 
-CKBOOL CKSdlGpuRasterizerContext::GetTextureStageState(int Stage, CKRST_TEXTURESTAGESTATETYPE Tss, CKDWORD *Value)
+CKBOOL CKSdlGpuRasterizerContext::GetTextureStageState(int Stage, CKRST_TEXTURESTAGESTATETYPE Tss,
+                                                       CKDWORD *Value)
 {
     return CKFFGetTextureStageState(m_FFP, m_Stats, Stage, Tss, Value);
 }
 
 CKBOOL CKSdlGpuRasterizerContext::SetTexture(CKDWORD Texture, int Stage)
 {
-    return CKFFSetTextureBinding(m_FFP, m_Stats, Texture,
-                                 m_PublicResources.FindTexture(Texture), Stage);
+    return CKFFSetTextureBinding(m_FFP, m_Stats, Texture, m_PublicResources.FindTexture(Texture), Stage);
 }
 
 CKBOOL CKSdlGpuRasterizerContext::GetTexture(int Stage, CKDWORD *Texture)
@@ -357,5 +354,3 @@ void CKSdlGpuRasterizerContext::InitDefaultRenderStatesValue()
 // ===========================================================================
 // Diagnostics
 // ===========================================================================
-
-

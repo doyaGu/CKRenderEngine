@@ -19,7 +19,9 @@ enum CKSdlGpuJobPriority {
 class CKSdlGpuJob {
 public:
     virtual ~CKSdlGpuJob() {}
+
     virtual void Run() = 0;
+
     // Called by the owner on its own thread after collecting the job. Jobs
     // that Stop deletes are never completed.
     virtual void Complete() {}
@@ -41,7 +43,9 @@ public:
     enum { MaxThreads = 4 };
 
     CKSdlGpuWorker() = default;
+
     ~CKSdlGpuWorker() { Stop(); }
+
     CKSdlGpuWorker(const CKSdlGpuWorker &) = delete;
     CKSdlGpuWorker &operator=(const CKSdlGpuWorker &) = delete;
 
@@ -51,6 +55,7 @@ public:
     // Waits for the running jobs, then deletes every job still owned here,
     // including queued jobs that never ran.
     void Stop();
+
     bool Running() const { return ThreadCount != 0; }
 
     // Takes ownership. A stopped worker deletes the job and returns false.

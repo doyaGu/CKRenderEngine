@@ -10,12 +10,10 @@ CKFFConstantSet::CKFFConstantSet()
 
 CKERROR CKFFConstantSet::Set(CKDWORD slot, const void *data, CKDWORD byteSize)
 {
-    if (slot >= CKFF_CONSTANT_SLOT_COUNT || !data || !byteSize ||
-        byteSize > CKFF_MAX_CONSTANT_BYTES)
+    if (slot >= CKFF_CONSTANT_SLOT_COUNT || !data || !byteSize || byteSize > CKFF_MAX_CONSTANT_BYTES)
         return CKERR_INVALIDPARAMETER;
     auto &value = m_Values[slot];
-    if ((CKDWORD)value.Bytes.Size() >= byteSize &&
-        std::memcmp(value.Bytes.Begin(), data, byteSize) == 0)
+    if ((CKDWORD)value.Bytes.Size() >= byteSize && std::memcmp(value.Bytes.Begin(), data, byteSize) == 0)
         return CK_OK;
     if ((CKDWORD)value.Bytes.Size() < byteSize)
         value.Bytes.Resize((int)byteSize);
@@ -39,7 +37,9 @@ void CKFFProgramLayout::Init(const CKFFProgramDesc &desc)
         if (source.SharedData != UINT32_MAX) {
             for (int j = 0; j < i; ++j) {
                 if (desc.UniformBuffers[j].SharedData == source.SharedData) {
-                    offset = Buffers[j].Offset; shared = true; break;
+                    offset = Buffers[j].Offset;
+                    shared = true;
+                    break;
                 }
             }
         }
@@ -61,8 +61,7 @@ void CKFFProgramLayout::Init(const CKFFProgramDesc &desc)
         bool duplicate = false;
         for (int copyIndex = 0; copyIndex < Copies.Size(); ++copyIndex) {
             const Copy &copy = Copies[copyIndex];
-            if (copy.Slot == uniform.Slot && copy.Offset == offset &&
-                copy.Size == uniform.Size()) {
+            if (copy.Slot == uniform.Slot && copy.Offset == offset && copy.Size == uniform.Size()) {
                 duplicate = true;
                 break;
             }
@@ -84,10 +83,13 @@ void CKFFProgramLayout::Update(const CKFFConstantSet &values)
     for (int i = 0; i < Copies.Size(); ++i) {
         Copy &copy = Copies[i];
         const auto &source = values[copy.Slot];
-        if (!sourceChanged && copy.Change == source.Change) continue;
+        if (!sourceChanged && copy.Change == source.Change)
+            continue;
         const CKDWORD size = XMin(copy.Size, (CKDWORD)source.Bytes.Size());
-        if (size) std::memcpy(Data.Begin() + copy.Offset, source.Bytes.Begin(), size);
-        if (size < copy.Size) std::memset(Data.Begin() + copy.Offset + size, 0, copy.Size - size);
+        if (size)
+            std::memcpy(Data.Begin() + copy.Offset, source.Bytes.Begin(), size);
+        if (size < copy.Size)
+            std::memset(Data.Begin() + copy.Offset + size, 0, copy.Size - size);
         MarkDataChanged(copy.Offset, copy.Size);
         copy.Change = source.Change;
     }
@@ -95,13 +97,15 @@ void CKFFProgramLayout::Update(const CKFFConstantSet &values)
 
 bool CKFFProgramLayout::MarkDataChanged(CKDWORD offset, CKDWORD size)
 {
-    if (!size) return true;
-    if (offset > (CKDWORD)Data.Size() || size > (CKDWORD)Data.Size() - offset) return false;
+    if (!size)
+        return true;
+    if (offset > (CKDWORD)Data.Size() || size > (CKDWORD)Data.Size() - offset)
+        return false;
     const uint64_t end = uint64_t(offset) + size;
     for (int i = 0; i < Buffers.Size(); ++i) {
         const auto &buffer = Buffers[i];
-        if (uint64_t(buffer.Offset) >= end ||
-            uint64_t(offset) >= uint64_t(buffer.Offset) + buffer.Size) continue;
+        if (uint64_t(buffer.Offset) >= end || uint64_t(offset) >= uint64_t(buffer.Offset) + buffer.Size)
+            continue;
         bool sharedAlreadyAdvanced = false;
         for (int j = 0; j < i; ++j) {
             if (Buffers[j].Offset == buffer.Offset) {
@@ -109,9 +113,11 @@ bool CKFFProgramLayout::MarkDataChanged(CKDWORD offset, CKDWORD size)
                 break;
             }
         }
-        if (sharedAlreadyAdvanced) continue;
+        if (sharedAlreadyAdvanced)
+            continue;
         CKQWORD change = buffer.Change + 1;
-        if (!change) change = 1;
+        if (!change)
+            change = 1;
         for (int aliasIndex = 0; aliasIndex < Buffers.Size(); ++aliasIndex)
             if (Buffers[aliasIndex].Offset == buffer.Offset)
                 Buffers[aliasIndex].Change = change;

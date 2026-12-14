@@ -3,7 +3,6 @@
 
 // CKSdlGpuRasterizerContext synchronous and asynchronous readback.
 
-
 #include <string.h>
 
 // ===========================================================================
@@ -16,24 +15,24 @@ CKBOOL CKSdlGpuRasterizerContext::ValidateRect(const CKRECT *Rect, CKDWORD Width
 }
 
 CKBOOL CKSdlGpuRasterizerContext::BuildReadbackImage(const PendingReadback &Readback, VxImageDescEx &Desc,
-                                               XArray<CKBYTE> &Pixels) const
+                                                     XArray<CKBYTE> &Pixels) const
 {
-    return CKFFBuildReadbackImage(
-        Readback.Success, Readback.Width, Readback.Height, Readback.Pitch,
-        Readback.Format, Readback.YFlip,
-        Readback.HasRect ? &Readback.Rect : NULL, Readback.Data, Desc, Pixels);
+    return CKFFBuildReadbackImage(Readback.Success, Readback.Width, Readback.Height, Readback.Pitch,
+                                  Readback.Format, Readback.YFlip, Readback.HasRect ? &Readback.Rect : NULL,
+                                  Readback.Data, Desc, Pixels);
 }
 
 CKBOOL CKSdlGpuRasterizerContext::CanReadNativeTarget()
 {
     // Reading a completed presentation reuses its native target. Preparing a
     // new frame here would discard the exact image CopyToMemoryBuffer names.
-    const bool completed = !m_FrameState.Open && m_FrameState.NativePresented &&
-                           m_Present.NativeTarget().IsActive();
-    if (!completed && !PrepareFrameTarget()) return FALSE;
+    const bool completed =
+        !m_FrameState.Open && m_FrameState.NativePresented && m_Present.NativeTarget().IsActive();
+    if (!completed && !PrepareFrameTarget())
+        return FALSE;
     const CKSdlGpuPresentTarget &native = m_Present.NativeTarget();
-    if ((!m_BackBufferTexture && m_TargetState.IsActive()) ||
-        !m_FrameState.InternalTargets || !native.IsActive())
+    if ((!m_BackBufferTexture && m_TargetState.IsActive()) || !m_FrameState.InternalTargets ||
+        !native.IsActive())
         return FALSE;
     return m_Present.AcquireReadbackTexture(native.Width, native.Height) != 0;
 }
@@ -42,8 +41,7 @@ CKBOOL CKSdlGpuRasterizerContext::CanReadTargetTexture()
 {
     if (!m_TargetState.IsActive())
         return FALSE;
-    const CKTextureDesc *texture =
-        m_PublicResources.FindTexture(m_TargetState.Texture);
+    const CKTextureDesc *texture = m_PublicResources.FindTexture(m_TargetState.Texture);
     if (!texture || (texture->Flags & (CKRST_TEXTURE_CUBEMAP | CKRST_TEXTURE_VOLUMEMAP)) != 0)
         return FALSE;
     return m_Present.AcquireReadbackTexture(m_TargetState.Width, m_TargetState.Height) != 0;
@@ -92,8 +90,7 @@ CKBOOL CKSdlGpuRasterizerContext::IssueTextureReadback(PendingReadback &Readback
     // A target texture was rendered in the D3D (top-down) layout already
     // The flip reported for framebuffer writes on
     // bottom-left backends has been done at render time.
-    Readback.YFlip = (m_TargetState.IsActive() || m_BackBufferTexture)
-                         ? FALSE : desc.YFlip;
+    Readback.YFlip = (m_TargetState.IsActive() || m_BackBufferTexture) ? FALSE : desc.YFlip;
     return TRUE;
 }
 
@@ -128,18 +125,15 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitReadbackFrame(CKBOOL Present, CKBOOL Bli
         return FALSE;
     const CKBOOL passOpen = m_FrameState.PassOpen;
     const CKDWORD passes = m_FramePasses;
-    const CKBOOL customBackBuffer =
-        m_BackBufferTexture != 0 && !m_TargetState.IsActive();
+    const CKBOOL customBackBuffer = m_BackBufferTexture != 0 && !m_TargetState.IsActive();
     CKBOOL ok = TRUE;
     if (Present && !m_TargetState.IsActive() && !customBackBuffer)
         ok = PresentInternalTarget(CKRST_PRESENT_UNCHANGED);
     if (ok && Blit)
         ok = BlitForReadback();
     CKDWORD frame = 0;
-    const CKERROR status = Submit(CKRST_PRESENT_UNCHANGED,
-                                  Present && !m_TargetState.IsActive() &&
-                                      !customBackBuffer,
-                                  &frame);
+    const CKERROR status =
+        Submit(CKRST_PRESENT_UNCHANGED, Present && !m_TargetState.IsActive() && !customBackBuffer, &frame);
     if (status == CK_OK) {
         m_BufferUses.MarkSubmitted(GetLastSubmitId());
         m_BufferUses.Retire(GetCompletedSubmitId());
@@ -152,8 +146,8 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitReadbackFrame(CKBOOL Present, CKBOOL Bli
     return ok && status == CK_OK ? TRUE : FALSE;
 }
 
-CKBOOL CKSdlGpuRasterizerContext::RequestReadback(const CKRECT *Rect, VXBUFFER_TYPE Buffer, CKReadbackCallback Callback,
-                                            void *User)
+CKBOOL CKSdlGpuRasterizerContext::RequestReadback(const CKRECT *Rect, VXBUFFER_TYPE Buffer,
+                                                  CKReadbackCallback Callback, void *User)
 {
     if (!m_Created || m_ShuttingDown || !Callback)
         return FALSE;
@@ -211,11 +205,14 @@ CKBOOL CKSdlGpuRasterizerContext::CompleteReadback(PendingReadback &readback, CK
             readback.Success = readback.Done = TRUE;
             return TRUE;
         }
-        if (state == CKRST_READBACK_FAILED) break;
-        if (!wait) return FALSE;
+        if (state == CKRST_READBACK_FAILED)
+            break;
+        if (!wait)
+            return FALSE;
         if (state == CKRST_READBACK_NEEDS_SUBMIT) {
             CKDWORD submission = 0;
-            if (!SubmitReadbackFrame(m_FrameState.NativePresented, FALSE, &submission)) break;
+            if (!SubmitReadbackFrame(m_FrameState.NativePresented, FALSE, &submission))
+                break;
             m_LastDeviceFrame = submission;
         }
     }
@@ -265,7 +262,8 @@ void CKSdlGpuRasterizerContext::CancelReadbacks()
     DeliverReadbacks();
 }
 
-int CKSdlGpuRasterizerContext::CopyToMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer, VxImageDescEx &Image)
+int CKSdlGpuRasterizerContext::CopyToMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer,
+                                                  VxImageDescEx &Image)
 {
     if (!m_Created || m_ShuttingDown)
         return 0;
@@ -316,4 +314,3 @@ int CKSdlGpuRasterizerContext::CopyToMemoryBuffer(const CKRECT *Rect, VXBUFFER_T
     memcpy(destination, pixels.Begin(), size);
     return size;
 }
-

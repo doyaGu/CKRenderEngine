@@ -39,21 +39,22 @@ struct CKFFSamplerShaderState {
 
     CKFFSamplerShaderState(CKDWORD bits = 0) : Bits(bits) {}
 
-    CKDWORD MinimumMipLevel() const {
-        return (Bits >> CKFF_SAMPLER_SHADER_MIN_MIP_SHIFT) &
-               CKFF_SAMPLER_SHADER_MIN_MIP_MASK;
+    CKDWORD MinimumMipLevel() const
+    {
+        return (Bits >> CKFF_SAMPLER_SHADER_MIN_MIP_SHIFT) & CKFF_SAMPLER_SHADER_MIN_MIP_MASK;
     }
-    CKDWORD AnisotropyTapCount() const {
-        return (Bits >> CKFF_SAMPLER_SHADER_ANISOTROPY_SHIFT) &
-               CKFF_SAMPLER_SHADER_ANISOTROPY_MASK;
+
+    CKDWORD AnisotropyTapCount() const
+    {
+        return (Bits >> CKFF_SAMPLER_SHADER_ANISOTROPY_SHIFT) & CKFF_SAMPLER_SHADER_ANISOTROPY_MASK;
     }
-    CKDWORD BorderAxisMask() const {
-        return (Bits >> CKFF_SAMPLER_SHADER_BORDER_AXIS_SHIFT) &
-               CKFF_SAMPLER_SHADER_BORDER_AXIS_MASK;
+
+    CKDWORD BorderAxisMask() const
+    {
+        return (Bits >> CKFF_SAMPLER_SHADER_BORDER_AXIS_SHIFT) & CKFF_SAMPLER_SHADER_BORDER_AXIS_MASK;
     }
-    CKBOOL Has(CKDWORD flag) const {
-        return (Bits & flag) != 0 ? TRUE : FALSE;
-    }
+
+    CKBOOL Has(CKDWORD flag) const { return (Bits & flag) != 0 ? TRUE : FALSE; }
 };
 
 static_assert(CKFF_SAMPLER_SHADER_STATE_VALID_MASK < (1u << 24),
@@ -74,9 +75,8 @@ enum CKFFNativeSamplerLodABI {
     CKFF_NATIVE_SAMPLER_LOD_VALID_MASK = 0x007fffffu,
 };
 
-inline CKDWORD CKFFPackNativeSamplerLod(CKDWORD mipFilter, CKDWORD anisotropy,
-                                       CKDWORD minimumMip, CKDWORD mipCount,
-                                       bool explicitCubeAnisotropy = false)
+inline CKDWORD CKFFPackNativeSamplerLod(CKDWORD mipFilter, CKDWORD anisotropy, CKDWORD minimumMip,
+                                        CKDWORD mipCount, bool explicitCubeAnisotropy = false)
 {
     return ((mipFilter & CKFF_NATIVE_SAMPLER_MIP_FILTER_MASK) << CKFF_NATIVE_SAMPLER_MIP_FILTER_SHIFT) |
            ((anisotropy & CKFF_NATIVE_SAMPLER_ANISOTROPY_MASK) << CKFF_NATIVE_SAMPLER_ANISOTROPY_SHIFT) |
@@ -154,25 +154,26 @@ enum CKFFClipABI {
     CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT = CKFFFragmentProgram::Vec4Count,
 };
 
-inline CKDWORD CKFFStageParamIndex(CKDWORD stage, CKFFStageParamSlot slot) {
+inline CKDWORD CKFFStageParamIndex(CKDWORD stage, CKFFStageParamSlot slot)
+{
     return stage * CKFF_STAGE_PARAM_VEC4S_PER_STAGE + (CKDWORD)slot;
 }
 
 enum CKFFSamplerSlotABI {
-    CKFF_SAMPLER_SLOT_COUNT = CKFF_WIDE_SAMPLER_COUNT +
-                              CKFF_NARROW_SAMPLER_COUNT * 2,
+    CKFF_SAMPLER_SLOT_COUNT = CKFF_WIDE_SAMPLER_COUNT + CKFF_NARROW_SAMPLER_COUNT * 2,
 };
 
 inline CKDWORD CKFFSamplerTypeSlotCount(CKDWORD samplerType,
-                                        CKFFSamplerLayout layout =
-                                            CKFF_SAMPLER_LAYOUT_WIDE_2D) {
-    const CKDWORD typeIndex = samplerType == CKFF_SAMPLER_CUBE ? 1u :
-                              samplerType == CKFF_SAMPLER_VOLUME ? 2u : 0u;
+                                        CKFFSamplerLayout layout = CKFF_SAMPLER_LAYOUT_WIDE_2D)
+{
+    const CKDWORD typeIndex = samplerType == CKFF_SAMPLER_CUBE     ? 1u
+                              : samplerType == CKFF_SAMPLER_VOLUME ? 2u
+                                                                   : 0u;
     switch (layout) {
-#define CKFF_SAMPLER_LAYOUT(name, value, twoD, cube, volume) \
-    case CKFF_SAMPLER_LAYOUT_##name: { \
-        static const CKBYTE counts[3] = {twoD, cube, volume}; \
-        return counts[typeIndex]; \
+#define CKFF_SAMPLER_LAYOUT(name, value, twoD, cube, volume)                                               \
+    case CKFF_SAMPLER_LAYOUT_##name: {                                                                     \
+        static const CKBYTE counts[3] = {twoD, cube, volume};                                              \
+        return counts[typeIndex];                                                                          \
     }
 #include "CKFFSamplerLayout.def"
 #undef CKFF_SAMPLER_LAYOUT
@@ -182,8 +183,8 @@ inline CKDWORD CKFFSamplerTypeSlotCount(CKDWORD samplerType,
 }
 
 inline CKDWORD CKFFSamplerTypeSlotBase(CKDWORD samplerType,
-                                       CKFFSamplerLayout layout =
-                                           CKFF_SAMPLER_LAYOUT_WIDE_2D) {
+                                       CKFFSamplerLayout layout = CKFF_SAMPLER_LAYOUT_WIDE_2D)
+{
     if (samplerType == CKFF_SAMPLER_CUBE)
         return CKFFSamplerTypeSlotCount(CKFF_SAMPLER_2D, layout);
     if (samplerType == CKFF_SAMPLER_VOLUME)
@@ -196,14 +197,15 @@ inline CKDWORD CKFFSamplerTypeSlotBase(CKDWORD samplerType,
 // types are packed by type ordinal; comparison depth samplers lead the 2D
 // block, followed by ordinary 2D/depth stages.
 inline CKDWORD CKFFSamplerSlot(CKDWORD samplerType, CKDWORD ordinal,
-                              CKFFSamplerLayout layout =
-                                  CKFF_SAMPLER_LAYOUT_WIDE_2D) {
+                               CKFFSamplerLayout layout = CKFF_SAMPLER_LAYOUT_WIDE_2D)
+{
     return CKFFSamplerTypeSlotBase(samplerType, layout) + ordinal;
 }
 
 static_assert(CKFF_DRAW_PARAM_VEC4_COUNT == 20, "ABI break: draw param vec4 count changed");
 static_assert(CKFF_STAGE_PARAM_VEC4S_PER_STAGE == 2, "ABI break: stage param vec4s per stage changed");
-static_assert(CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT == 5, "ABI break: fragment program vec4 count changed");
+static_assert(CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT == 5,
+              "ABI break: fragment program vec4 count changed");
 static_assert(CKFF_MATRIX_VEC4_COUNT == 8, "ABI break: matrix vec4 count changed");
 static_assert(CKFF_CLIP_PLANE_COUNT == 6, "ABI break: clip plane count changed");
 static_assert(CKFF_DRAW_PARAM_INLINE_LIGHT_BASE == 12, "ABI break: inline light base changed");

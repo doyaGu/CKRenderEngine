@@ -16,7 +16,9 @@ public:
     static void WriteTaggedf(const char *tag, const char *format, ...);
     explicit CKDebugLogger(bool legacy);
     ~CKDebugLogger();
+
     bool IsOutputEnabled() const { return m_OutputEnabled; }
+
     void WriteFileLine(const char *message);
 
     void EnableOutput(bool enable);
@@ -48,12 +50,20 @@ private:
 };
 
 #if CKRE_ENABLE_DEBUG_LOGGER
-#define CK_LOG(category, msg)            do { if (CKDebugLogger::OutputEnabled()) CKDebugLogger::WriteTagged(category, msg); } while (0)
-#define CK_LOG_FMT(category, fmt, ...)   do { if (CKDebugLogger::OutputEnabled()) CKDebugLogger::WriteTaggedf(category, fmt, __VA_ARGS__); } while (0)
+#define CK_LOG(category, msg)                                                                              \
+    do {                                                                                                   \
+        if (CKDebugLogger::OutputEnabled())                                                                \
+            CKDebugLogger::WriteTagged(category, msg);                                                     \
+    } while (0)
+#define CK_LOG_FMT(category, fmt, ...)                                                                     \
+    do {                                                                                                   \
+        if (CKDebugLogger::OutputEnabled())                                                                \
+            CKDebugLogger::WriteTaggedf(category, fmt, __VA_ARGS__);                                       \
+    } while (0)
 
 #else
 
-#define CK_LOG(category, msg)            ((void)0)
-#define CK_LOG_FMT(category, fmt, ...)   ((void)0)
+#define CK_LOG(category, msg) ((void)0)
+#define CK_LOG_FMT(category, fmt, ...) ((void)0)
 
 #endif

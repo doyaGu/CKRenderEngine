@@ -95,8 +95,8 @@ private:
     bool HasNonIdentityViewTranslation(const VxMatrix &view) const;
 
     void LogMatrixRows(const char *label, const VxMatrix &m) const;
-    void LogVertexClipSamples(const VxMatrix &world, const VxMatrix &view,
-                              const VxMatrix &proj, const VxDrawPrimitiveData *data) const;
+    void LogVertexClipSamples(const VxMatrix &world, const VxMatrix &view, const VxMatrix &proj,
+                              const VxDrawPrimitiveData *data) const;
     void LogPrimitiveIndexRange(VXPRIMITIVETYPE type, CKWORD *indices, int indexCount,
                                 const VxDrawPrimitiveData *data) const;
     void LogPositionTSamples(const float *viewport, const VxDrawPrimitiveData *data) const;

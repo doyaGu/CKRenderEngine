@@ -23,7 +23,9 @@ public:
     CKFFConstantSet &operator=(const CKFFConstantSet &) = delete;
 
     CKERROR Set(CKDWORD Slot, const void *Data, CKDWORD ByteSize);
+
     const CKFFConstantValue &operator[](CKDWORD Slot) const { return m_Values[Slot]; }
+
     CKQWORD Identity() const { return m_Identity; }
 
 private:

@@ -13,16 +13,15 @@ public:
     // object lifetime belong to each concrete rasterizer context.
     static CKDWORD DrawPrimitiveDataToFormatFlags(const VxDrawPrimitiveData *data);
     static CKDWORD DPFlagsToFormatFlags(CKDWORD dpFlags, bool hasNormal, bool hasUV);
-    static CKDWORD DPFlagsToFormatFlags(CKDWORD dpFlags, bool hasNormal, bool hasUV, CKDWORD positionStride);
+    static CKDWORD DPFlagsToFormatFlags(CKDWORD dpFlags, bool hasNormal, bool hasUV,
+                                        CKDWORD positionStride);
     static CKDWORD DPFlagsToBlendWeightCount(CKDWORD dpFlags);
     static CKDWORD DPFlagsToBlendIndexOffset(CKDWORD dpFlags);
     static CKDWORD DPFlagsToBlendRecordSize(CKDWORD dpFlags);
 
     // Get the stride for a given format flags combination
     static CKDWORD ComputeStride(CKDWORD formatFlags);
-    static CKBOOL BuildLayout(CKDWORD formatFlags,
-                              CKVertexElementDesc *elements,
-                              CKDWORD capacity,
+    static CKBOOL BuildLayout(CKDWORD formatFlags, CKVertexElementDesc *elements, CKDWORD capacity,
                               CKVertexLayoutDesc &desc);
 };
 

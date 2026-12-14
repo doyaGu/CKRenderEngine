@@ -57,13 +57,9 @@ struct CKDrawAnnotationParsed {
 
 const char *CKDrawAnnotationGetSourceName(CKDrawAnnotationSource Source);
 CKDrawAnnotationSource CKDrawAnnotationParseSourceName(CKSTRING Source);
-void CKDrawAnnotationInit(CKDrawAnnotation *Annotation,
-                          CKDrawAnnotationSource Source);
+void CKDrawAnnotationInit(CKDrawAnnotation *Annotation, CKDrawAnnotationSource Source);
 void CKDrawAnnotationCopyText(char *Dst, CKDWORD DstSize, CKSTRING Src);
-void CKDrawAnnotationFormatLabel(const CKDrawAnnotation *Annotation,
-                                 char *Label,
-                                 CKDWORD LabelSize);
-CKBOOL CKDrawAnnotationParseLabel(CKSTRING Label,
-                                  CKDrawAnnotationParsed *Parsed);
+void CKDrawAnnotationFormatLabel(const CKDrawAnnotation *Annotation, char *Label, CKDWORD LabelSize);
+CKBOOL CKDrawAnnotationParseLabel(CKSTRING Label, CKDrawAnnotationParsed *Parsed);
 
 #endif

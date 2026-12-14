@@ -5,17 +5,12 @@
 
 class CKFixedFunctionPipeline;
 
-CKBOOL CKFFSameImageFormat(const VxImageDescEx &First,
-                           const VxImageDescEx &Second);
+CKBOOL CKFFSameImageFormat(const VxImageDescEx &First, const VxImageDescEx &Second);
 CKBOOL CKFFValidateRect(const CKRECT *Rect, CKDWORD Width, CKDWORD Height);
-CKBOOL CKFFBuildReadbackImage(CKBOOL Success, CKDWORD Width, CKDWORD Height,
-                              CKDWORD Pitch, VX_PIXELFORMAT Format,
-                              CKBOOL YFlip, const CKRECT *Rect,
-                              const XArray<CKBYTE> &Data,
-                              VxImageDescEx &Desc,
-                              XArray<CKBYTE> &Pixels);
-CKBOOL CKFFScaleImagePoint(VxImageDescEx &Image, XArray<CKBYTE> &Pixels,
-                           int Width, int Height);
+CKBOOL CKFFBuildReadbackImage(CKBOOL Success, CKDWORD Width, CKDWORD Height, CKDWORD Pitch,
+                              VX_PIXELFORMAT Format, CKBOOL YFlip, const CKRECT *Rect,
+                              const XArray<CKBYTE> &Data, VxImageDescEx &Desc, XArray<CKBYTE> &Pixels);
+CKBOOL CKFFScaleImagePoint(VxImageDescEx &Image, XArray<CKBYTE> &Pixels, int Width, int Height);
 
 // CPU preparation shared by CopyFromMemoryBuffer implementations. Native
 // texture realization and command submission remain in each concrete context.
@@ -23,13 +18,15 @@ class CKFFMemoryBufferCopy {
 public:
     CKFFMemoryBufferCopy();
 
-    CKBOOL Prepare(const CKRECT *RequestedRect, const CKRECT &TargetRect,
-                   const VxImageDescEx &Source);
+    CKBOOL Prepare(const CKRECT *RequestedRect, const CKRECT &TargetRect, const VxImageDescEx &Source);
     void PrepareDraw(CKFixedFunctionPipeline &Pipeline, CKDWORD Texture);
 
     const VxImageDescEx &GetTextureFormat() const { return m_TextureFormat; }
+
     const VxImageDescEx &GetUploadImage() const { return m_UploadImage; }
+
     VxDrawPrimitiveData *GetDrawData() { return &m_DrawData; }
+
     int GetImageSize() const { return m_ImageSize; }
 
 private:

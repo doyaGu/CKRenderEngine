@@ -20,11 +20,13 @@ const CKFFConstantBlockDesc BlockTable[CKRST_BLOCK_COUNT] = {
 };
 
 enum NativeGroup { VERTEX, FRAGMENT, PRESENT };
+
 struct NativeBlock {
     NativeGroup Group;
     CKDWORD BufferSlot;
     CKFFConstantBlock Block;
 };
+
 const NativeBlock NativeBlocks[] = {
 #define CKFF_NATIVE_BLOCK(Stage, Slot, Block) {Stage, Slot, CKRST_BLOCK_##Block},
 #define CKFF_NATIVE_METADATA(Stage, Slot, Count)
@@ -32,11 +34,13 @@ const NativeBlock NativeBlocks[] = {
 #undef CKFF_NATIVE_BLOCK
 #undef CKFF_NATIVE_METADATA
 };
+
 struct NativeMetadata {
     NativeGroup Group;
     CKDWORD BufferSlot;
     CKDWORD Count;
 };
+
 const NativeMetadata NativeMetadataCounts[] = {
 #define CKFF_NATIVE_BLOCK(Stage, Slot, Block)
 #define CKFF_NATIVE_METADATA(Stage, Slot, Count) {Stage, Slot, Count},
@@ -48,17 +52,14 @@ const NativeMetadata NativeMetadataCounts[] = {
 const CKFFConstantBlockDesc InvalidBlock = {NULL, FALSE, 0};
 
 const CK_VERTEX_ATTRIB VertexAttributes[16] = {
-    CKRST_ATTRIB_POSITION, CKRST_ATTRIB_NORMAL, CKRST_ATTRIB_TANGENT, CKRST_ATTRIB_BITANGENT,
-    CKRST_ATTRIB_COLOR0, CKRST_ATTRIB_COLOR1, CKRST_ATTRIB_INDICES, CKRST_ATTRIB_WEIGHT,
+    CKRST_ATTRIB_POSITION,  CKRST_ATTRIB_NORMAL,    CKRST_ATTRIB_TANGENT,   CKRST_ATTRIB_BITANGENT,
+    CKRST_ATTRIB_COLOR0,    CKRST_ATTRIB_COLOR1,    CKRST_ATTRIB_INDICES,   CKRST_ATTRIB_WEIGHT,
     CKRST_ATTRIB_TEXCOORD0, CKRST_ATTRIB_TEXCOORD1, CKRST_ATTRIB_TEXCOORD2, CKRST_ATTRIB_TEXCOORD3,
     CKRST_ATTRIB_TEXCOORD4, CKRST_ATTRIB_TEXCOORD5, CKRST_ATTRIB_TEXCOORD6, CKRST_ATTRIB_TEXCOORD7,
 };
 
-void AppendUniformBinding(CKFFProgramDesc &program,
-                          CKFFConstantBlock blockSlot,
-                          CK_SHADER_STAGE stage,
-                          CKDWORD bufferSlot,
-                          CKDWORD &bufferSize)
+void AppendUniformBinding(CKFFProgramDesc &program, CKFFConstantBlock blockSlot, CK_SHADER_STAGE stage,
+                          CKDWORD bufferSlot, CKDWORD &bufferSize)
 {
     const CKFFConstantBlockDesc &block = BlockTable[blockSlot];
     CKFFUniformBinding uniform;
@@ -154,10 +155,8 @@ const char *CKFFSamplerSlotName(CKDWORD slot, CKFFSamplerLayout layout)
     return volumeNames[slot - volumeBase];
 }
 
-CKFFProgramDesc CKFFBuildProgramInterface(CKDWORD vertexShader, CKDWORD pixelShader,
-                                              CKBOOL present,
-                                              CKBOOL positionT,
-                                              CKFFSamplerLayout samplerLayout)
+CKFFProgramDesc CKFFBuildProgramInterface(CKDWORD vertexShader, CKDWORD pixelShader, CKBOOL present,
+                                          CKBOOL positionT, CKFFSamplerLayout samplerLayout)
 {
     CKFFProgramDesc result;
     result.VertexShader = vertexShader;
@@ -170,7 +169,8 @@ CKFFProgramDesc CKFFBuildProgramInterface(CKDWORD vertexShader, CKDWORD pixelSha
     CKDWORD metadataOffset = 0;
     CKDWORD metadataCount = 0;
     for (CKDWORD stageIndex = 0; stageIndex < stageCount; ++stageIndex) {
-        const CK_SHADER_STAGE stage = present ? CKRST_SHADER_PIXEL : static_cast<CK_SHADER_STAGE>(stageIndex);
+        const CK_SHADER_STAGE stage =
+            present ? CKRST_SHADER_PIXEL : static_cast<CK_SHADER_STAGE>(stageIndex);
         const NativeGroup group = present ? PRESENT : stage == CKRST_SHADER_VERTEX ? VERTEX : FRAGMENT;
         CKDWORD bufferSizes[CKFF_UNIFORM_BUFFER_COUNT] = {};
         for (const NativeBlock &entry : NativeBlocks) {
@@ -180,10 +180,9 @@ CKFFProgramDesc CKFFBuildProgramInterface(CKDWORD vertexShader, CKDWORD pixelSha
                 continue;
             if (entry.BufferSlot >= CKFF_UNIFORM_BUFFER_COUNT)
                 return CKFFProgramDesc();
-            const CKDWORD bufferSlot = group == VERTEX && positionT
-                ? entry.BufferSlot - 1u : entry.BufferSlot;
-            AppendUniformBinding(result, entry.Block, stage, bufferSlot,
-                                 bufferSizes[bufferSlot]);
+            const CKDWORD bufferSlot =
+                group == VERTEX && positionT ? entry.BufferSlot - 1u : entry.BufferSlot;
+            AppendUniformBinding(result, entry.Block, stage, bufferSlot, bufferSizes[bufferSlot]);
         }
         for (const auto &entry : NativeMetadataCounts) {
             if (entry.Group != group)
@@ -221,12 +220,11 @@ CKFFProgramDesc CKFFBuildProgramInterface(CKDWORD vertexShader, CKDWORD pixelSha
         sampler.Slot = present ? CKFF_SLOT_PRESENT : slot;
         sampler.NativeSlot = slot;
         sampler.Name = CKFFSamplerSlotName(sampler.Slot, samplerLayout);
-        const CKDWORD cubeBase = CKFFSamplerTypeSlotBase(
-            CKFF_SAMPLER_CUBE, samplerLayout);
-        const CKDWORD volumeBase = CKFFSamplerTypeSlotBase(
-            CKFF_SAMPLER_VOLUME, samplerLayout);
-        sampler.Dimension = present || slot < cubeBase ? CKFF_TEXTURE_2D :
-            slot < volumeBase ? CKFF_TEXTURE_CUBE : CKFF_TEXTURE_3D;
+        const CKDWORD cubeBase = CKFFSamplerTypeSlotBase(CKFF_SAMPLER_CUBE, samplerLayout);
+        const CKDWORD volumeBase = CKFFSamplerTypeSlotBase(CKFF_SAMPLER_VOLUME, samplerLayout);
+        sampler.Dimension = present || slot < cubeBase ? CKFF_TEXTURE_2D
+                            : slot < volumeBase        ? CKFF_TEXTURE_CUBE
+                                                       : CKFF_TEXTURE_3D;
         sampler.MetadataBufferSlot = metadataBufferSlot;
         sampler.BorderColorOffset = metadataOffset + slot * 16u;
         sampler.SamplerStateOffset = metadataOffset + metadataCount * 16u + slot * 16u;

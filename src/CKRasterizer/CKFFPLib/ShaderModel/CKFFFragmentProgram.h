@@ -25,6 +25,7 @@ public:
     CKDWORD GetSamplerOrdinal(CKDWORD stage) const;
 
     void SetLanes(const CKDWORD *lanes, CKDWORD count);
+
     const CKDWORD *Lanes() const { return m_Lanes; }
 
     // u_ffProgram encoding: every lane becomes one float holding its integer
@@ -33,6 +34,7 @@ public:
     static CKFFFragmentProgram Unpack24(const float *floats, CKDWORD floatCount);
 
     bool operator==(const CKFFFragmentProgram &other) const;
+
     bool operator!=(const CKFFFragmentProgram &other) const { return !(*this == other); }
 
     // Texture argument (CKRST_TA_*) <-> 5-bit field: base arg in bits 0..2,

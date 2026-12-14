@@ -29,7 +29,7 @@ struct CKSdlGpuFFJitStats {
     // Subsets of lit/unlit ready selections with deformation active in this draw.
     uint64_t TweenReady = 0, MatrixBlendReady = 0;
     uint64_t DepthPadReady = 0; // generated POSITIONT draws sampling padded depth textures
-    uint64_t ClipReady = 0; // subset of generated vertex selections with user clip outputs
+    uint64_t ClipReady = 0;     // subset of generated vertex selections with user clip outputs
     uint64_t ShaderPending = 0, PipelinePending = 0, PipelineDeferred = 0, PipelineFailed = 0;
     // Background pipelines include precompiled manifest entries.
     uint64_t PipelineQueued = 0, PipelineCompleted = 0, PipelineBuildFailed = 0;

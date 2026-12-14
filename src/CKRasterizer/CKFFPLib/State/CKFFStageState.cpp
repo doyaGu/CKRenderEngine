@@ -4,11 +4,13 @@
 
 #include <string.h>
 
-CKDWORD CKFFBaseTextureArg(CKDWORD arg) {
+CKDWORD CKFFBaseTextureArg(CKDWORD arg)
+{
     return arg & ~(CKRST_TA_COMPLEMENT | CKRST_TA_ALPHAREPLICATE);
 }
 
-CK_ADDRESS_MODE CKFFTranslateAddressMode(CKDWORD mode) {
+CK_ADDRESS_MODE CKFFTranslateAddressMode(CKDWORD mode)
+{
     switch (mode) {
     case VXTEXTURE_ADDRESSMIRROR:
         return CKRST_ADDRESS_MIRROR;
@@ -25,7 +27,8 @@ CK_ADDRESS_MODE CKFFTranslateAddressMode(CKDWORD mode) {
     }
 }
 
-CKFFTextureStageOps CKFFLegacyTextureBlendToStageOps(CKDWORD blend) {
+CKFFTextureStageOps CKFFLegacyTextureBlendToStageOps(CKDWORD blend)
+{
     CKFFTextureStageOps ops;
     ops.ColorOp = CKRST_TOP_MODULATE;
     ops.ColorArg0 = CKRST_TA_CURRENT;
@@ -72,22 +75,23 @@ CKFFTextureStageOps CKFFLegacyTextureBlendToStageOps(CKDWORD blend) {
     return ops;
 }
 
-CKDWORD CKFFLegacyTextureBlendToColorOp(CKDWORD blend) {
+CKDWORD CKFFLegacyTextureBlendToColorOp(CKDWORD blend)
+{
     return CKFFLegacyTextureBlendToStageOps(blend).ColorOp;
 }
 
-CKDWORD CKFFLegacyTextureBlendToAlphaOp(CKDWORD blend) {
+CKDWORD CKFFLegacyTextureBlendToAlphaOp(CKDWORD blend)
+{
     return CKFFLegacyTextureBlendToStageOps(blend).AlphaOp;
 }
 
-CKBOOL CKFFStageBlendToTextureOps(CKDWORD stageBlend,
-                                  CKDWORD &colorOp, CKDWORD &colorArg1, CKDWORD &colorArg2,
-                                  CKDWORD &alphaOp, CKDWORD &alphaArg1, CKDWORD &alphaArg2,
-                                  CKBOOL *exact) {
+CKBOOL CKFFStageBlendToTextureOps(CKDWORD stageBlend, CKDWORD &colorOp, CKDWORD &colorArg1,
+                                  CKDWORD &colorArg2, CKDWORD &alphaOp, CKDWORD &alphaArg1,
+                                  CKDWORD &alphaArg2, CKBOOL *exact)
+{
     const CKDWORD src = (stageBlend >> 4) & 0xF;
     const CKDWORD dst = stageBlend & 0xF;
-    if ((stageBlend & ~0xffu) != 0 ||
-        src < VXBLEND_ZERO || src > VXBLEND_BOTHINVSRCALPHA ||
+    if ((stageBlend & ~0xffu) != 0 || src < VXBLEND_ZERO || src > VXBLEND_BOTHINVSRCALPHA ||
         dst < VXBLEND_ZERO || dst > VXBLEND_BOTHINVSRCALPHA)
         return FALSE;
 
@@ -126,7 +130,8 @@ CKBOOL CKFFStageBlendToTextureOps(CKDWORD stageBlend,
     return TRUE;
 }
 
-CKDWORD CKFFResolveStageColorOp(const CKDWORD *stage, bool stageActive, bool hasTexture) {
+CKDWORD CKFFResolveStageColorOp(const CKDWORD *stage, bool stageActive, bool hasTexture)
+{
     if (!stageActive)
         return CKRST_TOP_DISABLE;
 
@@ -138,73 +143,83 @@ CKDWORD CKFFResolveStageColorOp(const CKDWORD *stage, bool stageActive, bool has
     return CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ColorOp;
 }
 
-CKDWORD CKFFResolveStageAlphaOp(const CKDWORD *stage, bool stageActive, bool hasTexture) {
+CKDWORD CKFFResolveStageAlphaOp(const CKDWORD *stage, bool stageActive, bool hasTexture)
+{
     if (!stageActive)
         return CKRST_TOP_DISABLE;
 
     CKDWORD op = stage[CKRST_TSS_AOP];
     if (op != 0)
         return op;
-    return hasTexture ? CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaOp : CKRST_TOP_DISABLE;
+    return hasTexture ? CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaOp
+                      : CKRST_TOP_DISABLE;
 }
 
-static bool CKFFStageStateWasSet(uint64_t stateSetMask,
-                                CKRST_TEXTURESTAGESTATETYPE type) {
+static bool CKFFStageStateWasSet(uint64_t stateSetMask, CKRST_TEXTURESTAGESTATETYPE type)
+{
     return (stateSetMask & (1ull << (CKDWORD)type)) != 0;
 }
 
-CKDWORD CKFFResolveStageColorArg1(const CKDWORD *stage, bool hasTexture,
-                                  uint64_t stateSetMask) {
+CKDWORD CKFFResolveStageColorArg1(const CKDWORD *stage, bool hasTexture, uint64_t stateSetMask)
+{
     CKDWORD arg = stage[CKRST_TSS_ARG1];
     if (arg != 0 || CKFFStageStateWasSet(stateSetMask, CKRST_TSS_ARG1))
         return arg;
-    return hasTexture ? CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ColorArg1 : CKRST_TA_DIFFUSE;
+    return hasTexture ? CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ColorArg1
+                      : CKRST_TA_DIFFUSE;
 }
 
-CKDWORD CKFFResolveStageColorArg2(const CKDWORD *stage, uint64_t stateSetMask) {
+CKDWORD CKFFResolveStageColorArg2(const CKDWORD *stage, uint64_t stateSetMask)
+{
     CKDWORD arg = stage[CKRST_TSS_ARG2];
     return arg != 0 || CKFFStageStateWasSet(stateSetMask, CKRST_TSS_ARG2)
-        ? arg
-        : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ColorArg2;
+               ? arg
+               : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ColorArg2;
 }
 
-CKDWORD CKFFResolveStageColorArg0(const CKDWORD *stage, uint64_t stateSetMask) {
+CKDWORD CKFFResolveStageColorArg0(const CKDWORD *stage, uint64_t stateSetMask)
+{
     CKDWORD arg = stage[CKRST_TSS_COLORARG0];
     return arg != 0 || CKFFStageStateWasSet(stateSetMask, CKRST_TSS_COLORARG0)
-        ? arg
-        : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ColorArg0;
+               ? arg
+               : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ColorArg0;
 }
 
-CKDWORD CKFFResolveStageAlphaArg1(const CKDWORD *stage, bool hasTexture,
-                                  uint64_t stateSetMask) {
+CKDWORD CKFFResolveStageAlphaArg1(const CKDWORD *stage, bool hasTexture, uint64_t stateSetMask)
+{
     CKDWORD arg = stage[CKRST_TSS_AARG1];
     if (arg != 0 || CKFFStageStateWasSet(stateSetMask, CKRST_TSS_AARG1))
         return arg;
-    return hasTexture ? CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaArg1 : CKRST_TA_DIFFUSE;
+    return hasTexture ? CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaArg1
+                      : CKRST_TA_DIFFUSE;
 }
 
-CKDWORD CKFFResolveStageAlphaArg2(const CKDWORD *stage, uint64_t stateSetMask) {
+CKDWORD CKFFResolveStageAlphaArg2(const CKDWORD *stage, uint64_t stateSetMask)
+{
     CKDWORD arg = stage[CKRST_TSS_AARG2];
     return arg != 0 || CKFFStageStateWasSet(stateSetMask, CKRST_TSS_AARG2)
-        ? arg
-        : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaArg2;
+               ? arg
+               : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaArg2;
 }
 
-CKDWORD CKFFResolveStageAlphaArg0(const CKDWORD *stage, uint64_t stateSetMask) {
+CKDWORD CKFFResolveStageAlphaArg0(const CKDWORD *stage, uint64_t stateSetMask)
+{
     CKDWORD arg = stage[CKRST_TSS_ALPHAARG0];
     return arg != 0 || CKFFStageStateWasSet(stateSetMask, CKRST_TSS_ALPHAARG0)
-        ? arg
-        : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaArg0;
+               ? arg
+               : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).AlphaArg0;
 }
 
-CKDWORD CKFFResolveStageResultArg(const CKDWORD *stage, uint64_t stateSetMask) {
+CKDWORD CKFFResolveStageResultArg(const CKDWORD *stage, uint64_t stateSetMask)
+{
     CKDWORD arg = stage[CKRST_TSS_RESULTARG0];
     return arg != 0 || CKFFStageStateWasSet(stateSetMask, CKRST_TSS_RESULTARG0)
-        ? arg
-        : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ResultArg;
+               ? arg
+               : CKFFLegacyTextureBlendToStageOps(stage[CKRST_TSS_TEXTUREMAPBLEND]).ResultArg;
 }
 
-CKDWORD CKFFResolveMirrorOnceAddressMask(const CKDWORD *stage) {
+CKDWORD CKFFResolveMirrorOnceAddressMask(const CKDWORD *stage)
+{
     if (!stage)
         return 0;
 
@@ -222,13 +237,15 @@ CKDWORD CKFFResolveMirrorOnceAddressMask(const CKDWORD *stage) {
     return mask;
 }
 
-static float StageStateAsFloat(CKDWORD value) {
+static float StageStateAsFloat(CKDWORD value)
+{
     float result = 0.0f;
     memcpy(&result, &value, sizeof(float));
     return result;
 }
 
-void CKFFPackBumpEnvUniform(const CKDWORD *stageState, float outBumpEnv[2][4]) {
+void CKFFPackBumpEnvUniform(const CKDWORD *stageState, float outBumpEnv[2][4])
+{
     if (!outBumpEnv)
         return;
 
@@ -252,8 +269,10 @@ void CKFFPackBumpEnvUniform(const CKDWORD *stageState, float outBumpEnv[2][4]) {
     outBumpEnv[1][3] = (float)(minMip > 30u ? 30u : minMip);
 }
 
-void CKFFPackBumpEnvUniforms(const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF_MAX_TEXTURE_STAGE_STATES],
-                             float outBumpEnv[CKFF_MAX_TEXTURE_STAGES * 2][4]) {
+void CKFFPackBumpEnvUniforms(
+    const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF_MAX_TEXTURE_STAGE_STATES],
+    float outBumpEnv[CKFF_MAX_TEXTURE_STAGES * 2][4])
+{
     if (!outBumpEnv)
         return;
 
@@ -266,24 +285,22 @@ void CKFFPackBumpEnvUniforms(const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][
     }
 }
 
-Vx2DVector CKFFEvaluateBumpEnvTexcoord(const Vx2DVector &baseUv,
-                                       const VxColor &bumpValue,
-                                       const float bumpEnv[2][4]) {
-    return Vx2DVector(
-        baseUv.x + bumpEnv[0][0] * bumpValue.r + bumpEnv[0][1] * bumpValue.g,
-        baseUv.y + bumpEnv[0][2] * bumpValue.r + bumpEnv[0][3] * bumpValue.g);
+Vx2DVector CKFFEvaluateBumpEnvTexcoord(const Vx2DVector &baseUv, const VxColor &bumpValue,
+                                       const float bumpEnv[2][4])
+{
+    return Vx2DVector(baseUv.x + bumpEnv[0][0] * bumpValue.r + bumpEnv[0][1] * bumpValue.g,
+                      baseUv.y + bumpEnv[0][2] * bumpValue.r + bumpEnv[0][3] * bumpValue.g);
 }
 
-float CKFFEvaluateBumpEnvLuminance(const VxColor &bumpValue,
-                                   const float bumpEnv[2][4]) {
+float CKFFEvaluateBumpEnvLuminance(const VxColor &bumpValue, const float bumpEnv[2][4])
+{
     float result = bumpValue.b * bumpEnv[1][0] + bumpEnv[1][1];
     XThreshold(result, 0.0f, 1.0f);
     return result;
 }
 
-CKFFVertexBlendState CKFFResolveVertexBlendState(CKDWORD vertexBlend,
-                                                 CKBOOL indexed,
-                                                 CKDWORD formatFlags) {
+CKFFVertexBlendState CKFFResolveVertexBlendState(CKDWORD vertexBlend, CKBOOL indexed, CKDWORD formatFlags)
+{
     CKFFVertexBlendState state = {};
     state.Mode = CKFF_VERTEX_BLEND_DISABLED;
     state.Count = 0;
@@ -324,9 +341,8 @@ CKFFVertexBlendState CKFFResolveVertexBlendState(CKDWORD vertexBlend,
     const bool hasIndexInput = !indexed || ((formatFlags & CKFF_VF_BLENDINDEX) != 0);
     state.Supported = (hasBlendInput && hasIndexInput) ? TRUE : FALSE;
     if (!state.Supported) {
-        state.UnsupportedReason = !hasBlendInput
-            ? CKFF_VERTEX_BLEND_UNSUPPORTED_MISSING_WEIGHT
-            : CKFF_VERTEX_BLEND_UNSUPPORTED_MISSING_INDEX;
+        state.UnsupportedReason = !hasBlendInput ? CKFF_VERTEX_BLEND_UNSUPPORTED_MISSING_WEIGHT
+                                                 : CKFF_VERTEX_BLEND_UNSUPPORTED_MISSING_INDEX;
     }
     if (state.Supported) {
         state.Mode = CKFF_VERTEX_BLEND_NORMAL;
@@ -336,7 +352,8 @@ CKFFVertexBlendState CKFFResolveVertexBlendState(CKDWORD vertexBlend,
     return state;
 }
 
-CKDWORD CKFFExplicitVertexBlendWeightCount(CKDWORD vertexBlend) {
+CKDWORD CKFFExplicitVertexBlendWeightCount(CKDWORD vertexBlend)
+{
     if (vertexBlend == VXVBLEND_0WEIGHTS)
         return 0;
     if (vertexBlend == VXVBLEND_1WEIGHTS)
@@ -348,7 +365,8 @@ CKDWORD CKFFExplicitVertexBlendWeightCount(CKDWORD vertexBlend) {
     return 0;
 }
 
-int CKFFActiveTextureCountFromDPFlags(CKDWORD dpFlags) {
+int CKFFActiveTextureCountFromDPFlags(CKDWORD dpFlags)
+{
     CKDWORD mask = dpFlags & CKRST_DP_STAGESMASK;
     int count = 0;
     for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
@@ -360,14 +378,14 @@ int CKFFActiveTextureCountFromDPFlags(CKDWORD dpFlags) {
 
 int CKFFResolveActiveTextureStageCount(
     const CKDWORD textureHandles[CKFF_MAX_TEXTURE_STAGES],
-    const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF_MAX_TEXTURE_STAGE_STATES]) {
+    const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF_MAX_TEXTURE_STAGE_STATES])
+{
     if (!textureHandles || !stageStates)
         return 0;
     int count = 0;
     for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
         const bool hasTexture = textureHandles[stage] != 0;
-        const CKDWORD colorOp = CKFFResolveStageColorOp(
-            stageStates[stage], true, hasTexture);
+        const CKDWORD colorOp = CKFFResolveStageColorOp(stageStates[stage], true, hasTexture);
         if (colorOp == CKRST_TOP_DISABLE)
             break;
         count = stage + 1;
@@ -375,7 +393,8 @@ int CKFFResolveActiveTextureStageCount(
     return count;
 }
 
-CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState) {
+CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState)
+{
     CKSamplerDesc desc;
     memset(&desc, 0, sizeof(desc));
     if (!stageState)
@@ -389,16 +408,13 @@ CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState) {
     const CKDWORD addrW = stageState[CKRST_TSS_ADDRESW];
 
     const CKDWORD maxAnisotropy = stageState[CKRST_TSS_MAXANISOTROPY];
-    desc.MaxAnisotropy = maxAnisotropy < 1u ? 1u :
-                         (maxAnisotropy > 16u ? 16u : maxAnisotropy);
+    desc.MaxAnisotropy = maxAnisotropy < 1u ? 1u : (maxAnisotropy > 16u ? 16u : maxAnisotropy);
     switch (mag) {
     case VXTEXTUREFILTER_NEAREST:
         desc.MagFilter = CKRST_FILTER_NEAREST;
         break;
     case VXTEXTUREFILTER_ANISOTROPIC:
-        desc.MagFilter = desc.MaxAnisotropy == 1
-            ? CKRST_FILTER_LINEAR
-            : CKRST_FILTER_ANISOTROPIC;
+        desc.MagFilter = desc.MaxAnisotropy == 1 ? CKRST_FILTER_LINEAR : CKRST_FILTER_ANISOTROPIC;
         break;
     default:
         desc.MagFilter = CKRST_FILTER_LINEAR;
@@ -427,12 +443,8 @@ CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState) {
         desc.MipFilter = CKRST_FILTER_LINEAR;
         break;
     case VXTEXTUREFILTER_ANISOTROPIC:
-        desc.MinFilter = desc.MaxAnisotropy == 1
-            ? CKRST_FILTER_LINEAR
-            : CKRST_FILTER_ANISOTROPIC;
-        desc.MipFilter = desc.MaxAnisotropy == 1
-            ? CKRST_FILTER_LINEAR
-            : CKRST_FILTER_ANISOTROPIC;
+        desc.MinFilter = desc.MaxAnisotropy == 1 ? CKRST_FILTER_LINEAR : CKRST_FILTER_ANISOTROPIC;
+        desc.MipFilter = desc.MaxAnisotropy == 1 ? CKRST_FILTER_LINEAR : CKRST_FILTER_ANISOTROPIC;
         break;
     case VXTEXTUREFILTER_LINEAR:
     default:
@@ -448,31 +460,28 @@ CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState) {
 
     desc.BorderColor = stageState[CKRST_TSS_BORDERCOLOR];
     const CKDWORD compare = stageState[CKRST_TSS_COMPAREFUNC];
-    desc.CompareFunc = compare <= CKRST_COMPARE_ALWAYS
-        ? static_cast<CK_COMPARE_MODE>(compare) : CKRST_COMPARE_NONE;
-    desc.MipLodBias = StageStateAsFloat(
-        stageState[CKRST_TSS_MIPMAPLODBIAS]);
+    desc.CompareFunc =
+        compare <= CKRST_COMPARE_ALWAYS ? static_cast<CK_COMPARE_MODE>(compare) : CKRST_COMPARE_NONE;
+    desc.MipLodBias = StageStateAsFloat(stageState[CKRST_TSS_MIPMAPLODBIAS]);
     const CKDWORD minMip = stageState[CKRST_TSS_MAXMIPMLEVEL];
-    desc.MinMipLevel = desc.MipFilter == CKRST_FILTER_NONE
-        ? 0 : (minMip > 30u ? 30u : minMip);
+    desc.MinMipLevel = desc.MipFilter == CKRST_FILTER_NONE ? 0 : (minMip > 30u ? 30u : minMip);
     desc.ShaderAnisotropy =
-        (desc.MinFilter == CKRST_FILTER_ANISOTROPIC ||
-         desc.MagFilter == CKRST_FILTER_ANISOTROPIC ||
+        (desc.MinFilter == CKRST_FILTER_ANISOTROPIC || desc.MagFilter == CKRST_FILTER_ANISOTROPIC ||
          desc.MipFilter == CKRST_FILTER_ANISOTROPIC) &&
-        desc.MaxAnisotropy > 1 ? 1u : 0u;
+                desc.MaxAnisotropy > 1
+            ? 1u
+            : 0u;
 
     return desc;
 }
 
-CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState,
-                                   const CKFFSamplerOverrides &overrides) {
+CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState, const CKFFSamplerOverrides &overrides)
+{
     CKSamplerDesc desc = CKFFBuildSamplerDesc(stageState);
     if (overrides.DisableTextureFiltering) {
         desc.MinFilter = CKRST_FILTER_NEAREST;
         desc.MagFilter = CKRST_FILTER_NEAREST;
-        desc.MipFilter = overrides.DisableMipmaps
-            ? CKRST_FILTER_NONE
-            : CKRST_FILTER_NEAREST;
+        desc.MipFilter = overrides.DisableMipmaps ? CKRST_FILTER_NONE : CKRST_FILTER_NEAREST;
     } else if (overrides.DisableMipmaps) {
         desc.MipFilter = CKRST_FILTER_NONE;
     } else if (overrides.ForceAnisotropicFiltering) {
@@ -482,31 +491,35 @@ CKSamplerDesc CKFFBuildSamplerDesc(const CKDWORD *stageState,
         if (desc.MaxAnisotropy <= 1)
             desc.MaxAnisotropy = 16;
     }
-    const CKDWORD requestedMinMip = stageState
-        ? stageState[CKRST_TSS_MAXMIPMLEVEL] : 0;
-    desc.MinMipLevel = desc.MipFilter == CKRST_FILTER_NONE
-        ? 0 : (requestedMinMip > 30u ? 30u : requestedMinMip);
+    const CKDWORD requestedMinMip = stageState ? stageState[CKRST_TSS_MAXMIPMLEVEL] : 0;
+    desc.MinMipLevel =
+        desc.MipFilter == CKRST_FILTER_NONE ? 0 : (requestedMinMip > 30u ? 30u : requestedMinMip);
     desc.ShaderAnisotropy =
-        (desc.MinFilter == CKRST_FILTER_ANISOTROPIC ||
-         desc.MagFilter == CKRST_FILTER_ANISOTROPIC ||
+        (desc.MinFilter == CKRST_FILTER_ANISOTROPIC || desc.MagFilter == CKRST_FILTER_ANISOTROPIC ||
          desc.MipFilter == CKRST_FILTER_ANISOTROPIC) &&
-        desc.MaxAnisotropy > 1 ? 1u : 0u;
+                desc.MaxAnisotropy > 1
+            ? 1u
+            : 0u;
     return desc;
 }
 
-CKDWORD CKFFPackTexcoordIndex(CKDWORD index, CKDWORD generation) {
+CKDWORD CKFFPackTexcoordIndex(CKDWORD index, CKDWORD generation)
+{
     return (index & 0xFFFFu) | ((generation & 0xFFFFu) << 16);
 }
 
-CKDWORD CKFFTexcoordIndex(CKDWORD packed) {
+CKDWORD CKFFTexcoordIndex(CKDWORD packed)
+{
     return packed & 0xFFFFu;
 }
 
-CKDWORD CKFFTexcoordGeneration(CKDWORD packed) {
+CKDWORD CKFFTexcoordGeneration(CKDWORD packed)
+{
     return (packed >> 16) & 0xFFFFu;
 }
 
-CKFFCoverage CKFFClassifyTextureOpCoverage(CKDWORD op) {
+CKFFCoverage CKFFClassifyTextureOpCoverage(CKDWORD op)
+{
     switch (op) {
     case CKRST_TOP_DISABLE:
     case CKRST_TOP_SELECTARG1:
@@ -541,7 +554,8 @@ CKFFCoverage CKFFClassifyTextureOpCoverage(CKDWORD op) {
     }
 }
 
-CKFFCoverage CKFFClassifyShaderSemanticCoverage(CKFFShaderSemantic semantic) {
+CKFFCoverage CKFFClassifyShaderSemanticCoverage(CKFFShaderSemantic semantic)
+{
     switch (semantic) {
     case CKFF_SHADER_SEMANTIC_ARG_DIFFUSE:
     case CKFF_SHADER_SEMANTIC_ARG_CURRENT:

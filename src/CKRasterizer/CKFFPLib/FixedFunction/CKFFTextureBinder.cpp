@@ -3,12 +3,9 @@
 #include "CKFFStageState.h"
 #include "CKFFUniformState.h"
 
-static void CKFFBuildTextureBindingSet(CKFFTextureBindingSet *set,
-                                       CKDWORD activeTextureCount,
-                                       CKDWORD sampledTextureMask,
-                                       const CKDWORD *textureHandles,
-                                       const CKDWORD *textureFlags,
-                                       const CKSamplerDesc *samplers,
+static void CKFFBuildTextureBindingSet(CKFFTextureBindingSet *set, CKDWORD activeTextureCount,
+                                       CKDWORD sampledTextureMask, const CKDWORD *textureHandles,
+                                       const CKDWORD *textureFlags, const CKSamplerDesc *samplers,
                                        const CKFFSamplerShaderState *shaderStates,
                                        const CKFFSamplerLayoutPlan &layoutPlan)
 {
@@ -43,17 +40,10 @@ static void CKFFBuildTextureBindingSet(CKFFTextureBindingSet *set,
     set->RequiresShaderSampling = CKFFRequiresShaderSampling(*set);
 }
 
-CKFFTextureBinder::CKFFTextureBinder(const CKFFStateStore &state,
-                                     const CKDWORD &shaderTargetFlags,
+CKFFTextureBinder::CKFFTextureBinder(const CKFFStateStore &state, const CKDWORD &shaderTargetFlags,
                                      CKFFDrawProbes &probes)
-    : m_State(state),
-      m_ShaderTargetFlags(shaderTargetFlags),
-      m_Probes(probes),
-      m_SamplerOverrides(),
-      m_BindingSetValid(FALSE),
-      m_BindingSetActiveTextureCount(0),
-      m_BindingSetLayoutPlan(),
-      m_BindingSet()
+    : m_State(state), m_ShaderTargetFlags(shaderTargetFlags), m_Probes(probes), m_SamplerOverrides(),
+      m_BindingSetValid(FALSE), m_BindingSetActiveTextureCount(0), m_BindingSetLayoutPlan(), m_BindingSet()
 {
     CKFFInitTextureBindingSet(&m_BindingSet);
 }
@@ -88,29 +78,23 @@ void CKFFTextureBinder::InvalidateBindingSet()
     m_BindingSetValid = FALSE;
 }
 
-CKBOOL CKFFTextureBinder::LayoutPlansEqual(
-    const CKFFSamplerLayoutPlan &a,
-    const CKFFSamplerLayoutPlan &b)
+CKBOOL CKFFTextureBinder::LayoutPlansEqual(const CKFFSamplerLayoutPlan &a, const CKFFSamplerLayoutPlan &b)
 {
-    if (a.Layout != b.Layout ||
-        a.CompareSamplerCount != b.CompareSamplerCount ||
+    if (a.Layout != b.Layout || a.CompareSamplerCount != b.CompareSamplerCount ||
         a.SampledStageMask != b.SampledStageMask)
         return FALSE;
     CKDWORD sampledStages = a.SampledStageMask;
-    for (CKDWORD stage = 0; sampledStages != 0;
-         ++stage, sampledStages >>= 1) {
-        if ((sampledStages & 1u) != 0 &&
-            (a.Stages[stage].Ordinal != b.Stages[stage].Ordinal ||
-             a.Stages[stage].NativeSlot != b.Stages[stage].NativeSlot)) {
+    for (CKDWORD stage = 0; sampledStages != 0; ++stage, sampledStages >>= 1) {
+        if ((sampledStages & 1u) != 0 && (a.Stages[stage].Ordinal != b.Stages[stage].Ordinal ||
+                                          a.Stages[stage].NativeSlot != b.Stages[stage].NativeSlot)) {
             return FALSE;
         }
     }
     return TRUE;
 }
 
-void CKFFTextureBinder::ResolveSampler(
-    int stage, CKSamplerDesc &sampler,
-    CKFFSamplerShaderState &shaderState) const
+void CKFFTextureBinder::ResolveSampler(int stage, CKSamplerDesc &sampler,
+                                       CKFFSamplerShaderState &shaderState) const
 {
     if (stage < 0 || stage >= CKFF_MAX_TEXTURE_STAGES) {
         sampler = CKFFBuildSamplerDesc(nullptr);
@@ -119,22 +103,18 @@ void CKFFTextureBinder::ResolveSampler(
     }
     ResolvedSampler &resolved = m_ResolvedSamplers[stage];
     if (!resolved.Valid) {
-        resolved.Sampler = CKFFBuildSamplerDesc(
-            m_State.StageStates[stage], m_SamplerOverrides);
-        const CKDWORD transformFlags =
-            m_State.StageStates[stage][CKRST_TSS_TEXTURETRANSFORMFLAGS] |
-            CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
-        resolved.ShaderState = CKFFBuildSamplerShaderState(
-            resolved.Sampler, m_State.TextureFlags[stage], transformFlags,
-            m_ShaderTargetFlags);
+        resolved.Sampler = CKFFBuildSamplerDesc(m_State.StageStates[stage], m_SamplerOverrides);
+        const CKDWORD transformFlags = m_State.StageStates[stage][CKRST_TSS_TEXTURETRANSFORMFLAGS] |
+                                       CKFFResolveMirrorOnceAddressMask(m_State.StageStates[stage]);
+        resolved.ShaderState = CKFFBuildSamplerShaderState(resolved.Sampler, m_State.TextureFlags[stage],
+                                                           transformFlags, m_ShaderTargetFlags);
         resolved.Valid = TRUE;
     }
     sampler = resolved.Sampler;
     shaderState = resolved.ShaderState;
 }
 
-void CKFFTextureBinder::BuildBindingSet(CKFFTextureBindingSet *out,
-                                        CKDWORD activeTextureCount,
+void CKFFTextureBinder::BuildBindingSet(CKFFTextureBindingSet *out, CKDWORD activeTextureCount,
                                         const CKFFSamplerLayoutPlan &layoutPlan) const
 {
     if (!out)
@@ -143,17 +123,14 @@ void CKFFTextureBinder::BuildBindingSet(CKFFTextureBindingSet *out,
 }
 
 const CKFFTextureBindingSet &CKFFTextureBinder::ResolveBindingSet(
-    CKDWORD activeTextureCount,
-    const CKFFSamplerLayoutPlan &layoutPlan) const
+    CKDWORD activeTextureCount, const CKFFSamplerLayoutPlan &layoutPlan) const
 {
     CKDWORD activeCount = activeTextureCount;
     if (activeCount > CKFF_MAX_TEXTURE_STAGES)
         activeCount = CKFF_MAX_TEXTURE_STAGES;
     CKDWORD sampledTextureMask = layoutPlan.SampledStageMask;
-    sampledTextureMask &= activeCount == CKFF_MAX_TEXTURE_STAGES
-        ? 0xffu : ((1u << activeCount) - 1u);
-    if (m_BindingSetValid &&
-        m_BindingSetActiveTextureCount == activeCount &&
+    sampledTextureMask &= activeCount == CKFF_MAX_TEXTURE_STAGES ? 0xffu : ((1u << activeCount) - 1u);
+    if (m_BindingSetValid && m_BindingSetActiveTextureCount == activeCount &&
         LayoutPlansEqual(m_BindingSetLayoutPlan, layoutPlan)) {
         return m_BindingSet;
     }
@@ -163,9 +140,8 @@ const CKFFTextureBindingSet &CKFFTextureBinder::ResolveBindingSet(
         if ((sampledTextureMask & (1u << i)) != 0)
             ResolveSampler((int)i, samplers[i], shaderStates[i]);
     }
-    CKFFBuildTextureBindingSet(&m_BindingSet, activeCount, sampledTextureMask,
-                               m_State.TextureHandles, m_State.TextureFlags,
-                               samplers, shaderStates, layoutPlan);
+    CKFFBuildTextureBindingSet(&m_BindingSet, activeCount, sampledTextureMask, m_State.TextureHandles,
+                               m_State.TextureFlags, samplers, shaderStates, layoutPlan);
     m_BindingSetActiveTextureCount = activeCount;
     m_BindingSetLayoutPlan = layoutPlan;
     m_BindingSetValid = TRUE;

@@ -73,8 +73,7 @@ enum {
 
 // Changes with everything that gives the records their meaning, so another
 // device, driver, shader format or fixed-function ABI never loads them.
-uint64_t CKSdlGpuFFJitManifestIdentity(const char *Driver, const char *Device,
-                                       SDL_GPUShaderFormat Format);
+uint64_t CKSdlGpuFFJitManifestIdentity(const char *Driver, const char *Device, SDL_GPUShaderFormat Format);
 // Encodes the first programs up to the limit, and up to the limit the first
 // pipelines of those and of precompiled programs.
 void CKSdlGpuEncodeFFJitManifest(uint64_t Identity, const CKSdlGpuFFJitManifest &Manifest,
@@ -88,10 +87,8 @@ bool CKSdlGpuDecodeFFJitManifest(uint64_t Identity, const void *Data, size_t Siz
 // directory, "0" disables it, and "" uses CKSdlGpuCache next to the rasterizer.
 // NULL retains the standalone helper's CKRE_SDL_GPU_FF_JIT_CACHE fallback.
 XString CKSdlGpuFFJitManifestPath(uint64_t Identity, const char *CacheDirectory = nullptr);
-bool CKSdlGpuLoadFFJitManifest(const char *Path, uint64_t Identity,
-                               CKSdlGpuFFJitManifest &Manifest);
+bool CKSdlGpuLoadFFJitManifest(const char *Path, uint64_t Identity, CKSdlGpuFFJitManifest &Manifest);
 // Replaces the file only with a complete manifest.
-bool CKSdlGpuSaveFFJitManifest(const char *Path, uint64_t Identity,
-                               const CKSdlGpuFFJitManifest &Manifest);
+bool CKSdlGpuSaveFFJitManifest(const char *Path, uint64_t Identity, const CKSdlGpuFFJitManifest &Manifest);
 
 #endif

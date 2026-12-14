@@ -1,14 +1,13 @@
 #include "CKFFBufferUseTracker.h"
 
-static CKBOOL CKFFBufferRangesOverlap(CKDWORD FirstOffset, CKDWORD FirstSize,
-                                      CKDWORD SecondOffset, CKDWORD SecondSize)
+static CKBOOL CKFFBufferRangesOverlap(CKDWORD FirstOffset, CKDWORD FirstSize, CKDWORD SecondOffset,
+                                      CKDWORD SecondSize)
 {
     return (CKQWORD)FirstOffset < (CKQWORD)SecondOffset + SecondSize &&
            (CKQWORD)SecondOffset < (CKQWORD)FirstOffset + FirstSize;
 }
 
-void CKFFBufferUseTracker::Add(CKBufferKind Kind, CKDWORD Buffer,
-                               CKDWORD Offset, CKDWORD Size)
+void CKFFBufferUseTracker::Add(CKBufferKind Kind, CKDWORD Buffer, CKDWORD Offset, CKDWORD Size)
 {
     if (!Buffer || !Size)
         return;
@@ -38,8 +37,7 @@ void CKFFBufferUseTracker::Add(CKBufferKind Kind, CKDWORD Buffer,
     m_Uses.PushBack(use);
 }
 
-CKBOOL CKFFBufferUseTracker::Overlaps(CKBufferKind Kind, CKDWORD Buffer,
-                                      CKDWORD Offset, CKDWORD Size) const
+CKBOOL CKFFBufferUseTracker::Overlaps(CKBufferKind Kind, CKDWORD Buffer, CKDWORD Offset, CKDWORD Size) const
 {
     for (int index = 0; index < m_Uses.Size(); ++index) {
         const Use &use = m_Uses[index];
@@ -50,10 +48,9 @@ CKBOOL CKFFBufferUseTracker::Overlaps(CKBufferKind Kind, CKDWORD Buffer,
     return FALSE;
 }
 
-CKERROR CKFFBufferUseTracker::PrepareUpdate(
-    CKQWORD CompletedSubmitId, CKBufferKind Kind, CKDWORD Buffer,
-    CKDWORD FullSize, const CKFFBufferUpload &Upload,
-    CKBufferUpdateDesc &Update)
+CKERROR CKFFBufferUseTracker::PrepareUpdate(CKQWORD CompletedSubmitId, CKBufferKind Kind, CKDWORD Buffer,
+                                            CKDWORD FullSize, const CKFFBufferUpload &Upload,
+                                            CKBufferUpdateDesc &Update)
 {
     Retire(CompletedSubmitId);
 
@@ -64,12 +61,9 @@ CKERROR CKFFBufferUseTracker::PrepareUpdate(
     Update.Size = Upload.Size;
     Update.Data = Upload.Data;
 
-    const CKDWORD usedOffset = Update.Mode == CKRST_BUFFER_UPDATE_DISCARD
-        ? 0 : Update.Offset;
-    const CKDWORD usedSize = Update.Mode == CKRST_BUFFER_UPDATE_DISCARD
-        ? FullSize : Update.Size;
-    const CKBOOL bufferInUse = Overlaps(
-        Update.Kind, Update.Buffer, usedOffset, usedSize);
+    const CKDWORD usedOffset = Update.Mode == CKRST_BUFFER_UPDATE_DISCARD ? 0 : Update.Offset;
+    const CKDWORD usedSize = Update.Mode == CKRST_BUFFER_UPDATE_DISCARD ? FullSize : Update.Size;
+    const CKBOOL bufferInUse = Overlaps(Update.Kind, Update.Buffer, usedOffset, usedSize);
     if (Update.Mode == CKRST_BUFFER_UPDATE_NOOVERWRITE && bufferInUse)
         return CKERR_INVALIDPARAMETER;
 
@@ -77,8 +71,7 @@ CKERROR CKFFBufferUseTracker::PrepareUpdate(
     return CK_OK;
 }
 
-void CKFFBufferUseTracker::CommitUpdate(
-    const CKBufferUpdateDesc &Update)
+void CKFFBufferUseTracker::CommitUpdate(const CKBufferUpdateDesc &Update)
 {
     if (Update.Mode == CKRST_BUFFER_UPDATE_DISCARD || Update.Rename)
         Remove(Update.Kind, Update.Buffer);

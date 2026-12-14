@@ -12,6 +12,7 @@ class DxilBitcodeDecoder;
 class DxilDecoder {
 public:
     explicit DxilDecoder(SymbolStreams &symbols) : m_Symbols(symbols), m_Bitcode(NULL) {}
+
     ~DxilDecoder();
     DxilDecoder(const DxilDecoder &) = delete;
     DxilDecoder &operator=(const DxilDecoder &) = delete;
@@ -20,7 +21,7 @@ public:
 
 private:
     SymbolStreams &m_Symbols;
-    DxilBitcodeDecoder *m_Bitcode;      // made by the first Decode
+    DxilBitcodeDecoder *m_Bitcode; // made by the first Decode
 };
 
 } // namespace CKSdlGpuPack

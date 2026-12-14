@@ -11,6 +11,7 @@ constexpr CKDWORD CKFF_TEXTURE_SLOT_COUNT = 32;
 constexpr CKDWORD CKFF_UNIFORM_BUFFER_COUNT = 4;
 
 enum CKFFUniformType { CKFF_UNIFORM_VEC4, CKFF_UNIFORM_MAT4 };
+
 enum CKFFTextureDimension { CKFF_TEXTURE_2D, CKFF_TEXTURE_CUBE, CKFF_TEXTURE_3D };
 
 struct CKFFUniformBufferBinding {
@@ -24,7 +25,7 @@ struct CKFFUniformBufferBinding {
 
 struct CKFFUniformBinding {
     CKDWORD Slot = 0; // caller's logical byte-data slot
-    XString Name; // diagnostic name; the native buffer range is below
+    XString Name;     // diagnostic name; the native buffer range is below
     CKFFUniformType Type = CKFF_UNIFORM_VEC4;
     CKDWORD Count = 1;
     CK_SHADER_STAGE Stage = CKRST_SHADER_VERTEX;
@@ -66,7 +67,7 @@ struct CKFFProgramDesc {
     XClassArray<CKFFVertexInput> VertexInputs;
 };
 
-CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc,
-                            const CKShaderDesc &vertex, const CKShaderDesc &pixel);
+CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc, const CKShaderDesc &vertex,
+                            const CKShaderDesc &pixel);
 
 #endif // CKFFPROGRAMDESC_H

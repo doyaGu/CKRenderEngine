@@ -10,11 +10,13 @@
 #include <Windows.h>
 #endif
 
-static CKDWORD &NowCallCount() {
+static CKDWORD &NowCallCount()
+{
     return CKRenderDiagnosticState<CKDWORD>(CK_DIAGNOSTIC_CLOCK);
 }
 
-double CKRenderPerfNow() {
+double CKRenderPerfNow()
+{
     ++NowCallCount();
 #if defined(_WIN32)
     LARGE_INTEGER counter;
@@ -25,15 +27,18 @@ double CKRenderPerfNow() {
 #endif
 }
 
-void CKRenderPerfResetNowCallCountForTests() {
+void CKRenderPerfResetNowCallCountForTests()
+{
     NowCallCount() = 0;
 }
 
-CKDWORD CKRenderPerfNowCallCountForTests() {
+CKDWORD CKRenderPerfNowCallCountForTests()
+{
     return NowCallCount();
 }
 
-double CKRenderPerfElapsedUs(double start) {
+double CKRenderPerfElapsedUs(double start)
+{
 #if defined(_WIN32)
     static double frequency = []() {
         LARGE_INTEGER freq;

@@ -5,10 +5,11 @@
 #include "CKTypes.h"
 #include "CKRasterizerContextEnums.h"
 
-#define CKFF_MAX_LIGHTS         8
+#define CKFF_MAX_LIGHTS 8
 #define CKFF_MAX_TEXTURE_STAGES 8
 #define CKFF_MAX_TEXTURE_STAGE_STATES (CKRST_TSS_MAXSTATE + 1)
 #define CKFF_VERTEX_BLEND_MATRIX_COUNT 4
+
 // Logical colour precision of the active D3D-compatible render target. Modern
 // backends may store the packed 16-bit formats in a wider native texture; the
 // fixed-function fragment stage still has to expose the declared precision.

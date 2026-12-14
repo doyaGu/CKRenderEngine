@@ -21,12 +21,19 @@ struct CKFFShaderKeyVS {
     explicit CKFFShaderKeyVS(const CKFFVSStateDesc &desc);
 
     bool GetHasPositionT() const { return (Bits & (1ull << 12)) != 0; }
+
     bool GetVertexClipping() const { return (Bits & (1ull << 34)) != 0; }
+
     bool GetPointSprite() const { return (Bits & (1ull << 40)) != 0; }
+
     bool GetPointOffset() const { return (Bits & (1ull << 41)) != 0; }
+
     bool GetExpansionUsesWeight() const { return (Bits & (1ull << 42)) != 0; }
+
     bool GetEdgeAntialias() const { return (Bits & (1ull << 43)) != 0; }
+
     bool operator==(const CKFFShaderKeyVS &other) const;
+
     bool operator!=(const CKFFShaderKeyVS &other) const { return !(*this == other); }
 };
 
@@ -64,6 +71,7 @@ struct CKFFShaderKeyFS {
     CKFFShaderKeyFS();
 
     bool operator==(const CKFFShaderKeyFS &other) const;
+
     bool operator!=(const CKFFShaderKeyFS &other) const { return !(*this == other); }
 };
 
@@ -84,17 +92,16 @@ struct CKFFSamplerLayoutPlan {
     CKFFSamplerStageSlot Stages[CKFF_MAX_TEXTURE_STAGES];
 
     CKFFSamplerLayoutPlan()
-        : Layout(CKFF_SAMPLER_LAYOUT_WIDE_2D),
-          CompareSamplerCount(0), SampledStageMask(0), Stages() {}
+        : Layout(CKFF_SAMPLER_LAYOUT_WIDE_2D), CompareSamplerCount(0), SampledStageMask(0), Stages()
+    {}
 };
 
 struct CKFFShaderKey {
     CKFFShaderKeyVS VS;
     CKFFShaderKeyFS FS;
 
-    bool operator==(const CKFFShaderKey &other) const {
-        return VS == other.VS && FS == other.FS;
-    }
+    bool operator==(const CKFFShaderKey &other) const { return VS == other.VS && FS == other.FS; }
+
     bool operator!=(const CKFFShaderKey &other) const { return !(*this == other); }
 };
 
@@ -107,14 +114,12 @@ CKFFCubeProgram CKFFSelectCubeProgram(const CKFFShaderKey &key, bool perspective
 
 CKDWORD CKFFShaderKeyArgsMask(CKDWORD op);
 bool CKFFShaderKeyArgUsesTexture(CKDWORD arg);
-bool CKFFShaderKeyStageUsesTexture(const CKFFShaderKeyFSStage &stage,
-                                   CKDWORD previousColorOp,
+bool CKFFShaderKeyStageUsesTexture(const CKFFShaderKeyFSStage &stage, CKDWORD previousColorOp,
                                    CKDWORD previousAlphaOp);
 CKFFShaderKeyFS CKFFBuildShaderKeyFS(const CKFFFSStateDesc &desc, CKDWORD textureBoundMask);
 CKFFSamplerLayoutPlan CKFFBuildSamplerLayoutPlan(const CKFFShaderKeyFS &key);
 CKFFShaderKey CKFFBuildShaderKey(const CKFFStateDesc &desc, CKDWORD textureBoundMask);
-CKFFFragmentProgram CKFFBuildFragmentProgram(
-    const CKFFShaderKeyFS &key,
-    const CKFFSamplerLayoutPlan &samplerLayoutPlan);
+CKFFFragmentProgram CKFFBuildFragmentProgram(const CKFFShaderKeyFS &key,
+                                             const CKFFSamplerLayoutPlan &samplerLayoutPlan);
 
 #endif // CKFFSHADERKEY_H

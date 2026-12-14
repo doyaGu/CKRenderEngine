@@ -10,8 +10,7 @@ enum CKFFBufferUpdateMode {
     CKFF_BUFFER_UPDATE_NOOVERWRITE
 };
 
-CKBufferUpdateMode CKFFToContextBufferUpdateMode(
-    CKFFBufferUpdateMode Mode);
+CKBufferUpdateMode CKFFToContextBufferUpdateMode(CKFFBufferUpdateMode Mode);
 
 struct CKFFBufferUpload {
     CKFFBufferUpdateMode Mode;
@@ -19,9 +18,7 @@ struct CKFFBufferUpload {
     CKDWORD Size;
     const void *Data;
 
-    CKFFBufferUpload()
-        : Mode(CKFF_BUFFER_UPDATE_PRESERVE), Offset(0), Size(0),
-          Data(NULL) {}
+    CKFFBufferUpload() : Mode(CKFF_BUFFER_UPDATE_PRESERVE), Offset(0), Size(0), Data(NULL) {}
 };
 
 struct CKFFVertexBufferData {
@@ -39,16 +36,11 @@ struct CKFFVertexBufferData {
 
     CKFFVertexBufferData();
 
-    CKERROR Initialize(const CKVertexBufferDesc &Source,
-                       const void *Data,
-                       XArray<CKBYTE> &InitialData);
-    void *Lock(CKDWORD StartVertex, CKDWORD VertexCount,
-               CKRST_LOCKFLAGS Flags, CKERROR &Error);
+    CKERROR Initialize(const CKVertexBufferDesc &Source, const void *Data, XArray<CKBYTE> &InitialData);
+    void *Lock(CKDWORD StartVertex, CKDWORD VertexCount, CKRST_LOCKFLAGS Flags, CKERROR &Error);
     CKERROR PrepareUnlock(CKFFBufferUpload &Upload);
-    void SetupDrawData(VxDrawPrimitiveData &Data,
-                       CKDWORD StartVertex, CKDWORD VertexCount) const;
-    void SetupPointDrawData(VxDrawPrimitiveData &Data,
-                            CKDWORD StartVertex, CKDWORD VertexCount,
+    void SetupDrawData(VxDrawPrimitiveData &Data, CKDWORD StartVertex, CKDWORD VertexCount) const;
+    void SetupPointDrawData(VxDrawPrimitiveData &Data, CKDWORD StartVertex, CKDWORD VertexCount,
                             XArray<CKBYTE> &PositionData) const;
 };
 
@@ -64,8 +56,7 @@ struct CKFFIndexBufferData {
     CKFFIndexBufferData();
 
     CKERROR Initialize(const CKIndexBufferDesc &Source, const void *Data);
-    void *Lock(CKDWORD StartIndex, CKDWORD IndexCount,
-               CKRST_LOCKFLAGS Flags, CKERROR &Error);
+    void *Lock(CKDWORD StartIndex, CKDWORD IndexCount, CKRST_LOCKFLAGS Flags, CKERROR &Error);
     CKERROR PrepareUnlock(CKFFBufferUpload &Upload);
     const CKWORD *DrawIndices(CKDWORD StartIndex) const;
 };

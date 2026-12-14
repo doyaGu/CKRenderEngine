@@ -14,6 +14,7 @@
 // the JIT output format. Its optimized position arithmetic must be retained
 // for EQUAL depth tests across the asynchronous fallback/JIT transition.
 bool CKFFCompileNativePositionTProgram(const CKFFNativeFragmentKey &key, CKFFSamplerLayout layout,
-                                       CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out, bool clipping = false, bool depthPad = false);
+                                       CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out,
+                                       bool clipping = false, bool depthPad = false);
 
 #endif

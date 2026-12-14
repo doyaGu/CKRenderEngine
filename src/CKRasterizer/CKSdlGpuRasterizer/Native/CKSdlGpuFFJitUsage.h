@@ -10,11 +10,14 @@ struct CKSdlGpuFFJitUsage {
     uint64_t Last = 0;
     unsigned Hits = 0;
 
-    unsigned Score(uint64_t now) const {
+    unsigned Score(uint64_t now) const
+    {
         const uint64_t age = (now - Last) / 256;
         return age >= 8 ? 0 : Hits >> unsigned(age);
     }
-    void Touch(uint64_t now) {
+
+    void Touch(uint64_t now)
+    {
         const unsigned score = Score(now);
         Hits = score < 255 ? score + 1 : 255;
         Last = now;

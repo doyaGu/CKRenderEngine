@@ -21,8 +21,7 @@ static CKDWORD CKFFShaderKeyVertexBlendMode(const CKFFShaderKeyVS &vs)
 
 static CKDWORD CKFFObjectUniformProgramKey(const CKFFShaderKeyVS &vs)
 {
-    return (vs.GetHasPositionT() ? 1u : 0u) |
-           (CKFFShaderKeyVertexBlendMode(vs) << 1);
+    return (vs.GetHasPositionT() ? 1u : 0u) | (CKFFShaderKeyVertexBlendMode(vs) << 1);
 }
 
 static CKBOOL CKFFShaderKeyLightingEnabled(const CKFFShaderKeyVS &vs)
@@ -49,9 +48,7 @@ static CKDWORD CKFFCurrentTextureMatrixUploadCount(
     return count;
 }
 
-static void CKFFInitUniformSink(CKFFUniformSink *sink,
-                                CKFFConstantSet *constants,
-                                CKBOOL emitStatic,
+static void CKFFInitUniformSink(CKFFUniformSink *sink, CKFFConstantSet *constants, CKBOOL emitStatic,
                                 CKBOOL emitObject)
 {
     if (!sink)
@@ -62,12 +59,10 @@ static void CKFFInitUniformSink(CKFFUniformSink *sink,
     sink->EmitObject = emitObject;
 }
 
-static void CKFFInitUniformEmissionContext(CKFFUniformEmissionContext *context,
-                                           CKFFUniformSink *sink,
+static void CKFFInitUniformEmissionContext(CKFFUniformEmissionContext *context, CKFFUniformSink *sink,
                                            const CKFFProgramContext *programContext,
                                            const CKFFTextureBindingSet *textures,
-                                           CKDWORD activeTextureCount,
-                                           CKBOOL polygonDepthBias,
+                                           CKDWORD activeTextureCount, CKBOOL polygonDepthBias,
                                            CKBOOL patternedLines)
 {
     if (!context)
@@ -86,27 +81,14 @@ static void CKFFInitUniformEmissionContext(CKFFUniformEmissionContext *context,
     context->PatternedLines = patternedLines;
 }
 
-CKFFUniformEmitter::CKFFUniformEmitter(CKFFStateStore &state,
-                                       const CKDrawStateCache &drawState,
-                                       const CKDWORD &shaderTargetFlags,
-                                       CKFFDrawProbes &probes)
-    : m_State(state),
-      m_DrawState(drawState),
-      m_ShaderTargetFlags(shaderTargetFlags),
-      m_Probes(probes),
-      m_ObjectUniformCacheValid(FALSE),
-      m_LastObjectConstantsIdentity(0),
-      m_LastObjectUniformRevision(0),
-      m_LastObjectProgramKey(0),
-      m_StaticUniformCacheValid(FALSE),
-      m_LastStaticConstantsIdentity(0),
-      m_LastStaticUniformRevision(0),
-      m_LastStaticTextureBindingHash(0),
-      m_LastStaticActiveTextureCount(0),
-      m_LastStaticPolygonDepthBias(FALSE),
-      m_LastStaticPatternedLines(FALSE)
-{
-}
+CKFFUniformEmitter::CKFFUniformEmitter(CKFFStateStore &state, const CKDrawStateCache &drawState,
+                                       const CKDWORD &shaderTargetFlags, CKFFDrawProbes &probes)
+    : m_State(state), m_DrawState(drawState), m_ShaderTargetFlags(shaderTargetFlags), m_Probes(probes),
+      m_ObjectUniformCacheValid(FALSE), m_LastObjectConstantsIdentity(0), m_LastObjectUniformRevision(0),
+      m_LastObjectProgramKey(0), m_StaticUniformCacheValid(FALSE), m_LastStaticConstantsIdentity(0),
+      m_LastStaticUniformRevision(0), m_LastStaticTextureBindingHash(0), m_LastStaticActiveTextureCount(0),
+      m_LastStaticPolygonDepthBias(FALSE), m_LastStaticPatternedLines(FALSE)
+{}
 
 void CKFFUniformEmitter::ResetCache()
 {
@@ -125,9 +107,8 @@ void CKFFUniformEmitter::ResetCache()
     m_LastStaticFragmentProgram = CKFFFragmentProgram();
 }
 
-CKBOOL CKFFUniformEmitter::Emit(CKFFUniformSink *sink, CKFFConstantBlock block,
-                                const void *data, CKDWORD count,
-                                CKDWORD vec4Count, CKBOOL objectUniform)
+CKBOOL CKFFUniformEmitter::Emit(CKFFUniformSink *sink, CKFFConstantBlock block, const void *data,
+                                CKDWORD count, CKDWORD vec4Count, CKBOOL objectUniform)
 {
     (void)count;
     if (!sink || !data || vec4Count == 0)
@@ -152,7 +133,8 @@ void CKFFUniformEmitter::EmitObjectMatrixUniforms(const CKFFUniformEmissionConte
 
     CKFFUniformSink *sink = context->Uniforms;
     const bool viewSpaceUniforms = true;
-    const bool vertexBlend = CKFFShaderKeyVertexBlendMode(context->ProgramContext->ShaderKey.VS) == CKFF_VERTEX_BLEND_NORMAL;
+    const bool vertexBlend =
+        CKFFShaderKeyVertexBlendMode(context->ProgramContext->ShaderKey.VS) == CKFF_VERTEX_BLEND_NORMAL;
     VxMatrix modelView;
     VxMatrix normalMatrix;
     VxMatrix viewNormalMatrix;
@@ -189,8 +171,7 @@ void CKFFUniformEmitter::EmitObjectMatrixUniforms(const CKFFUniformEmissionConte
             else
                 palette[i] = (i == 0) ? m_State.World : identity;
         }
-        Emit(sink, CKRST_BLOCK_VERTEX_BLEND_MATRICES, palette,
-             CKFF_VERTEX_BLEND_MATRIX_COUNT,
+        Emit(sink, CKRST_BLOCK_VERTEX_BLEND_MATRICES, palette, CKFF_VERTEX_BLEND_MATRIX_COUNT,
              CKFF_VERTEX_BLEND_MATRIX_COUNT * 4, TRUE);
     }
     const CKDWORD matrixCount = viewSpaceUniforms ? 4 : 2;
@@ -204,8 +185,7 @@ void CKFFUniformEmitter::EmitTextureMatrixUniforms(const CKFFUniformEmissionCont
     CKFFUniformSink *sink = context->Uniforms;
     const CKDWORD texMatrixCount = CKFFCurrentTextureMatrixUploadCount(context, m_State.StageStates);
     if (texMatrixCount > 0)
-        Emit(sink, CKRST_BLOCK_TEX_MATRICES, m_State.TexMatrix,
-             texMatrixCount, texMatrixCount * 4, FALSE);
+        Emit(sink, CKRST_BLOCK_TEX_MATRICES, m_State.TexMatrix, texMatrixCount, texMatrixCount * 4, FALSE);
 }
 
 void CKFFUniformEmitter::EmitStageAndFragmentProgramUniforms(const CKFFUniformEmissionContext *context)
@@ -222,18 +202,17 @@ void CKFFUniformEmitter::EmitStageAndFragmentProgramUniforms(const CKFFUniformEm
     if (activeTextureCount > CKFF_MAX_TEXTURE_STAGES)
         activeTextureCount = CKFF_MAX_TEXTURE_STAGES;
     for (CKDWORD stage = 0; stage < activeTextureCount; ++stage) {
-        CKFFPackBumpEnvUniform(m_State.StageStates[stage],
-                              &bumpEnv[stage * 2]);
+        CKFFPackBumpEnvUniform(m_State.StageStates[stage], &bumpEnv[stage * 2]);
         const CKFFTextureBinding &binding = context->Textures->Bindings[stage];
         const CKSamplerDesc &sampler = binding.Sampler;
         if (binding.Texture != 0)
             bumpEnv[stage * 2 + 1][3] = float(binding.ShaderState.Bits);
         CKFFPackColorARGB(sampler.BorderColor, borderColors[stage]);
     }
-    Emit(sink, CKRST_BLOCK_BUMP_ENV, bumpEnv,
-         CKFF_MAX_TEXTURE_STAGES * 2, CKFF_MAX_TEXTURE_STAGES * 2, FALSE);
-    Emit(sink, CKRST_BLOCK_BORDER_COLORS, borderColors,
-         CKFF_MAX_TEXTURE_STAGES, CKFF_MAX_TEXTURE_STAGES, FALSE);
+    Emit(sink, CKRST_BLOCK_BUMP_ENV, bumpEnv, CKFF_MAX_TEXTURE_STAGES * 2, CKFF_MAX_TEXTURE_STAGES * 2,
+         FALSE);
+    Emit(sink, CKRST_BLOCK_BORDER_COLORS, borderColors, CKFF_MAX_TEXTURE_STAGES, CKFF_MAX_TEXTURE_STAGES,
+         FALSE);
 
     // POSITIONT maps absolute pixels through this vector. The 3D shader also
     // consumes its scale for the internal point-fill corner offset, so keep it
@@ -256,32 +235,26 @@ void CKFFUniformEmitter::EmitStageAndFragmentProgramUniforms(const CKFFUniformEm
 
     CKFFStageParamsUniform stageParams;
     CKFFPackStageParams(m_State.StageStates, m_State.TextureHandles, m_State.TextureFlags,
-                        context->ActiveTextureCount, stageParams,
-                        m_State.StageStateSetMasks);
+                        context->ActiveTextureCount, stageParams, m_State.StageStateSetMasks);
     if (context->ProgramContext->ShaderKey.VS.GetPointSprite()) {
         // Expanded point sprites carry their own texcoords: bypass texgen,
         // texture matrices and projection, keep only the sampling flags.
-        for (CKDWORD stage = 0;
-             stage < context->ActiveTextureCount &&
-             stage < CKFF_MAX_TEXTURE_STAGES;
+        for (CKDWORD stage = 0; stage < context->ActiveTextureCount && stage < CKFF_MAX_TEXTURE_STAGES;
              ++stage) {
-            float *coord = stageParams.Values[
-                CKFFStageParamIndex(stage, CKFF_STAGE_PARAM_COORD)];
+            float *coord = stageParams.Values[CKFFStageParamIndex(stage, CKFF_STAGE_PARAM_COORD)];
             coord[0] = 0.0f;
             const CKDWORD samplingFlags =
-                (CKDWORD)coord[1] &
-                (CKFF_TTF_MIRRORONCE_MASK |
-                 CKFF_TTF_BUMP_UNORM);
+                (CKDWORD)coord[1] & (CKFF_TTF_MIRRORONCE_MASK | CKFF_TTF_BUMP_UNORM);
             coord[1] = (float)samplingFlags;
         }
     }
-    Emit(sink, CKRST_BLOCK_STAGE_PARAMS, stageParams.Values,
-         CKFF_STAGE_PARAM_VEC4_COUNT, CKFF_STAGE_PARAM_VEC4_COUNT, FALSE);
+    Emit(sink, CKRST_BLOCK_STAGE_PARAMS, stageParams.Values, CKFF_STAGE_PARAM_VEC4_COUNT,
+         CKFF_STAGE_PARAM_VEC4_COUNT, FALSE);
 
     CKFFFragmentProgramUniform ffProgram;
     CKFFPackFragmentProgram(context->ProgramContext->FragmentProgram, ffProgram);
-    Emit(sink, CKRST_BLOCK_FRAGMENT_PROGRAM, ffProgram.Values,
-         CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT, CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT, FALSE);
+    Emit(sink, CKRST_BLOCK_FRAGMENT_PROGRAM, ffProgram.Values, CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT,
+         CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT, FALSE);
 }
 
 void CKFFUniformEmitter::EmitClipPlaneUniforms(const CKFFUniformEmissionContext *context)
@@ -292,30 +265,26 @@ void CKFFUniformEmitter::EmitClipPlaneUniforms(const CKFFUniformEmissionContext 
     CKFFUniformSink *sink = context->Uniforms;
     CKFFClipPlaneUniform clip;
     const CKDWORD clipMask = m_DrawState.GetRenderState(VXRENDERSTATE_CLIPPING)
-        ? m_DrawState.GetRenderState(VXRENDERSTATE_CLIPPLANEENABLE) : 0;
+                                 ? m_DrawState.GetRenderState(VXRENDERSTATE_CLIPPLANEENABLE)
+                                 : 0;
     if (clipMask != 0) {
         CKFFPackClipPlaneUniforms(m_State.UserClipPlanes, clipMask, clip);
         Emit(sink, CKRST_BLOCK_CLIP_PLANES, clip.Planes, 6, 6, FALSE);
     } else {
         memset(&clip, 0, sizeof(clip));
     }
-    clip.Params[1] = m_DrawState.GetRenderState(VXRENDERSTATE_CLIPPING)
-        ? 1.0f : 0.0f;
+    clip.Params[1] = m_DrawState.GetRenderState(VXRENDERSTATE_CLIPPING) ? 1.0f : 0.0f;
     Emit(sink, CKRST_BLOCK_CLIP_PARAMS, clip.Params, 1, 1, FALSE);
 }
 
-void CKFFUniformEmitter::EmitPayloads(CKFFUniformSink *sink,
-                                      const CKFFProgramContext *programContext,
-                                      const CKFFTextureBindingSet *textures,
-                                      CKDWORD activeTextureCount,
-                                      CKBOOL polygonDepthBias,
-                                      CKBOOL patternedLines)
+void CKFFUniformEmitter::EmitPayloads(CKFFUniformSink *sink, const CKFFProgramContext *programContext,
+                                      const CKFFTextureBindingSet *textures, CKDWORD activeTextureCount,
+                                      CKBOOL polygonDepthBias, CKBOOL patternedLines)
 {
     if (!sink || !programContext)
         return;
     CKFFUniformEmissionContext context;
-    CKFFInitUniformEmissionContext(&context, sink, programContext, textures,
-                                   activeTextureCount,
+    CKFFInitUniformEmissionContext(&context, sink, programContext, textures, activeTextureCount,
                                    polygonDepthBias, patternedLines);
     const bool emitStatic = sink->EmitStatic;
     const bool emitObject = sink->EmitObject;
@@ -340,9 +309,8 @@ void CKFFUniformEmitter::EmitPayloads(CKFFUniformSink *sink,
     }
 
     float drawParams[CKFF_DRAW_PARAM_VEC4_COUNT][4];
-    CKDWORD drawParamCount = CKFFStateResolver::BuildDrawParams(m_State, m_DrawState,
-                                                                 drawParams, viewLights,
-                                                                 packed, &context);
+    CKDWORD drawParamCount =
+        CKFFStateResolver::BuildDrawParams(m_State, m_DrawState, drawParams, viewLights, packed, &context);
     if (drawParamCount > 0)
         Emit(sink, CKRST_BLOCK_DRAW_PARAMS, drawParams, drawParamCount, drawParamCount, FALSE);
 
@@ -353,40 +321,32 @@ void CKFFUniformEmitter::EmitPayloads(CKFFUniformSink *sink,
 CKBOOL CKFFUniformEmitter::UploadUniforms(CKFFConstantSet *constants,
                                           const CKFFProgramContext *programContext,
                                           const CKFFTextureBindingSet &textures,
-                                          uint64_t objectUniformRevision,
-                                          uint64_t staticUniformRevision,
-                                          CKBOOL polygonDepthBias,
-                                          CKBOOL patternedLines)
+                                          uint64_t objectUniformRevision, uint64_t staticUniformRevision,
+                                          CKBOOL polygonDepthBias, CKBOOL patternedLines)
 {
     if (!constants || !programContext)
         return FALSE;
-    const CKDWORD objectProgramKey =
-        CKFFObjectUniformProgramKey(programContext->ShaderKey.VS);
-    if (!m_ObjectUniformCacheValid ||
-        m_LastObjectConstantsIdentity != constants->Identity() ||
+    const CKDWORD objectProgramKey = CKFFObjectUniformProgramKey(programContext->ShaderKey.VS);
+    if (!m_ObjectUniformCacheValid || m_LastObjectConstantsIdentity != constants->Identity() ||
         m_LastObjectUniformRevision != objectUniformRevision ||
         m_LastObjectProgramKey != objectProgramKey) {
-        if (!UploadObjectUniforms(constants, programContext,
-                                  textures.ActiveStageCount))
+        if (!UploadObjectUniforms(constants, programContext, textures.ActiveStageCount))
             return FALSE;
         m_ObjectUniformCacheValid = TRUE;
         m_LastObjectConstantsIdentity = constants->Identity();
         m_LastObjectUniformRevision = objectUniformRevision;
         m_LastObjectProgramKey = objectProgramKey;
     }
-    if (m_StaticUniformCacheValid &&
-        m_LastStaticConstantsIdentity == constants->Identity() &&
+    if (m_StaticUniformCacheValid && m_LastStaticConstantsIdentity == constants->Identity() &&
         m_LastStaticUniformRevision == staticUniformRevision &&
         m_LastStaticTextureBindingHash == textures.Hash &&
         m_LastStaticActiveTextureCount == textures.ActiveStageCount &&
-        m_LastStaticPolygonDepthBias == polygonDepthBias &&
-        m_LastStaticPatternedLines == patternedLines &&
+        m_LastStaticPolygonDepthBias == polygonDepthBias && m_LastStaticPatternedLines == patternedLines &&
         m_LastStaticShaderKey == programContext->ShaderKey &&
         m_LastStaticFragmentProgram == programContext->FragmentProgram) {
         return TRUE;
     }
-    if (!UploadStaticUniforms(constants, programContext, textures,
-                              polygonDepthBias, patternedLines))
+    if (!UploadStaticUniforms(constants, programContext, textures, polygonDepthBias, patternedLines))
         return FALSE;
     m_StaticUniformCacheValid = TRUE;
     m_LastStaticConstantsIdentity = constants->Identity();
@@ -408,24 +368,21 @@ CKBOOL CKFFUniformEmitter::UploadObjectUniforms(CKFFConstantSet *constants,
         return FALSE;
     CKFFUniformSink sink;
     CKFFInitUniformSink(&sink, constants, FALSE, TRUE);
-    EmitPayloads(&sink, programContext, NULL, activeTextureCount,
-                 FALSE, FALSE);
+    EmitPayloads(&sink, programContext, NULL, activeTextureCount, FALSE, FALSE);
     return sink.Failed ? FALSE : TRUE;
 }
 
 CKBOOL CKFFUniformEmitter::UploadStaticUniforms(CKFFConstantSet *constants,
                                                 const CKFFProgramContext *programContext,
                                                 const CKFFTextureBindingSet &textures,
-                                                CKBOOL polygonDepthBias,
-                                                CKBOOL patternedLines)
+                                                CKBOOL polygonDepthBias, CKBOOL patternedLines)
 {
     if (!constants || !programContext)
         return FALSE;
     CKFFUniformSink sink;
     CKFFInitUniformSink(&sink, constants, TRUE, FALSE);
-    EmitPayloads(&sink, programContext, &textures,
-                 textures.ActiveStageCount,
-                 polygonDepthBias, patternedLines);
+    EmitPayloads(&sink, programContext, &textures, textures.ActiveStageCount, polygonDepthBias,
+                 patternedLines);
     return sink.Failed ? FALSE : TRUE;
 }
 

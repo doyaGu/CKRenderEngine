@@ -14,34 +14,20 @@
 #include <math.h>
 #include <string.h>
 
-
 CKFixedFunctionPipeline::CKFixedFunctionPipeline()
-    : m_Features(0),
-      m_MaxTextureBindings(0),
-      m_FrameNumber(0),
-      m_ShaderTargetFlags(0),
+    : m_Features(0), m_MaxTextureBindings(0), m_FrameNumber(0), m_ShaderTargetFlags(0),
       m_TextureBinder(m_State, m_ShaderTargetFlags, m_Probes),
-      m_UniformEmitter(m_State, m_State.DrawState,
-                       m_ShaderTargetFlags, m_Probes),
-      m_ObjectUniformRevision(1),
-      m_StaticUniformRevision(1),
-      m_DrawValidationCacheValid(FALSE),
-      m_DrawValidationCacheTopology(VX_TRIANGLELIST),
-      m_DrawValidationCacheFormatFlags(0),
-      m_DrawValidationCacheActiveTextureCount(0),
-      m_DrawValidationCacheApproximationMask(0),
-      m_VertexBufferProgramCacheValid(FALSE),
-      m_VertexBufferProgramCacheDPFlags(0),
-      m_VertexBufferProgramCacheFormatFlags(0),
-      m_VertexBufferProgramCacheActiveTextureCount(0),
-      m_SoftwareProgramCacheValid(FALSE),
-      m_SoftwareProgramCacheDPFlags(0),
-      m_SoftwareProgramCacheFormatFlags(0),
-      m_SoftwareProgramCacheActiveTextureCount(0),
-      m_SoftwareProgramCachePointSprite(FALSE),
-      m_LastDrawRejectReason(CKFF_DRAW_REJECT_NONE),
-      m_LastDrawApproximationMask(0),
-      m_FrameDrawRejected(FALSE) {
+      m_UniformEmitter(m_State, m_State.DrawState, m_ShaderTargetFlags, m_Probes),
+      m_ObjectUniformRevision(1), m_StaticUniformRevision(1), m_DrawValidationCacheValid(FALSE),
+      m_DrawValidationCacheTopology(VX_TRIANGLELIST), m_DrawValidationCacheFormatFlags(0),
+      m_DrawValidationCacheActiveTextureCount(0), m_DrawValidationCacheApproximationMask(0),
+      m_VertexBufferProgramCacheValid(FALSE), m_VertexBufferProgramCacheDPFlags(0),
+      m_VertexBufferProgramCacheFormatFlags(0), m_VertexBufferProgramCacheActiveTextureCount(0),
+      m_SoftwareProgramCacheValid(FALSE), m_SoftwareProgramCacheDPFlags(0),
+      m_SoftwareProgramCacheFormatFlags(0), m_SoftwareProgramCacheActiveTextureCount(0),
+      m_SoftwareProgramCachePointSprite(FALSE), m_LastDrawRejectReason(CKFF_DRAW_REJECT_NONE),
+      m_LastDrawApproximationMask(0), m_FrameDrawRejected(FALSE)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     memset(m_DrawRejectCounts, 0, sizeof(m_DrawRejectCounts));
     memset(m_DrawApproximationCounts, 0, sizeof(m_DrawApproximationCounts));
@@ -54,25 +40,23 @@ CKFixedFunctionPipeline::CKFixedFunctionPipeline()
     m_State.Reset();
     memset(&m_Probes.Stats, 0, sizeof(m_Probes.Stats));
     CKFFInitPreparedState(&m_VertexBufferProgramCache.PreparedState);
-    CKFFInitProgramContext(&m_VertexBufferProgramCache.ProgramContext,
-                           CKFFShaderKey(), CKFFFragmentProgram(),
-                           CKFFSamplerLayoutPlan());
+    CKFFInitProgramContext(&m_VertexBufferProgramCache.ProgramContext, CKFFShaderKey(),
+                           CKFFFragmentProgram(), CKFFSamplerLayoutPlan());
     memset(m_SoftwareProgramCacheTexcoordComponentCounts, 0,
            sizeof(m_SoftwareProgramCacheTexcoordComponentCounts));
     CKFFInitPreparedState(&m_SoftwareProgramCache.PreparedState);
-    CKFFInitProgramContext(&m_SoftwareProgramCache.ProgramContext,
-                           CKFFShaderKey(), CKFFFragmentProgram(),
+    CKFFInitProgramContext(&m_SoftwareProgramCache.ProgramContext, CKFFShaderKey(), CKFFFragmentProgram(),
                            CKFFSamplerLayoutPlan());
 }
 
-CKFixedFunctionPipeline::~CKFixedFunctionPipeline() {
+CKFixedFunctionPipeline::~CKFixedFunctionPipeline()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     Shutdown();
 }
 
-bool CKFixedFunctionPipeline::Init(uint64_t features,
-                                   CKDWORD maxTextureBindings,
-                                   CKDWORD shaderTargetFlags) {
+bool CKFixedFunctionPipeline::Init(uint64_t features, CKDWORD maxTextureBindings, CKDWORD shaderTargetFlags)
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (Shutdown() != CK_OK)
         return false;
@@ -102,7 +86,8 @@ bool CKFixedFunctionPipeline::Init(uint64_t features,
     return true;
 }
 
-CKERROR CKFixedFunctionPipeline::Shutdown() {
+CKERROR CKFixedFunctionPipeline::Shutdown()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     m_TransientGeometry.Clear();
     m_ShaderTargetFlags = 0;
@@ -115,18 +100,24 @@ CKERROR CKFixedFunctionPipeline::Shutdown() {
 const char *CKFFDrawRejectReasonName(CKFFDrawRejectReason reason)
 {
     switch (reason) {
-    case CKFF_DRAW_REJECT_INVALID_INPUT: return "invalid-input";
-    case CKFF_DRAW_REJECT_PREPARE_FAILED: return "prepare-failed";
-    case CKFF_DRAW_REJECT_PROGRAM_MISSING: return "program-missing";
-    case CKFF_DRAW_REJECT_TEXTURE_OP: return "texture-operation";
-    case CKFF_DRAW_REJECT_STATE_VALUE: return "state-value";
-    case CKFF_DRAW_REJECT_BACKEND_ERROR: return "backend-error";
-    default: return "none";
+    case CKFF_DRAW_REJECT_INVALID_INPUT:
+        return "invalid-input";
+    case CKFF_DRAW_REJECT_PREPARE_FAILED:
+        return "prepare-failed";
+    case CKFF_DRAW_REJECT_PROGRAM_MISSING:
+        return "program-missing";
+    case CKFF_DRAW_REJECT_TEXTURE_OP:
+        return "texture-operation";
+    case CKFF_DRAW_REJECT_STATE_VALUE:
+        return "state-value";
+    case CKFF_DRAW_REJECT_BACKEND_ERROR:
+        return "backend-error";
+    default:
+        return "none";
     }
 }
 
-static CKFFDrawRejectReason CKFFProgramPrepareRejectReason(
-    CKFFProgramPrepareStatus status)
+static CKFFDrawRejectReason CKFFProgramPrepareRejectReason(CKFFProgramPrepareStatus status)
 {
     switch (status) {
     case CKFF_PROGRAM_PREPARE_PROGRAM_MISSING:
@@ -152,31 +143,27 @@ static CKBOOL CKFFValidTextureArgument(CKDWORD value)
 
 static CKBOOL CKFFValidDrawStateValues(const CKDrawStateCache &drawState)
 {
-    if (!CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_FILLMODE),
-                          VXFILL_POINT, VXFILL_SOLID) ||
-        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_SHADEMODE),
-                          VXSHADE_FLAT, VXSHADE_GOURAUD) ||
-        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_CULLMODE),
-                          VXCULL_NONE, VXCULL_CCW)) {
+    if (!CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_FILLMODE), VXFILL_POINT, VXFILL_SOLID) ||
+        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_SHADEMODE), VXSHADE_FLAT,
+                          VXSHADE_GOURAUD) ||
+        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_CULLMODE), VXCULL_NONE, VXCULL_CCW)) {
         return FALSE;
     }
     if (drawState.GetRenderState(VXRENDERSTATE_ZENABLE) &&
-        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_ZFUNC),
-                          VXCMP_NEVER, VXCMP_ALWAYS)) {
+        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_ZFUNC), VXCMP_NEVER, VXCMP_ALWAYS)) {
         return FALSE;
     }
     if (drawState.GetRenderState(VXRENDERSTATE_ALPHATESTENABLE) &&
-        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_ALPHAFUNC),
-                          VXCMP_NEVER, VXCMP_ALWAYS)) {
+        !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_ALPHAFUNC), VXCMP_NEVER, VXCMP_ALWAYS)) {
         return FALSE;
     }
     if (drawState.GetRenderState(VXRENDERSTATE_ALPHABLENDENABLE) &&
-        (!CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_SRCBLEND),
-                           VXBLEND_ZERO, VXBLEND_BOTHINVSRCALPHA) ||
-         !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_DESTBLEND),
-                           VXBLEND_ZERO, VXBLEND_SRCALPHASAT) ||
-         !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_BLENDOP),
-                           VXBLENDOP_ADD, VXBLENDOP_MAX))) {
+        (!CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_SRCBLEND), VXBLEND_ZERO,
+                           VXBLEND_BOTHINVSRCALPHA) ||
+         !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_DESTBLEND), VXBLEND_ZERO,
+                           VXBLEND_SRCALPHASAT) ||
+         !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_BLENDOP), VXBLENDOP_ADD,
+                           VXBLENDOP_MAX))) {
         return FALSE;
     }
     if (drawState.GetRenderState(VXRENDERSTATE_FOGENABLE) &&
@@ -185,20 +172,20 @@ static CKBOOL CKFFValidDrawStateValues(const CKDrawStateCache &drawState)
         return FALSE;
     }
     if (drawState.GetRenderState(VXRENDERSTATE_STENCILENABLE)) {
-        if (!CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILFUNC),
-                              VXCMP_NEVER, VXCMP_ALWAYS) ||
-            !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILFAIL),
-                              VXSTENCILOP_KEEP, VXSTENCILOP_DECR) ||
-            !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILZFAIL),
-                              VXSTENCILOP_KEEP, VXSTENCILOP_DECR) ||
-            !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILPASS),
-                              VXSTENCILOP_KEEP, VXSTENCILOP_DECR)) {
+        if (!CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILFUNC), VXCMP_NEVER,
+                              VXCMP_ALWAYS) ||
+            !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILFAIL), VXSTENCILOP_KEEP,
+                              VXSTENCILOP_DECR) ||
+            !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILZFAIL), VXSTENCILOP_KEEP,
+                              VXSTENCILOP_DECR) ||
+            !CKFFValueInRange(drawState.GetRenderState(VXRENDERSTATE_STENCILPASS), VXSTENCILOP_KEEP,
+                              VXSTENCILOP_DECR)) {
             return FALSE;
         }
     }
     for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
-        if ((drawState.GetRenderState(
-                 (VXRENDERSTATETYPE)(VXRENDERSTATE_WRAP0 + stage)) & ~VXWRAP_MASK) != 0) {
+        if ((drawState.GetRenderState((VXRENDERSTATETYPE)(VXRENDERSTATE_WRAP0 + stage)) & ~VXWRAP_MASK) !=
+            0) {
             return FALSE;
         }
     }
@@ -219,33 +206,23 @@ static CKBOOL CKFFValidTextureStageValues(const CKDWORD *stageState)
     if (texcoordIndex >= CKFF_MAX_TEXTURE_STAGES || texgen > CKFF_TEXGEN_SPHEREMAP)
         return FALSE;
 
-    const CKDWORD addressStates[4] = {
-        stageState[CKRST_TSS_ADDRESS],
-        stageState[CKRST_TSS_ADDRESSU],
-        stageState[CKRST_TSS_ADDRESSV],
-        stageState[CKRST_TSS_ADDRESW]
-    };
+    const CKDWORD addressStates[4] = {stageState[CKRST_TSS_ADDRESS], stageState[CKRST_TSS_ADDRESSU],
+                                      stageState[CKRST_TSS_ADDRESSV], stageState[CKRST_TSS_ADDRESW]};
     for (int i = 0; i < 4; ++i) {
         if (addressStates[i] != 0 &&
-            !CKFFValueInRange(addressStates[i], VXTEXTURE_ADDRESSWRAP,
-                              VXTEXTURE_ADDRESSMIRRORONCE)) {
+            !CKFFValueInRange(addressStates[i], VXTEXTURE_ADDRESSWRAP, VXTEXTURE_ADDRESSMIRRORONCE)) {
             return FALSE;
         }
     }
-    const CKDWORD filters[2] = {
-        stageState[CKRST_TSS_MINFILTER],
-        stageState[CKRST_TSS_MAGFILTER]
-    };
+    const CKDWORD filters[2] = {stageState[CKRST_TSS_MINFILTER], stageState[CKRST_TSS_MAGFILTER]};
     for (int i = 0; i < 2; ++i) {
         if (filters[i] != 0 &&
-            !CKFFValueInRange(filters[i], VXTEXTUREFILTER_NEAREST,
-                              VXTEXTUREFILTER_ANISOTROPIC)) {
+            !CKFFValueInRange(filters[i], VXTEXTUREFILTER_NEAREST, VXTEXTUREFILTER_ANISOTROPIC)) {
             return FALSE;
         }
     }
     const CKDWORD compareFunc = stageState[CKRST_TSS_COMPAREFUNC];
-    return compareFunc == CKRST_COMPARE_NONE ||
-           CKFFValueInRange(compareFunc, VXCMP_NEVER, VXCMP_ALWAYS);
+    return compareFunc == CKRST_COMPARE_NONE || CKFFValueInRange(compareFunc, VXCMP_NEVER, VXCMP_ALWAYS);
 }
 
 static float CKFFResolveConstantPointSize(const CKDrawStateCache &drawState)
@@ -253,22 +230,19 @@ static float CKFFResolveConstantPointSize(const CKDrawStateCache &drawState)
     return CKTransientGeometry::ComputePointSpriteSizeForDistance(
         CKFFReadFloatRenderState(drawState, VXRENDERSTATE_POINTSIZE, 1.0f),
         CKFFReadFloatRenderState(drawState, VXRENDERSTATE_POINTSIZE_MIN, 1.0f),
-        CKFFReadFloatRenderState(drawState, VXRENDERSTATE_POINTSIZE_MAX, 64.0f),
-        FALSE, 1.0f, 0.0f, 0.0f, 0.0f);
+        CKFFReadFloatRenderState(drawState, VXRENDERSTATE_POINTSIZE_MAX, 64.0f), FALSE, 1.0f, 0.0f, 0.0f,
+        0.0f);
 }
 
-static bool CKFFUsesLineRasterization(VXPRIMITIVETYPE topology,
-                                     const CKDrawStateCache &drawState)
+static bool CKFFUsesLineRasterization(VXPRIMITIVETYPE topology, const CKDrawStateCache &drawState)
 {
     if (topology == VX_LINELIST || topology == VX_LINESTRIP)
         return true;
-    return (topology == VX_TRIANGLELIST || topology == VX_TRIANGLESTRIP ||
-            topology == VX_TRIANGLEFAN) &&
+    return (topology == VX_TRIANGLELIST || topology == VX_TRIANGLESTRIP || topology == VX_TRIANGLEFAN) &&
            drawState.GetRenderState(VXRENDERSTATE_FILLMODE) == VXFILL_WIREFRAME;
 }
 
-static bool CKFFUsesEdgeAntialiasedLines(
-    VXPRIMITIVETYPE topology, const CKDrawStateCache &drawState)
+static bool CKFFUsesEdgeAntialiasedLines(VXPRIMITIVETYPE topology, const CKDrawStateCache &drawState)
 {
     // D3D8 defines EDGEANTIALIAS only for explicit line primitives. Drawing
     // triangles or points with the state enabled is explicitly undefined.
@@ -278,27 +252,22 @@ static bool CKFFUsesEdgeAntialiasedLines(
 
 static bool CKFFUsesPolygonDepthBias(VXPRIMITIVETYPE topology)
 {
-    return topology == VX_TRIANGLELIST || topology == VX_TRIANGLESTRIP ||
-           topology == VX_TRIANGLEFAN;
+    return topology == VX_TRIANGLELIST || topology == VX_TRIANGLESTRIP || topology == VX_TRIANGLEFAN;
 }
 
-static bool CKFFLinePatternSuppressesDraw(VXPRIMITIVETYPE topology,
-                                         const CKDrawStateCache &drawState)
+static bool CKFFLinePatternSuppressesDraw(VXPRIMITIVETYPE topology, const CKDrawStateCache &drawState)
 {
     const CKDWORD packed = drawState.GetRenderState(VXRENDERSTATE_LINEPATTERN);
     // D3DLINEPATTERN packs wRepeatFactor in the low word and wLinePattern
     // in the high word. A zero DWORD is the disabled/default state.
-    return packed != 0 && (packed >> 16) == 0 &&
-           CKFFUsesLineRasterization(topology, drawState);
+    return packed != 0 && (packed >> 16) == 0 && CKFFUsesLineRasterization(topology, drawState);
 }
 
-static bool CKFFUsesPatternedLines(VXPRIMITIVETYPE topology,
-                                   const CKDrawStateCache &drawState)
+static bool CKFFUsesPatternedLines(VXPRIMITIVETYPE topology, const CKDrawStateCache &drawState)
 {
     if (!CKFFUsesLineRasterization(topology, drawState))
         return false;
-    const CKDWORD packed =
-        drawState.GetRenderState(VXRENDERSTATE_LINEPATTERN);
+    const CKDWORD packed = drawState.GetRenderState(VXRENDERSTATE_LINEPATTERN);
     const CKDWORD pattern = packed >> 16;
     return packed != 0 && pattern != 0 && pattern != 0xffffu;
 }
@@ -306,32 +275,58 @@ static bool CKFFUsesPatternedLines(VXPRIMITIVETYPE topology,
 const char *CKFFDrawApproximationName(CKRST_DIAGNOSTIC code)
 {
     switch (code) {
-    case CKRST_DIAG_APPROX_FILLMODE_POINT: return "fillmode-point";
-    case CKRST_DIAG_APPROX_STENCIL_WRITE_MASK: return "stencil-write-mask";
-    case CKRST_DIAG_IGNORE_WRAP: return "texture-wrap";
-    case CKRST_DIAG_IGNORE_CLIPPING_OFF: return "clipping-off";
-    case CKRST_DIAG_APPROX_VERTEX_BLEND_PALETTE: return "vertex-blend-palette";
-    case CKRST_DIAG_APPROX_VERTEX_BLEND_WEIGHTS: return "vertex-blend-weights";
-    case CKRST_DIAG_APPROX_VERTEX_BLEND_TWEEN: return "vertex-tween-streams";
-    case CKRST_DIAG_APPROX_POINT_SIZE: return "point-size";
-    case CKRST_DIAG_APPROX_ZBIAS: return "z-bias";
-    case CKRST_DIAG_IGNORE_ANTIALIAS: return "edge-antialias";
-    case CKRST_DIAG_IGNORE_DITHER: return "dither";
-    case CKRST_DIAG_IGNORE_LINEPATTERN: return "line-pattern";
-    case CKRST_DIAG_IGNORE_TEXTUREPERSPECTIVE_OFF: return "texture-perspective-off";
-    case CKRST_DIAG_IGNORE_SOFTWAREVPROCESSING: return "software-vertex-processing";
-    case CKRST_DIAG_APPROX_TEXTURE_OP: return "texture-operation";
-    case CKRST_DIAG_APPROX_ALPHA_BUMP_OP: return "alpha-bump-op";
-    case CKRST_DIAG_APPROX_BUMP_TEXTURE_FLAGS: return "bump-texture-format";
-    case CKRST_DIAG_APPROX_MIRROR_ONCE: return "mirror-once";
-    case CKRST_DIAG_APPROX_BORDER_COLOR: return "border-color-palette";
-    case CKRST_DIAG_IGNORE_SAMPLER_LOD: return "sampler-lod-control";
-    case CKRST_DIAG_APPROX_ANISOTROPY: return "anisotropy-level";
-    case CKRST_DIAG_IGNORE_COMPAREFUNC: return "depth-compare";
-    case CKRST_DIAG_APPROX_STAGEBLEND: return "stage-blend";
-    case CKRST_DIAG_APPROX_COMPAREFUNC_FILTER: return "filtered-depth-compare";
-    case CKRST_DIAG_APPROX_SAMPLER_SLOTS: return "sampler-slots";
-    default: return "none";
+    case CKRST_DIAG_APPROX_FILLMODE_POINT:
+        return "fillmode-point";
+    case CKRST_DIAG_APPROX_STENCIL_WRITE_MASK:
+        return "stencil-write-mask";
+    case CKRST_DIAG_IGNORE_WRAP:
+        return "texture-wrap";
+    case CKRST_DIAG_IGNORE_CLIPPING_OFF:
+        return "clipping-off";
+    case CKRST_DIAG_APPROX_VERTEX_BLEND_PALETTE:
+        return "vertex-blend-palette";
+    case CKRST_DIAG_APPROX_VERTEX_BLEND_WEIGHTS:
+        return "vertex-blend-weights";
+    case CKRST_DIAG_APPROX_VERTEX_BLEND_TWEEN:
+        return "vertex-tween-streams";
+    case CKRST_DIAG_APPROX_POINT_SIZE:
+        return "point-size";
+    case CKRST_DIAG_APPROX_ZBIAS:
+        return "z-bias";
+    case CKRST_DIAG_IGNORE_ANTIALIAS:
+        return "edge-antialias";
+    case CKRST_DIAG_IGNORE_DITHER:
+        return "dither";
+    case CKRST_DIAG_IGNORE_LINEPATTERN:
+        return "line-pattern";
+    case CKRST_DIAG_IGNORE_TEXTUREPERSPECTIVE_OFF:
+        return "texture-perspective-off";
+    case CKRST_DIAG_IGNORE_SOFTWAREVPROCESSING:
+        return "software-vertex-processing";
+    case CKRST_DIAG_APPROX_TEXTURE_OP:
+        return "texture-operation";
+    case CKRST_DIAG_APPROX_ALPHA_BUMP_OP:
+        return "alpha-bump-op";
+    case CKRST_DIAG_APPROX_BUMP_TEXTURE_FLAGS:
+        return "bump-texture-format";
+    case CKRST_DIAG_APPROX_MIRROR_ONCE:
+        return "mirror-once";
+    case CKRST_DIAG_APPROX_BORDER_COLOR:
+        return "border-color-palette";
+    case CKRST_DIAG_IGNORE_SAMPLER_LOD:
+        return "sampler-lod-control";
+    case CKRST_DIAG_APPROX_ANISOTROPY:
+        return "anisotropy-level";
+    case CKRST_DIAG_IGNORE_COMPAREFUNC:
+        return "depth-compare";
+    case CKRST_DIAG_APPROX_STAGEBLEND:
+        return "stage-blend";
+    case CKRST_DIAG_APPROX_COMPAREFUNC_FILTER:
+        return "filtered-depth-compare";
+    case CKRST_DIAG_APPROX_SAMPLER_SLOTS:
+        return "sampler-slots";
+    default:
+        return "none";
     }
 }
 
@@ -347,16 +342,15 @@ void CKFixedFunctionPipeline::RecordDrawApproximation(CKRST_DIAGNOSTIC code)
     CKDWORD &count = m_DrawApproximationCounts[code];
     ++count;
     if (count == 1) {
-        CK_LOG_FMT("FFPApprox", "draw approximated: %s code=%u",
-                   CKFFDrawApproximationName(code), (unsigned)code);
+        CK_LOG_FMT("FFPApprox", "draw approximated: %s code=%u", CKFFDrawApproximationName(code),
+                   (unsigned)code);
     }
 }
 
 void CKFixedFunctionPipeline::ResolveStencilWrite(CKDWORD *effectiveWriteMask) const
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    *effectiveWriteMask =
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_STENCILWRITEMASK) & 0xffu;
+    *effectiveWriteMask = m_State.DrawState.GetRenderState(VXRENDERSTATE_STENCILWRITEMASK) & 0xffu;
 }
 
 static CKDWORD CKFFFormatTexcoordCount(CKDWORD formatFlags)
@@ -379,26 +373,22 @@ CKBOOL CKFixedFunctionPipeline::RecordDrawReject(CKFFDrawRejectReason reason)
         CKDWORD &count = m_DrawRejectCounts[reason];
         ++count;
         if (count == 1) {
-            CK_LOG_FMT("FFPReject", "draw rejected: reason=%s code=%u",
-                       CKFFDrawRejectReasonName(reason), (unsigned)reason);
+            CK_LOG_FMT("FFPReject", "draw rejected: reason=%s code=%u", CKFFDrawRejectReasonName(reason),
+                       (unsigned)reason);
         }
     }
     return FALSE;
 }
 
-CKBOOL CKFixedFunctionPipeline::ValidateDrawState(VXPRIMITIVETYPE topology,
-                                                   CKDWORD formatFlags,
-                                                   CKDWORD activeTextureCount)
+CKBOOL CKFixedFunctionPipeline::ValidateDrawState(VXPRIMITIVETYPE topology, CKDWORD formatFlags,
+                                                  CKDWORD activeTextureCount)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    if (m_DrawValidationCacheValid &&
-        m_DrawValidationCacheTopology == topology &&
+    if (m_DrawValidationCacheValid && m_DrawValidationCacheTopology == topology &&
         m_DrawValidationCacheFormatFlags == formatFlags &&
         m_DrawValidationCacheActiveTextureCount == activeTextureCount) {
         uint64_t approximationMask = m_DrawValidationCacheApproximationMask;
-        for (unsigned i = 0;
-             approximationMask != 0 && i < CKRST_DIAG_COUNT;
-             ++i, approximationMask >>= 1) {
+        for (unsigned i = 0; approximationMask != 0 && i < CKRST_DIAG_COUNT; ++i, approximationMask >>= 1) {
             if ((approximationMask & 1ull) != 0)
                 RecordDrawApproximation((CKRST_DIAGNOSTIC)i);
         }
@@ -412,8 +402,7 @@ CKBOOL CKFixedFunctionPipeline::ValidateDrawState(VXPRIMITIVETYPE topology,
 
     const CKFFVertexBlendState vertexBlend = CKFFResolveVertexBlendState(
         m_State.DrawState.GetRenderState(VXRENDERSTATE_VERTEXBLEND),
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0,
-        formatFlags);
+        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0, formatFlags);
     if (!vertexBlend.Supported) {
         switch (vertexBlend.UnsupportedReason) {
         case CKFF_VERTEX_BLEND_UNSUPPORTED_INVALID_MODE:
@@ -433,12 +422,10 @@ CKBOOL CKFixedFunctionPipeline::ValidateDrawState(VXPRIMITIVETYPE topology,
     for (CKDWORD stage = 0; stage < activeTextureCount; ++stage) {
         const uint64_t stateSetMask = m_State.StageStateSetMasks[stage];
         const CKBOOL textureBound = m_State.TextureHandles[stage] != 0;
-        const CKDWORD colorOp = CKFFResolveStageColorOp(
-            m_State.StageStates[stage], TRUE, textureBound);
+        const CKDWORD colorOp = CKFFResolveStageColorOp(m_State.StageStates[stage], TRUE, textureBound);
         if (colorOp == CKRST_TOP_DISABLE)
             break;
-        const CKDWORD alphaOp = CKFFResolveStageAlphaOp(
-            m_State.StageStates[stage], TRUE, textureBound);
+        const CKDWORD alphaOp = CKFFResolveStageAlphaOp(m_State.StageStates[stage], TRUE, textureBound);
         if ((stateSetMask & (1ull << CKRST_TSS_STAGEBLEND)) != 0) {
             CKDWORD ignoredOp = 0;
             CKDWORD ignoredArg1 = 0;
@@ -446,24 +433,21 @@ CKBOOL CKFixedFunctionPipeline::ValidateDrawState(VXPRIMITIVETYPE topology,
             CKDWORD ignoredAlphaOp = 0;
             CKDWORD ignoredAlphaArg1 = 0;
             CKDWORD ignoredAlphaArg2 = 0;
-            if (!CKFFStageBlendToTextureOps(
-                m_State.StageStates[stage][CKRST_TSS_STAGEBLEND],
-                ignoredOp, ignoredArg1, ignoredArg2,
-                ignoredAlphaOp, ignoredAlphaArg1, ignoredAlphaArg2))
+            if (!CKFFStageBlendToTextureOps(m_State.StageStates[stage][CKRST_TSS_STAGEBLEND], ignoredOp,
+                                            ignoredArg1, ignoredArg2, ignoredAlphaOp, ignoredAlphaArg1,
+                                            ignoredAlphaArg2))
                 return RecordDrawReject(CKFF_DRAW_REJECT_STATE_VALUE);
         }
         // Unknown operation values are invalid parameters, not approximations.
         if (CKFFClassifyTextureOpCoverage(colorOp) != CKFF_COVERAGE_EXACT)
             return RecordDrawReject(CKFF_DRAW_REJECT_TEXTURE_OP);
-        const CKBOOL alphaBumpOp = alphaOp == CKRST_TOP_BUMPENVMAP ||
-                                   alphaOp == CKRST_TOP_BUMPENVMAPLUMINANCE;
-        if (alphaBumpOp ||
-            CKFFClassifyTextureOpCoverage(alphaOp) != CKFF_COVERAGE_EXACT) {
+        const CKBOOL alphaBumpOp =
+            alphaOp == CKRST_TOP_BUMPENVMAP || alphaOp == CKRST_TOP_BUMPENVMAPLUMINANCE;
+        if (alphaBumpOp || CKFFClassifyTextureOpCoverage(alphaOp) != CKFF_COVERAGE_EXACT) {
             // Bump operations are defined only for the color channel.
             return RecordDrawReject(CKFF_DRAW_REJECT_TEXTURE_OP);
         }
-        if (((colorOp == CKRST_TOP_BUMPENVMAP ||
-              colorOp == CKRST_TOP_BUMPENVMAPLUMINANCE) &&
+        if (((colorOp == CKRST_TOP_BUMPENVMAP || colorOp == CKRST_TOP_BUMPENVMAPLUMINANCE) &&
              (m_State.TextureFlags[stage] & CKRST_TEXTURE_BUMPDUDV) == 0) ||
             (colorOp == CKRST_TOP_BUMPENVMAPLUMINANCE &&
              (m_State.TextureFlags[stage] & CKRST_TEXTURE_BUMPLUMINANCE) == 0)) {
@@ -473,21 +457,16 @@ CKBOOL CKFixedFunctionPipeline::ValidateDrawState(VXPRIMITIVETYPE topology,
         }
         CKFFShaderKeyFSStage shaderStage = {};
         shaderStage.ColorOp = colorOp;
-        shaderStage.ColorArg0 = CKFFResolveStageColorArg0(
-            m_State.StageStates[stage], stateSetMask);
-        shaderStage.ColorArg1 = CKFFResolveStageColorArg1(
-            m_State.StageStates[stage], textureBound, stateSetMask);
-        shaderStage.ColorArg2 = CKFFResolveStageColorArg2(
-            m_State.StageStates[stage], stateSetMask);
+        shaderStage.ColorArg0 = CKFFResolveStageColorArg0(m_State.StageStates[stage], stateSetMask);
+        shaderStage.ColorArg1 =
+            CKFFResolveStageColorArg1(m_State.StageStates[stage], textureBound, stateSetMask);
+        shaderStage.ColorArg2 = CKFFResolveStageColorArg2(m_State.StageStates[stage], stateSetMask);
         shaderStage.AlphaOp = alphaOp;
-        shaderStage.AlphaArg0 = CKFFResolveStageAlphaArg0(
-            m_State.StageStates[stage], stateSetMask);
-        shaderStage.AlphaArg1 = CKFFResolveStageAlphaArg1(
-            m_State.StageStates[stage], textureBound, stateSetMask);
-        shaderStage.AlphaArg2 = CKFFResolveStageAlphaArg2(
-            m_State.StageStates[stage], stateSetMask);
-        const CKDWORD resultArg = CKFFResolveStageResultArg(
-            m_State.StageStates[stage], stateSetMask);
+        shaderStage.AlphaArg0 = CKFFResolveStageAlphaArg0(m_State.StageStates[stage], stateSetMask);
+        shaderStage.AlphaArg1 =
+            CKFFResolveStageAlphaArg1(m_State.StageStates[stage], textureBound, stateSetMask);
+        shaderStage.AlphaArg2 = CKFFResolveStageAlphaArg2(m_State.StageStates[stage], stateSetMask);
+        const CKDWORD resultArg = CKFFResolveStageResultArg(m_State.StageStates[stage], stateSetMask);
         if (!CKFFValidTextureArgument(shaderStage.ColorArg0) ||
             !CKFFValidTextureArgument(shaderStage.ColorArg1) ||
             !CKFFValidTextureArgument(shaderStage.ColorArg2) ||
@@ -497,11 +476,9 @@ CKBOOL CKFixedFunctionPipeline::ValidateDrawState(VXPRIMITIVETYPE topology,
             (resultArg != CKRST_TA_CURRENT && resultArg != CKRST_TA_TEMP)) {
             return RecordDrawReject(CKFF_DRAW_REJECT_STATE_VALUE);
         }
-        const CKBOOL samplesTexture = textureBound &&
-            CKFFShaderKeyStageUsesTexture(
-                shaderStage, previousColorOp, previousAlphaOp);
-        if (samplesTexture &&
-            !CKFFValidTextureStageValues(m_State.StageStates[stage]))
+        const CKBOOL samplesTexture =
+            textureBound && CKFFShaderKeyStageUsesTexture(shaderStage, previousColorOp, previousAlphaOp);
+        if (samplesTexture && !CKFFValidTextureStageValues(m_State.StageStates[stage]))
             return RecordDrawReject(CKFF_DRAW_REJECT_STATE_VALUE);
         previousColorOp = colorOp;
         previousAlphaOp = shaderStage.AlphaOp;
@@ -518,8 +495,8 @@ CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferWrap(CKDWORD texcoordCount) con
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     for (CKDWORD stage = 0; stage < texcoordCount && stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
-        if ((m_State.DrawState.GetRenderState(
-                 (VXRENDERSTATETYPE)(VXRENDERSTATE_WRAP0 + stage)) & VXWRAP_MASK) != 0)
+        if ((m_State.DrawState.GetRenderState((VXRENDERSTATETYPE)(VXRENDERSTATE_WRAP0 + stage)) &
+             VXWRAP_MASK) != 0)
             return TRUE;
     }
     return FALSE;
@@ -531,18 +508,16 @@ CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferPointExpansion(CKDWORD dpFlags)
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSPRITEENABLE) ||
            m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSCALEENABLE) ||
-           (dpFlags & CKRST_DP_PSIZE) != 0 ||
-           CKFFResolveConstantPointSize(m_State.DrawState) != 1.0f;
+           (dpFlags & CKRST_DP_PSIZE) != 0 || CKFFResolveConstantPointSize(m_State.DrawState) != 1.0f;
 }
 
-CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferPointFillExpansion(
-    VXPRIMITIVETYPE type, CKDWORD dpFlags) const
+CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferPointFillExpansion(VXPRIMITIVETYPE type,
+                                                                    CKDWORD dpFlags) const
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (m_State.DrawState.GetRenderState(VXRENDERSTATE_FILLMODE) != VXFILL_POINT)
         return FALSE;
-    if (type != VX_TRIANGLELIST && type != VX_TRIANGLESTRIP &&
-        type != VX_TRIANGLEFAN)
+    if (type != VX_TRIANGLELIST && type != VX_TRIANGLESTRIP && type != VX_TRIANGLEFAN)
         return FALSE;
     return type != VX_TRIANGLELIST ||
            m_State.DrawState.GetRenderState(VXRENDERSTATE_CULLMODE) != VXCULL_NONE ||
@@ -552,29 +527,24 @@ CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferPointFillExpansion(
            (dpFlags & CKRST_DP_PSIZE) != 0;
 }
 
-CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferLinePattern(
-    VXPRIMITIVETYPE type) const
+CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferLinePattern(VXPRIMITIVETYPE type) const
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return CKFFUsesPatternedLines(type, m_State.DrawState) ? TRUE : FALSE;
 }
 
-CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferEdgeAntialias(
-    VXPRIMITIVETYPE type) const
+CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferEdgeAntialias(VXPRIMITIVETYPE type) const
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
-    return CKFFUsesEdgeAntialiasedLines(type, m_State.DrawState)
-        ? TRUE : FALSE;
+    return CKFFUsesEdgeAntialiasedLines(type, m_State.DrawState) ? TRUE : FALSE;
 }
 
-CKBOOL CKFixedFunctionPipeline::ValidateVertexBlendWeights(
-    CKDWORD dpFlags, CKDWORD formatFlags)
+CKBOOL CKFixedFunctionPipeline::ValidateVertexBlendWeights(CKDWORD dpFlags, CKDWORD formatFlags)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     const CKFFVertexBlendState vertexBlend = CKFFResolveVertexBlendState(
         m_State.DrawState.GetRenderState(VXRENDERSTATE_VERTEXBLEND),
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0,
-        formatFlags);
+        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0, formatFlags);
     if (vertexBlend.Mode == CKFF_VERTEX_BLEND_NORMAL &&
         CKFFVertexLayout::DPFlagsToBlendWeightCount(dpFlags) < vertexBlend.Count)
         return RecordDrawReject(CKFF_DRAW_REJECT_INVALID_INPUT);
@@ -586,24 +556,19 @@ CKBOOL CKFixedFunctionPipeline::NeedsVertexBufferBlendValidation(CKDWORD formatF
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     const CKFFVertexBlendState vertexBlend = CKFFResolveVertexBlendState(
         m_State.DrawState.GetRenderState(VXRENDERSTATE_VERTEXBLEND),
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0,
-        formatFlags);
+        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0, formatFlags);
     return vertexBlend.Mode == CKFF_VERTEX_BLEND_NORMAL && vertexBlend.Indexed;
 }
 
-CKBOOL CKFixedFunctionPipeline::ValidateVertexBlendIndices(
-    const VxDrawPrimitiveData *data,
-    CKDWORD formatFlags,
-    const CKWORD *drawIndices,
-    int drawIndexCount)
+CKBOOL CKFixedFunctionPipeline::ValidateVertexBlendIndices(const VxDrawPrimitiveData *data,
+                                                           CKDWORD formatFlags, const CKWORD *drawIndices,
+                                                           int drawIndexCount)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     const CKFFVertexBlendState vertexBlend = CKFFResolveVertexBlendState(
         m_State.DrawState.GetRenderState(VXRENDERSTATE_VERTEXBLEND),
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0,
-        formatFlags);
-    if (!vertexBlend.Supported || !vertexBlend.Indexed ||
-        vertexBlend.Mode != CKFF_VERTEX_BLEND_NORMAL) {
+        m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0, formatFlags);
+    if (!vertexBlend.Supported || !vertexBlend.Indexed || vertexBlend.Mode != CKFF_VERTEX_BLEND_NORMAL) {
         return TRUE;
     }
     if (!data || !data->PositionPtr || data->VertexCount <= 0)
@@ -624,12 +589,10 @@ CKBOOL CKFixedFunctionPipeline::ValidateVertexBlendIndices(
         if (vertex >= (CKDWORD)data->VertexCount)
             return RecordDrawReject(CKFF_DRAW_REJECT_INVALID_INPUT);
         CKDWORD packedIndices = 0;
-        const CKBYTE *src = (const CKBYTE *)data->PositionPtr +
-                            vertex * data->PositionStride + indexOffset;
+        const CKBYTE *src = (const CKBYTE *)data->PositionPtr + vertex * data->PositionStride + indexOffset;
         memcpy(&packedIndices, src, sizeof(packedIndices));
         for (CKDWORD slot = 0; slot < usedIndexCount; ++slot) {
-            if (((packedIndices >> (slot * 8)) & 0xffu) >=
-                CKFF_VERTEX_BLEND_MATRIX_COUNT) {
+            if (((packedIndices >> (slot * 8)) & 0xffu) >= CKFF_VERTEX_BLEND_MATRIX_COUNT) {
                 return RecordDrawReject(CKFF_DRAW_REJECT_INVALID_INPUT);
             }
         }
@@ -676,8 +639,7 @@ void CKFixedFunctionPipeline::RestoreState(const CKFFStateStore &state)
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     m_State = state;
     m_TextureBinder.InvalidateAll();
-    OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM |
-                                CKFF_CHANGE_OBJECT_UNIFORM |
+    OnFixedFunctionStateChanged(CKFF_CHANGE_PROGRAM | CKFF_CHANGE_OBJECT_UNIFORM |
                                 CKFF_CHANGE_STATIC_UNIFORM);
 }
 
@@ -688,18 +650,18 @@ uint64_t CKFixedFunctionPipeline::GetConstantRevision(CKDWORD block) const
 }
 
 CKBOOL CKFixedFunctionPipeline::BuildCurrentTextureBindingSet(const CKFFTextureBindingSet **bindingSet,
-                                                               CKDWORD activeTextureCount,
-                                                               const CKFFSamplerLayoutPlan &layoutPlan)
+                                                              CKDWORD activeTextureCount,
+                                                              const CKFFSamplerLayoutPlan &layoutPlan)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (!bindingSet)
         return RecordDrawReject(CKFF_DRAW_REJECT_INVALID_INPUT);
-    *bindingSet = &m_TextureBinder.ResolveBindingSet(
-        activeTextureCount, layoutPlan);
+    *bindingSet = &m_TextureBinder.ResolveBindingSet(activeTextureCount, layoutPlan);
     return TRUE;
 }
 
-void CKFixedFunctionPipeline::BeginDebugFrame() {
+void CKFixedFunctionPipeline::BeginDebugFrame()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     m_FrameDrawRejected = FALSE;
 #if CKRE_ENABLE_FFP_DIAGNOSTICS
@@ -713,12 +675,8 @@ void CKFixedFunctionPipeline::BeginDebugFrame() {
 // ============================================================================
 
 CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareProgram(
-    CKFFProgramPreparation *preparation,
-    CKDWORD dpFlags,
-    CKDWORD activeTextureCount,
-    CKDWORD formatFlags,
-    const CKBYTE *texcoordComponentCounts,
-    CKBOOL pointSprite)
+    CKFFProgramPreparation *preparation, CKDWORD dpFlags, CKDWORD activeTextureCount, CKDWORD formatFlags,
+    const CKBYTE *texcoordComponentCounts, CKBOOL pointSprite)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKRE_PROFILE_SCOPE("CKRE.FFP.PrepareProgram");
@@ -727,27 +685,20 @@ CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareProgram(
 
     {
         CKFF_SCOPE_TIME(m_Probes, StateUs);
-        CKFFStateResolver::BuildPreparedState(
-            m_State, m_State.DrawState, &preparation->PreparedState,
-            dpFlags, activeTextureCount, formatFlags,
-            texcoordComponentCounts, pointSprite);
+        CKFFStateResolver::BuildPreparedState(m_State, m_State.DrawState, &preparation->PreparedState,
+                                              dpFlags, activeTextureCount, formatFlags,
+                                              texcoordComponentCounts, pointSprite);
     }
 
-    const CKFFShaderKey shaderKey =
-        CKFFBuildShaderKeyFromPreparedState(&preparation->PreparedState);
-    const CKFFSamplerLayoutPlan samplerLayoutPlan =
-        CKFFBuildSamplerLayoutPlan(shaderKey.FS);
-    CKFFInitProgramContext(
-        &preparation->ProgramContext, shaderKey,
-        CKFFBuildFragmentProgram(shaderKey.FS, samplerLayoutPlan),
-        samplerLayoutPlan);
+    const CKFFShaderKey shaderKey = CKFFBuildShaderKeyFromPreparedState(&preparation->PreparedState);
+    const CKFFSamplerLayoutPlan samplerLayoutPlan = CKFFBuildSamplerLayoutPlan(shaderKey.FS);
+    CKFFInitProgramContext(&preparation->ProgramContext, shaderKey,
+                           CKFFBuildFragmentProgram(shaderKey.FS, samplerLayoutPlan), samplerLayoutPlan);
     return CKFF_PROGRAM_PREPARE_OK;
 }
 
 CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareVertexBufferProgram(
-    const CKFFProgramPreparation **preparation,
-    CKDWORD dpFlags,
-    CKDWORD formatFlags,
+    const CKFFProgramPreparation **preparation, CKDWORD dpFlags, CKDWORD formatFlags,
     CKDWORD activeTextureCount)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
@@ -755,8 +706,7 @@ CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareVertexBufferProgram(
         return CKFF_PROGRAM_PREPARE_INVALID_INPUT;
     *preparation = NULL;
 
-    if (m_VertexBufferProgramCacheValid &&
-        m_VertexBufferProgramCacheDPFlags == dpFlags &&
+    if (m_VertexBufferProgramCacheValid && m_VertexBufferProgramCacheDPFlags == dpFlags &&
         m_VertexBufferProgramCacheFormatFlags == formatFlags &&
         m_VertexBufferProgramCacheActiveTextureCount == activeTextureCount) {
         *preparation = &m_VertexBufferProgramCache;
@@ -764,8 +714,8 @@ CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareVertexBufferProgram(
     }
 
     m_VertexBufferProgramCacheValid = FALSE;
-    const CKFFProgramPrepareStatus status = PrepareProgram(
-        &m_VertexBufferProgramCache, dpFlags, activeTextureCount, formatFlags);
+    const CKFFProgramPrepareStatus status =
+        PrepareProgram(&m_VertexBufferProgramCache, dpFlags, activeTextureCount, formatFlags);
     if (status == CKFF_PROGRAM_PREPARE_OK) {
         m_VertexBufferProgramCacheDPFlags = dpFlags;
         m_VertexBufferProgramCacheFormatFlags = formatFlags;
@@ -777,41 +727,34 @@ CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareVertexBufferProgram(
 }
 
 CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareSoftwareProgram(
-    const CKFFProgramPreparation **preparation,
-    CKDWORD dpFlags,
-    CKDWORD activeTextureCount,
-    CKDWORD formatFlags,
-    const CKBYTE *texcoordComponentCounts,
-    CKBOOL pointSprite)
+    const CKFFProgramPreparation **preparation, CKDWORD dpFlags, CKDWORD activeTextureCount,
+    CKDWORD formatFlags, const CKBYTE *texcoordComponentCounts, CKBOOL pointSprite)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (!preparation || !texcoordComponentCounts)
         return CKFF_PROGRAM_PREPARE_INVALID_INPUT;
     *preparation = NULL;
 
-    if (m_SoftwareProgramCacheValid &&
-        m_SoftwareProgramCacheDPFlags == dpFlags &&
+    if (m_SoftwareProgramCacheValid && m_SoftwareProgramCacheDPFlags == dpFlags &&
         m_SoftwareProgramCacheFormatFlags == formatFlags &&
         m_SoftwareProgramCacheActiveTextureCount == activeTextureCount &&
         m_SoftwareProgramCachePointSprite == pointSprite &&
-        memcmp(m_SoftwareProgramCacheTexcoordComponentCounts,
-               texcoordComponentCounts,
+        memcmp(m_SoftwareProgramCacheTexcoordComponentCounts, texcoordComponentCounts,
                sizeof(m_SoftwareProgramCacheTexcoordComponentCounts)) == 0) {
         *preparation = &m_SoftwareProgramCache;
         return CKFF_PROGRAM_PREPARE_OK;
     }
 
     m_SoftwareProgramCacheValid = FALSE;
-    const CKFFProgramPrepareStatus status = PrepareProgram(
-        &m_SoftwareProgramCache, dpFlags, activeTextureCount, formatFlags,
-        texcoordComponentCounts, pointSprite);
+    const CKFFProgramPrepareStatus status =
+        PrepareProgram(&m_SoftwareProgramCache, dpFlags, activeTextureCount, formatFlags,
+                       texcoordComponentCounts, pointSprite);
     if (status == CKFF_PROGRAM_PREPARE_OK) {
         m_SoftwareProgramCacheDPFlags = dpFlags;
         m_SoftwareProgramCacheFormatFlags = formatFlags;
         m_SoftwareProgramCacheActiveTextureCount = activeTextureCount;
         m_SoftwareProgramCachePointSprite = pointSprite;
-        memcpy(m_SoftwareProgramCacheTexcoordComponentCounts,
-               texcoordComponentCounts,
+        memcpy(m_SoftwareProgramCacheTexcoordComponentCounts, texcoordComponentCounts,
                sizeof(m_SoftwareProgramCacheTexcoordComponentCounts));
         m_SoftwareProgramCacheValid = TRUE;
         *preparation = &m_SoftwareProgramCache;
@@ -819,9 +762,8 @@ CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareSoftwareProgram(
     return status;
 }
 
-CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
-    VXPRIMITIVETYPE type, CKWORD *indices, int indexCount,
-    VxDrawPrimitiveData *data)
+CKBOOL CKFixedFunctionPipeline::PreparePrimitive(VXPRIMITIVETYPE type, CKWORD *indices, int indexCount,
+                                                 VxDrawPrimitiveData *data)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKRE_PROFILE_SCOPE("CKRE.FFP.DrawPrimitive");
@@ -830,20 +772,17 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         return RecordDrawReject(CKFF_DRAW_REJECT_INVALID_INPUT);
     CKFF_PROBE(m_Probes, OnSoftwareDraw());
 
-    const CKDWORD formatFlags =
-        CKFFVertexLayout::DrawPrimitiveDataToFormatFlags(data);
-    const CKBOOL pointFill = (type == VX_TRIANGLELIST ||
-                              type == VX_TRIANGLESTRIP ||
-                              type == VX_TRIANGLEFAN) &&
+    const CKDWORD formatFlags = CKFFVertexLayout::DrawPrimitiveDataToFormatFlags(data);
+    const CKBOOL pointFill =
+        (type == VX_TRIANGLELIST || type == VX_TRIANGLESTRIP || type == VX_TRIANGLEFAN) &&
         m_State.DrawState.GetRenderState(VXRENDERSTATE_FILLMODE) == VXFILL_POINT;
-    const CKBOOL pointFillExpansion = pointFill &&
-        (CKFFResolveConstantPointSize(m_State.DrawState) != 1.0f ||
-         m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSCALEENABLE) ||
-         m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSPRITEENABLE) ||
-         (data->Flags & CKRST_DP_PSIZE) != 0);
-    const CKBOOL pointSprites =
-        (type == VX_POINTLIST || pointFillExpansion) &&
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSPRITEENABLE) != 0;
+    const CKBOOL pointFillExpansion =
+        pointFill && (CKFFResolveConstantPointSize(m_State.DrawState) != 1.0f ||
+                      m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSCALEENABLE) ||
+                      m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSPRITEENABLE) ||
+                      (data->Flags & CKRST_DP_PSIZE) != 0);
+    const CKBOOL pointSprites = (type == VX_POINTLIST || pointFillExpansion) &&
+                                m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSPRITEENABLE) != 0;
 #if CKRE_ENABLE_FFP_DIAGNOSTICS
     const bool debugLogging = m_DebugState.AnyLoggingEnabled();
     const int debugDrawSerial = debugLogging ? m_DebugState.NextDrawSerial() : -1;
@@ -863,8 +802,8 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
     }
 #endif
 
-    const CKDWORD activeTextureCount = (CKDWORD)CKFFResolveActiveTextureStageCount(
-        m_State.TextureHandles, m_State.StageStates);
+    const CKDWORD activeTextureCount =
+        (CKDWORD)CKFFResolveActiveTextureStageCount(m_State.TextureHandles, m_State.StageStates);
     if (!ValidateDrawState(type, formatFlags, activeTextureCount))
         return FALSE;
     if (!ValidateVertexBlendWeights(data->Flags, formatFlags))
@@ -876,13 +815,11 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
     CKDWORD wrapModes[CKFF_MAX_TEXTURE_STAGES];
     CKBOOL wrapsTexcoords = FALSE;
     for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
-        wrapModes[stage] = m_State.DrawState.GetRenderState(
-            (VXRENDERSTATETYPE)(VXRENDERSTATE_WRAP0 + stage));
+        wrapModes[stage] =
+            m_State.DrawState.GetRenderState((VXRENDERSTATETYPE)(VXRENDERSTATE_WRAP0 + stage));
         if ((formatFlags & CKFF_VF_TEXCOORD(stage)) == 0)
             continue;
-        const void *texcoord = stage == 0
-            ? data->TexCoordPtr
-            : data->TexCoordPtrs[stage - 1];
+        const void *texcoord = stage == 0 ? data->TexCoordPtr : data->TexCoordPtrs[stage - 1];
         if ((wrapModes[stage] & VXWRAP_MASK) != 0 && texcoord)
             wrapsTexcoords = TRUE;
     }
@@ -903,27 +840,21 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
     if ((formatFlags & CKFF_VF_POSITIONT) == 0) {
         const CKFFVertexBlendState blend = CKFFResolveVertexBlendState(
             m_State.DrawState.GetRenderState(VXRENDERSTATE_VERTEXBLEND),
-            m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0,
-            formatFlags);
+            m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0, formatFlags);
         pointParams.BlendMode = blend.Mode;
         pointParams.BlendCount = blend.Count;
         pointParams.IndexedBlend = blend.Indexed;
     }
-    pointParams.TweenFactor = CKFFReadFloatRenderState(
-        m_State.DrawState, VXRENDERSTATE_TWEENFACTOR, 0.0f);
+    pointParams.TweenFactor = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_TWEENFACTOR, 0.0f);
     for (int i = 0; i < 4; ++i) {
         pointParams.BlendMatrices[i] = m_State.VertexBlendMatrixSet[i]
-            ? m_State.VertexBlendMatrices[i]
-            : (i == 0 ? m_State.World : VxMatrix::Identity());
+                                           ? m_State.VertexBlendMatrices[i]
+                                           : (i == 0 ? m_State.World : VxMatrix::Identity());
     }
-    pointParams.ViewportWidth = m_State.Viewport[0] != 0.0f
-        ? fabsf(2.0f / m_State.Viewport[0]) : 1.0f;
-    pointParams.ViewportHeight = m_State.Viewport[1] != 0.0f
-        ? fabsf(2.0f / m_State.Viewport[1]) : 1.0f;
-    const CKBOOL patternedLines =
-        CKFFUsesPatternedLines(type, m_State.DrawState) ? TRUE : FALSE;
-    const CKBOOL antialiasedLines =
-        CKFFUsesEdgeAntialiasedLines(type, m_State.DrawState) ? TRUE : FALSE;
+    pointParams.ViewportWidth = m_State.Viewport[0] != 0.0f ? fabsf(2.0f / m_State.Viewport[0]) : 1.0f;
+    pointParams.ViewportHeight = m_State.Viewport[1] != 0.0f ? fabsf(2.0f / m_State.Viewport[1]) : 1.0f;
+    const CKBOOL patternedLines = CKFFUsesPatternedLines(type, m_State.DrawState) ? TRUE : FALSE;
+    const CKBOOL antialiasedLines = CKFFUsesEdgeAntialiasedLines(type, m_State.DrawState) ? TRUE : FALSE;
     CKFFLinePatternParams lineParams = {};
     if (patternedLines || antialiasedLines) {
         lineParams.World = m_State.World;
@@ -933,8 +864,7 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         lineParams.BlendCount = pointParams.BlendCount;
         lineParams.IndexedBlend = pointParams.IndexedBlend;
         lineParams.TweenFactor = pointParams.TweenFactor;
-        const CKDWORD packedLinePattern =
-            m_State.DrawState.GetRenderState(VXRENDERSTATE_LINEPATTERN);
+        const CKDWORD packedLinePattern = m_State.DrawState.GetRenderState(VXRENDERSTATE_LINEPATTERN);
         lineParams.Pattern = packedLinePattern >> 16;
         lineParams.RepeatFactor = packedLinePattern & 0xffffu;
         if (lineParams.RepeatFactor == 0)
@@ -942,28 +872,23 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         for (int i = 0; i < 4; ++i)
             lineParams.BlendMatrices[i] = pointParams.BlendMatrices[i];
 
-        memcpy(lineParams.PositionTViewport, m_State.Viewport,
-               sizeof(lineParams.PositionTViewport));
+        memcpy(lineParams.PositionTViewport, m_State.Viewport, sizeof(lineParams.PositionTViewport));
         lineParams.PositionTViewport[0] *= m_State.ViewportRemap[0];
         lineParams.PositionTViewport[2] =
-            lineParams.PositionTViewport[2] * m_State.ViewportRemap[0] +
-            m_State.ViewportRemap[2];
+            lineParams.PositionTViewport[2] * m_State.ViewportRemap[0] + m_State.ViewportRemap[2];
         lineParams.PositionTViewport[1] *= m_State.ViewportRemap[1];
         lineParams.PositionTViewport[3] =
-            lineParams.PositionTViewport[3] * m_State.ViewportRemap[1] +
-            m_State.ViewportRemap[3];
+            lineParams.PositionTViewport[3] * m_State.ViewportRemap[1] + m_State.ViewportRemap[3];
 
         lineParams.ClipScaleX = m_State.ViewportRemap[0];
         lineParams.ClipScaleY = m_State.ViewportRemap[1];
-        lineParams.ClipOffsetX = m_State.ViewportRemap[2] +
-            0.5f * m_State.Viewport[0] * m_State.ViewportRemap[0];
-        lineParams.ClipOffsetY = m_State.ViewportRemap[3] +
-            0.5f * m_State.Viewport[1] * m_State.ViewportRemap[1];
+        lineParams.ClipOffsetX =
+            m_State.ViewportRemap[2] + 0.5f * m_State.Viewport[0] * m_State.ViewportRemap[0];
+        lineParams.ClipOffsetY =
+            m_State.ViewportRemap[3] + 0.5f * m_State.Viewport[1] * m_State.ViewportRemap[1];
         if (RenderTargetOriginFlip()) {
-            lineParams.PositionTViewport[1] =
-                -lineParams.PositionTViewport[1];
-            lineParams.PositionTViewport[3] =
-                -lineParams.PositionTViewport[3];
+            lineParams.PositionTViewport[1] = -lineParams.PositionTViewport[1];
+            lineParams.PositionTViewport[3] = -lineParams.PositionTViewport[3];
             lineParams.ClipScaleY = -lineParams.ClipScaleY;
             lineParams.ClipOffsetY = -lineParams.ClipOffsetY;
         }
@@ -974,42 +899,37 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         if (!targetHeight)
             targetHeight = m_State.TargetLogicalHeight;
         if (!targetWidth)
-            targetWidth = m_State.ViewportData.ViewX +
-                          m_State.ViewportData.ViewWidth;
+            targetWidth = m_State.ViewportData.ViewX + m_State.ViewportData.ViewWidth;
         if (!targetHeight)
-            targetHeight = m_State.ViewportData.ViewY +
-                           m_State.ViewportData.ViewHeight;
+            targetHeight = m_State.ViewportData.ViewY + m_State.ViewportData.ViewHeight;
         lineParams.TargetWidth = targetWidth ? (float)targetWidth : 1.0f;
         lineParams.TargetHeight = targetHeight ? (float)targetHeight : 1.0f;
-        lineParams.DepthClipEnabled =
-            m_State.DrawState.GetRenderState(VXRENDERSTATE_CLIPPING) != 0;
+        lineParams.DepthClipEnabled = m_State.DrawState.GetRenderState(VXRENDERSTATE_CLIPPING) != 0;
     }
     const CKFFProgramPreparation *programPreparation = NULL;
-    const CKDWORD pointOffsetFlags = pointFillExpansion
-        ? CKFF_VF_POINTOFFSET |
-            (pointParams.BlendMode == CKFF_VERTEX_BLEND_TWEEN
-                ? CKFF_VF_POINTOFFSET_WEIGHT : 0)
-        : 0;
-    const CKDWORD linePatternFlags = patternedLines
-        ? CKFF_VF_LINEPATTERN |
-            (pointParams.BlendMode == CKFF_VERTEX_BLEND_TWEEN
-                ? CKFF_VF_LINEPATTERN_WEIGHT : 0)
-        : 0;
-    const CKDWORD edgeAntialiasFlags = antialiasedLines
-        ? CKFF_VF_EDGEANTIALIAS |
-            (pointParams.BlendMode == CKFF_VERTEX_BLEND_TWEEN
-                ? CKFF_VF_EDGEANTIALIAS_WEIGHT : 0)
-        : 0;
+    const CKDWORD pointOffsetFlags =
+        pointFillExpansion
+            ? CKFF_VF_POINTOFFSET |
+                  (pointParams.BlendMode == CKFF_VERTEX_BLEND_TWEEN ? CKFF_VF_POINTOFFSET_WEIGHT : 0)
+            : 0;
+    const CKDWORD linePatternFlags =
+        patternedLines
+            ? CKFF_VF_LINEPATTERN |
+                  (pointParams.BlendMode == CKFF_VERTEX_BLEND_TWEEN ? CKFF_VF_LINEPATTERN_WEIGHT : 0)
+            : 0;
+    const CKDWORD edgeAntialiasFlags =
+        antialiasedLines
+            ? CKFF_VF_EDGEANTIALIAS |
+                  (pointParams.BlendMode == CKFF_VERTEX_BLEND_TWEEN ? CKFF_VF_EDGEANTIALIAS_WEIGHT : 0)
+            : 0;
     const CKDWORD programFormatFlags =
-        formatFlags | pointOffsetFlags | linePatternFlags |
-        edgeAntialiasFlags;
-    const CKFFProgramPrepareStatus prepareStatus = PrepareSoftwareProgram(
-        &programPreparation, data->Flags, activeTextureCount, programFormatFlags,
-        m_State.TexcoordComponentCounts, pointSprites);
+        formatFlags | pointOffsetFlags | linePatternFlags | edgeAntialiasFlags;
+    const CKFFProgramPrepareStatus prepareStatus =
+        PrepareSoftwareProgram(&programPreparation, data->Flags, activeTextureCount, programFormatFlags,
+                               m_State.TexcoordComponentCounts, pointSprites);
     if (prepareStatus != CKFF_PROGRAM_PREPARE_OK) {
 #if CKRE_ENABLE_FFP_DIAGNOSTICS
-        if (debugLogging &&
-            prepareStatus == CKFF_PROGRAM_PREPARE_PROGRAM_MISSING) {
+        if (debugLogging && prepareStatus == CKFF_PROGRAM_PREPARE_PROGRAM_MISSING) {
             m_DebugState.LogDrawPrimitiveProgramMissing();
         }
 #endif
@@ -1041,37 +961,33 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         debugInfo.DrawState = &m_State.DrawState;
         debugInfo.Stage0.ColorOp = preparedState.StateDesc.FS.GetStageColorOp(0);
         debugInfo.Stage0.ColorArg1 = CKFFResolveStageColorArg1(
-            m_State.StageStates[0],
-            preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
+            m_State.StageStates[0], preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
             m_State.StageStateSetMasks[0]);
-        debugInfo.Stage0.ColorArg2 = CKFFResolveStageColorArg2(
-            m_State.StageStates[0], m_State.StageStateSetMasks[0]);
-        debugInfo.Stage0.AlphaOp = CKFFResolveStageAlphaOp(m_State.StageStates[0], preparedState.ActiveTextureCount > 0, m_State.TextureHandles[0] != 0);
+        debugInfo.Stage0.ColorArg2 =
+            CKFFResolveStageColorArg2(m_State.StageStates[0], m_State.StageStateSetMasks[0]);
+        debugInfo.Stage0.AlphaOp = CKFFResolveStageAlphaOp(
+            m_State.StageStates[0], preparedState.ActiveTextureCount > 0, m_State.TextureHandles[0] != 0);
         debugInfo.Stage0.AlphaArg1 = CKFFResolveStageAlphaArg1(
-            m_State.StageStates[0],
-            preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
+            m_State.StageStates[0], preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
             m_State.StageStateSetMasks[0]);
-        debugInfo.Stage0.AlphaArg2 = CKFFResolveStageAlphaArg2(
-            m_State.StageStates[0], m_State.StageStateSetMasks[0]);
+        debugInfo.Stage0.AlphaArg2 =
+            CKFFResolveStageAlphaArg2(m_State.StageStates[0], m_State.StageStateSetMasks[0]);
         debugInfo.Stage0.Texture = m_State.TextureHandles[0];
         m_DebugState.LogDrawPrimitiveDetails(debugInfo);
     }
 #endif
 
     const CKFFTextureBindingSet *textureBindingSet = NULL;
-    if (!BuildCurrentTextureBindingSet(
-            &textureBindingSet, preparedState.ActiveTextureCount,
-            programContext.SamplerLayoutPlan))
+    if (!BuildCurrentTextureBindingSet(&textureBindingSet, preparedState.ActiveTextureCount,
+                                       programContext.SamplerLayoutPlan))
         return FALSE;
 
     CKBOOL prepared = FALSE;
     {
         CKFF_SCOPE_TIME(m_Probes, PrepareUs);
-        prepared = m_TransientGeometry.Prepare(
-            type, indices, indexCount, data, wrapModes[0],
-            pointSprites, &pointParams,
-            m_State.TexcoordComponentCounts, wrapModes,
-            pointFillExpansion);
+        prepared = m_TransientGeometry.Prepare(type, indices, indexCount, data, wrapModes[0], pointSprites,
+                                               &pointParams, m_State.TexcoordComponentCounts, wrapModes,
+                                               pointFillExpansion);
     }
     if (!prepared) {
 #if CKRE_ENABLE_FFP_DIAGNOSTICS
@@ -1109,11 +1025,9 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
             return TRUE;
         }
     }
-    const CKBOOL patternedWireframe = patternedLines &&
-        (type == VX_TRIANGLELIST || type == VX_TRIANGLESTRIP ||
-         type == VX_TRIANGLEFAN);
-    if (patternedWireframe &&
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_CULLMODE) != VXCULL_NONE) {
+    const CKBOOL patternedWireframe =
+        patternedLines && (type == VX_TRIANGLELIST || type == VX_TRIANGLESTRIP || type == VX_TRIANGLEFAN);
+    if (patternedWireframe && m_State.DrawState.GetRenderState(VXRENDERSTATE_CULLMODE) != VXCULL_NONE) {
         CKFFPointFillCullParams cull = {};
         cull.World = lineParams.World;
         cull.ViewProjection = lineParams.ViewProjection;
@@ -1121,10 +1035,8 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         cull.BlendCount = lineParams.BlendCount;
         cull.IndexedBlend = lineParams.IndexedBlend;
         cull.TweenFactor = lineParams.TweenFactor;
-        cull.CullMode =
-            m_State.DrawState.GetRenderState(VXRENDERSTATE_CULLMODE);
-        cull.InverseWinding =
-            m_State.DrawState.GetRenderState(VXRENDERSTATE_INVERSEWINDING) != 0;
+        cull.CullMode = m_State.DrawState.GetRenderState(VXRENDERSTATE_CULLMODE);
+        cull.InverseWinding = m_State.DrawState.GetRenderState(VXRENDERSTATE_INVERSEWINDING) != 0;
         for (int i = 0; i < 4; ++i)
             cull.BlendMatrices[i] = lineParams.BlendMatrices[i];
         if (!m_TransientGeometry.CullPointFilledTriangles(cull))
@@ -1137,10 +1049,8 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         }
     }
     if (antialiasedLines) {
-        const VXPRIMITIVETYPE lineSourceType =
-            type == VX_LINESTRIP && wrapsTexcoords ? VX_LINELIST : type;
-        if (!m_TransientGeometry.ExpandAntialiasedLines(
-                lineSourceType, lineParams, patternedLines))
+        const VXPRIMITIVETYPE lineSourceType = type == VX_LINESTRIP && wrapsTexcoords ? VX_LINELIST : type;
+        if (!m_TransientGeometry.ExpandAntialiasedLines(lineSourceType, lineParams, patternedLines))
             return RecordDrawReject(CKFF_DRAW_REJECT_PREPARE_FAILED);
         if (m_TransientGeometry.GetVertexCount() == 0) {
             m_Draw = CKFFDraw();
@@ -1149,16 +1059,13 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
             return TRUE;
         }
     } else if (patternedLines) {
-        const VXPRIMITIVETYPE lineSourceType =
-            type == VX_LINESTRIP && wrapsTexcoords ? VX_LINELIST : type;
-        if (!m_TransientGeometry.ExpandPatternedLines(
-                lineSourceType, patternedWireframe, lineParams))
+        const VXPRIMITIVETYPE lineSourceType = type == VX_LINESTRIP && wrapsTexcoords ? VX_LINELIST : type;
+        if (!m_TransientGeometry.ExpandPatternedLines(lineSourceType, patternedWireframe, lineParams))
             return RecordDrawReject(CKFF_DRAW_REJECT_PREPARE_FAILED);
     }
     CKBOOL expandedPointFill = FALSE;
     if (pointFillExpansion) {
-        expandedPointFill = m_TransientGeometry.ExpandPointFilledTriangles(
-            pointParams, pointSprites, data);
+        expandedPointFill = m_TransientGeometry.ExpandPointFilledTriangles(pointParams, pointSprites, data);
         if (!expandedPointFill)
             return RecordDrawReject(CKFF_DRAW_REJECT_PREPARE_FAILED);
         if (expandedPointFill && m_TransientGeometry.GetVertexCount() == 0) {
@@ -1176,16 +1083,15 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
         drawStateType = VX_TRIANGLELIST;
     } else if (patternedLines) {
         drawStateType = VX_LINELIST;
-    } else if (type == VX_TRIANGLEFAN || type == VX_TRIANGLESTRIP ||
-        type == VX_POINTLIST) {
+    } else if (type == VX_TRIANGLEFAN || type == VX_TRIANGLESTRIP || type == VX_POINTLIST) {
         drawStateType = VX_TRIANGLELIST;
     } else if (type == VX_LINESTRIP && wrapsTexcoords) {
         drawStateType = VX_LINELIST;
     }
     CKFFDrawSubmission submission = {};
     submission.DrawStateType = drawStateType;
-    submission.ForceSolidFill = expandedPointFill || type == VX_POINTLIST ||
-                                patternedWireframe || antialiasedLines;
+    submission.ForceSolidFill =
+        expandedPointFill || type == VX_POINTLIST || patternedWireframe || antialiasedLines;
     submission.PolygonDepthBias = CKFFUsesPolygonDepthBias(type) ? TRUE : FALSE;
     submission.PatternedLines = patternedLines;
     submission.EdgeAntialias = antialiasedLines;
@@ -1196,21 +1102,19 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(
     return PrepareDraw(submission);
 }
 
-CKBOOL CKFixedFunctionPipeline::PrepareVertexBuffer(
-    VXPRIMITIVETYPE type, CKDWORD vb, CKDWORD ib,
-    CKDWORD baseVertex, CKDWORD vertexCount,
-    CKDWORD startIndex, CKDWORD indexCount,
-    CKDWORD dpFlags, CKDWORD formatFlags,
-    CKDWORD vertexLayout, const CKWORD *indices)
+CKBOOL CKFixedFunctionPipeline::PrepareVertexBuffer(VXPRIMITIVETYPE type, CKDWORD vb, CKDWORD ib,
+                                                    CKDWORD baseVertex, CKDWORD vertexCount,
+                                                    CKDWORD startIndex, CKDWORD indexCount, CKDWORD dpFlags,
+                                                    CKDWORD formatFlags, CKDWORD vertexLayout,
+                                                    const CKWORD *indices)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKRE_PROFILE_SCOPE("CKRE.FFP.DrawVertexBuffer");
     BeginDrawDiagnostics();
-    if (!vb || vertexCount == 0 ||
-        (ib && indices) || (indices && indexCount == 0))
+    if (!vb || vertexCount == 0 || (ib && indices) || (indices && indexCount == 0))
         return RecordDrawReject(CKFF_DRAW_REJECT_INVALID_INPUT);
-    const CKDWORD activeTextureCount = (CKDWORD)CKFFResolveActiveTextureStageCount(
-        m_State.TextureHandles, m_State.StageStates);
+    const CKDWORD activeTextureCount =
+        (CKDWORD)CKFFResolveActiveTextureStageCount(m_State.TextureHandles, m_State.StageStates);
     if (!ValidateDrawState(type, formatFlags, activeTextureCount))
         return FALSE;
     if (CKFFLinePatternSuppressesDraw(type, m_State.DrawState)) {
@@ -1230,8 +1134,7 @@ CKBOOL CKFixedFunctionPipeline::PrepareVertexBuffer(
     // as a point list and omit repeated vertices.
     if (NeedsVertexBufferPointFillExpansion(type, dpFlags))
         return RecordDrawReject(CKFF_DRAW_REJECT_PREPARE_FAILED);
-    if (NeedsVertexBufferLinePattern(type) ||
-        NeedsVertexBufferEdgeAntialias(type))
+    if (NeedsVertexBufferLinePattern(type) || NeedsVertexBufferEdgeAntialias(type))
         return RecordDrawReject(CKFF_DRAW_REJECT_PREPARE_FAILED);
     // Callers with WRAPn route through the transient primitive path, which
     // can adjust coordinates independently for each primitive.
@@ -1244,16 +1147,14 @@ CKBOOL CKFixedFunctionPipeline::PrepareVertexBuffer(
     }
     const CKFFProgramPreparation *preparation = NULL;
     const CKFFProgramPrepareStatus prepareStatus =
-        PrepareVertexBufferProgram(
-            &preparation, dpFlags, formatFlags, activeTextureCount);
+        PrepareVertexBufferProgram(&preparation, dpFlags, formatFlags, activeTextureCount);
     if (prepareStatus != CKFF_PROGRAM_PREPARE_OK) {
         if (prepareStatus == CKFF_PROGRAM_PREPARE_PROGRAM_MISSING)
             CKFF_PROBE(m_Probes, OnProgramMiss());
         return RecordDrawReject(CKFFProgramPrepareRejectReason(prepareStatus));
     }
-    return PrepareVertexBufferImmediate(*preparation, type, vb, ib,
-                                        baseVertex, vertexCount, startIndex, indexCount,
-                                        dpFlags, formatFlags, vertexLayout, indices);
+    return PrepareVertexBufferImmediate(*preparation, type, vb, ib, baseVertex, vertexCount, startIndex,
+                                        indexCount, dpFlags, formatFlags, vertexLayout, indices);
 }
 
 // ============================================================================
@@ -1273,11 +1174,9 @@ CKBOOL CKFixedFunctionPipeline::PrepareDraw(const CKFFDrawSubmission &submission
     // its pending state).
     {
         CKFF_SCOPE_TIME(m_Probes, UniformUs);
-        if (!m_UniformEmitter.UploadUniforms(
-                &m_Constants, programContext, *textures,
-                m_ObjectUniformRevision,
-                m_StaticUniformRevision, submission.PolygonDepthBias,
-                submission.PatternedLines))
+        if (!m_UniformEmitter.UploadUniforms(&m_Constants, programContext, *textures,
+                                             m_ObjectUniformRevision, m_StaticUniformRevision,
+                                             submission.PolygonDepthBias, submission.PatternedLines))
             return RecordDrawReject(CKFF_DRAW_REJECT_BACKEND_ERROR);
     }
     CKFF_PROBE(m_Probes, OnWorldMatrix(m_State.World));
@@ -1301,12 +1200,10 @@ CKBOOL CKFixedFunctionPipeline::PrepareDraw(const CKFFDrawSubmission &submission
                 // A single-sample target needs the classic alpha-smoothed
                 // line blend used by D3D8-era hardware.
                 pipeline.State.Lo &= ~(0xffffu << 16);
-                pipeline.State.Lo |= CKRST_STATE_BLEND_SEPARATE(
-                    VXBLEND_SRCALPHA, VXBLEND_INVSRCALPHA,
-                    VXBLEND_ONE, VXBLEND_INVSRCALPHA);
+                pipeline.State.Lo |= CKRST_STATE_BLEND_SEPARATE(VXBLEND_SRCALPHA, VXBLEND_INVSRCALPHA,
+                                                                VXBLEND_ONE, VXBLEND_INVSRCALPHA);
                 pipeline.State.Mid &= ~0x3fu;
-                pipeline.State.Mid |= CKRST_STATE_BLEND_EQ_SEPARATE(
-                    VXBLENDOP_ADD, VXBLENDOP_ADD);
+                pipeline.State.Mid |= CKRST_STATE_BLEND_EQ_SEPARATE(VXBLENDOP_ADD, VXBLENDOP_ADD);
             }
         }
     }
@@ -1319,8 +1216,7 @@ CKBOOL CKFixedFunctionPipeline::PrepareDraw(const CKFFDrawSubmission &submission
     ResolveStencilWrite(&stencilWriteMask);
     pipeline.StencilWriteMask = stencilWriteMask;
     pipeline.ScissorEnabled = m_State.ScissorEnabled;
-    pipeline.DepthClipEnabled =
-        m_State.DrawState.GetRenderState(VXRENDERSTATE_CLIPPING) != 0;
+    pipeline.DepthClipEnabled = m_State.DrawState.GetRenderState(VXRENDERSTATE_CLIPPING) != 0;
     pipeline.Scissor = m_State.Scissor;
     m_Draw.ResetSubmissionFields();
     m_Draw.Pipeline = pipeline;
@@ -1332,7 +1228,8 @@ CKBOOL CKFixedFunctionPipeline::PrepareDraw(const CKFFDrawSubmission &submission
     if (submission.VertexLayout)
         CKFF_PROBE(m_Probes, OnVertexLayoutSet());
     if (submission.VertexBuffer) {
-        CKFF_PROBE(m_Probes, OnVertexBuffers(submission.VertexBuffer, submission.IndexBuffer, submission.VertexLayout));
+        CKFF_PROBE(m_Probes, OnVertexBuffers(submission.VertexBuffer, submission.IndexBuffer,
+                                             submission.VertexLayout));
         m_Draw.VertexFormat = submission.VertexFormat;
         m_Draw.VertexBuffer = submission.VertexBuffer;
         m_Draw.StartVertex = submission.BaseVertex;
@@ -1341,8 +1238,7 @@ CKBOOL CKFixedFunctionPipeline::PrepareDraw(const CKFFDrawSubmission &submission
         m_Draw.Indices = submission.Indices;
         m_Draw.Index32 = submission.Index32;
         m_Draw.StartIndex = submission.StartIndex;
-        m_Draw.IndexCount = (submission.IndexBuffer || submission.Indices)
-            ? submission.IndexCount : 0;
+        m_Draw.IndexCount = (submission.IndexBuffer || submission.Indices) ? submission.IndexCount : 0;
         CKFF_PROBE(m_Probes, OnVertexBufferSet());
         if (submission.IndexBuffer || submission.Indices)
             CKFF_PROBE(m_Probes, OnIndexBufferSet());
@@ -1357,8 +1253,7 @@ CKBOOL CKFixedFunctionPipeline::PrepareDraw(const CKFFDrawSubmission &submission
         m_Draw.IndexCount = m_TransientGeometry.GetIndexCount();
         if (submission.PatternedLines) {
             m_Draw.LinePatternSpans = m_TransientGeometry.GetLinePatternSpans();
-            m_Draw.LinePatternSpanCount =
-                m_TransientGeometry.GetLinePatternSpanCount();
+            m_Draw.LinePatternSpanCount = m_TransientGeometry.GetLinePatternSpanCount();
         }
     }
 
@@ -1384,9 +1279,7 @@ CKBOOL CKFixedFunctionPipeline::FinishDraw(CKERROR error, uint64_t approximation
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     if (error != CK_OK)
         return RecordDrawReject(CKFF_DRAW_REJECT_BACKEND_ERROR);
-    for (unsigned i = 0;
-         approximationMask != 0 && i < CKRST_DIAG_COUNT;
-         ++i, approximationMask >>= 1) {
+    for (unsigned i = 0; approximationMask != 0 && i < CKRST_DIAG_COUNT; ++i, approximationMask >>= 1) {
         if ((approximationMask & 1ull) != 0)
             RecordDrawApproximation((CKRST_DIAGNOSTIC)i);
     }
@@ -1400,19 +1293,12 @@ CKBOOL CKFixedFunctionPipeline::FinishDraw(CKERROR error, uint64_t approximation
     return TRUE;
 }
 
-CKBOOL CKFixedFunctionPipeline::PrepareVertexBufferImmediate(
-    const CKFFProgramPreparation &preparation,
-    VXPRIMITIVETYPE type,
-    CKDWORD vb,
-    CKDWORD ib,
-    CKDWORD baseVertex,
-    CKDWORD vertexCount,
-    CKDWORD startIndex,
-    CKDWORD indexCount,
-    CKDWORD dpFlags,
-    CKDWORD formatFlags,
-    CKDWORD vertexLayout,
-    const CKWORD *indices)
+CKBOOL CKFixedFunctionPipeline::PrepareVertexBufferImmediate(const CKFFProgramPreparation &preparation,
+                                                             VXPRIMITIVETYPE type, CKDWORD vb, CKDWORD ib,
+                                                             CKDWORD baseVertex, CKDWORD vertexCount,
+                                                             CKDWORD startIndex, CKDWORD indexCount,
+                                                             CKDWORD dpFlags, CKDWORD formatFlags,
+                                                             CKDWORD vertexLayout, const CKWORD *indices)
 {
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKRE_PROFILE_SCOPE("CKRE.FFP.SubmitVertexBuffer");
@@ -1470,38 +1356,31 @@ CKBOOL CKFixedFunctionPipeline::PrepareVertexBufferImmediate(
         debugInfo.DrawState = &m_State.DrawState;
         debugInfo.Stage0.ColorOp = preparedState.StateDesc.FS.GetStageColorOp(0);
         debugInfo.Stage0.ColorArg1 = CKFFResolveStageColorArg1(
-            m_State.StageStates[0],
-            preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
+            m_State.StageStates[0], preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
             m_State.StageStateSetMasks[0]);
-        debugInfo.Stage0.ColorArg2 = CKFFResolveStageColorArg2(
-            m_State.StageStates[0], m_State.StageStateSetMasks[0]);
+        debugInfo.Stage0.ColorArg2 =
+            CKFFResolveStageColorArg2(m_State.StageStates[0], m_State.StageStateSetMasks[0]);
         debugInfo.Stage0.AlphaOp = CKFFResolveStageAlphaOp(
-            m_State.StageStates[0],
-            preparedState.ActiveTextureCount > 0,
-            m_State.TextureHandles[0] != 0);
+            m_State.StageStates[0], preparedState.ActiveTextureCount > 0, m_State.TextureHandles[0] != 0);
         debugInfo.Stage0.AlphaArg1 = CKFFResolveStageAlphaArg1(
-            m_State.StageStates[0],
-            preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
+            m_State.StageStates[0], preparedState.ActiveTextureCount > 0 && m_State.TextureHandles[0] != 0,
             m_State.StageStateSetMasks[0]);
-        debugInfo.Stage0.AlphaArg2 = CKFFResolveStageAlphaArg2(
-            m_State.StageStates[0], m_State.StageStateSetMasks[0]);
+        debugInfo.Stage0.AlphaArg2 =
+            CKFFResolveStageAlphaArg2(m_State.StageStates[0], m_State.StageStateSetMasks[0]);
         debugInfo.Stage0.Texture = m_State.TextureHandles[0];
         m_DebugState.LogDrawVertexBufferDetails(debugInfo);
     }
 #endif
 
     const CKFFTextureBindingSet *textureBindingSet = NULL;
-    if (!BuildCurrentTextureBindingSet(
-            &textureBindingSet, preparedState.ActiveTextureCount,
-            programContext.SamplerLayoutPlan))
+    if (!BuildCurrentTextureBindingSet(&textureBindingSet, preparedState.ActiveTextureCount,
+                                       programContext.SamplerLayoutPlan))
         return FALSE;
 
     if (indices) {
         m_ImmediateIndices.Resize(indexCount);
-        memcpy(m_ImmediateIndices.Begin(), indices,
-               (size_t)indexCount * sizeof(CKWORD));
-        CKFF_PROBE(m_Probes, OnTransientGeometry(
-            0, indexCount * (CKDWORD)sizeof(CKWORD)));
+        memcpy(m_ImmediateIndices.Begin(), indices, (size_t)indexCount * sizeof(CKWORD));
+        CKFF_PROBE(m_Probes, OnTransientGeometry(0, indexCount * (CKDWORD)sizeof(CKWORD)));
     } else {
         m_ImmediateIndices.Clear();
     }
@@ -1525,24 +1404,26 @@ CKBOOL CKFixedFunctionPipeline::PrepareVertexBufferImmediate(
     return PrepareDraw(submission);
 }
 
-
-
-void CKFixedFunctionPipeline::LogAndResetFrameStats() {
+void CKFixedFunctionPipeline::LogAndResetFrameStats()
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     CKFF_PROBE(m_Probes, LogAndReset(m_State.DrawState));
 }
 
-CKSamplerDesc CKFixedFunctionPipeline::BuildSamplerDesc(int stage) const {
+CKSamplerDesc CKFixedFunctionPipeline::BuildSamplerDesc(int stage) const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return m_TextureBinder.BuildSamplerDesc(stage);
 }
 
-float CKFixedFunctionPipeline::ComputeDepthKey() const {
+float CKFixedFunctionPipeline::ComputeDepthKey() const
+{
     CK_DIAGNOSTIC_SCOPE(m_DiagnosticContext);
     return CKFFComputeDepthKey(m_State, m_State.DrawState);
 }
 
-void CKFixedFunctionPipeline::SetDiagnosticContext(const CKRenderDiagnosticHandle *context) {
+void CKFixedFunctionPipeline::SetDiagnosticContext(const CKRenderDiagnosticHandle *context)
+{
     m_DiagnosticContext = context;
     CKRenderDiagnosticScope scope(context);
 #if CKRE_ENABLE_FFP_DIAGNOSTICS

@@ -8,18 +8,14 @@
 
 CKBOOL CKSdlGpuRasterizerContext::ReleaseTarget()
 {
-    if (m_TargetFrameBuffer &&
-        !IsNativeObjectAlive(m_TargetFrameBuffer, CKRST_OBJ_RENDERTARGET))
+    if (m_TargetFrameBuffer && !IsNativeObjectAlive(m_TargetFrameBuffer, CKRST_OBJ_RENDERTARGET))
         return FALSE;
-    if (m_TargetDepthTexture &&
-        !IsNativeObjectAlive(m_TargetDepthTexture, CKRST_OBJ_TEXTURE))
+    if (m_TargetDepthTexture && !IsNativeObjectAlive(m_TargetDepthTexture, CKRST_OBJ_TEXTURE))
         return FALSE;
-    if (m_TargetFrameBuffer &&
-        DestroyObject(m_TargetFrameBuffer, CKRST_OBJ_RENDERTARGET) != CK_OK)
+    if (m_TargetFrameBuffer && DestroyObject(m_TargetFrameBuffer, CKRST_OBJ_RENDERTARGET) != CK_OK)
         return FALSE;
     m_TargetFrameBuffer = 0;
-    if (m_TargetDepthTexture &&
-        DestroyObject(m_TargetDepthTexture, CKRST_OBJ_TEXTURE) != CK_OK) {
+    if (m_TargetDepthTexture && DestroyObject(m_TargetDepthTexture, CKRST_OBJ_TEXTURE) != CK_OK) {
         // The framebuffer is already gone, so the old target can no longer
         // remain selected. Keep the depth handle for a later cleanup retry.
         m_TargetState.Reset();
@@ -39,14 +35,13 @@ CKBOOL CKSdlGpuRasterizerContext::ReleaseTarget()
 void CKSdlGpuRasterizerContext::UpdateAlphaTestPrecision()
 {
     const CKTextureDesc *texture =
-        m_TargetState.IsActive()
-            ? m_PublicResources.FindTexture(m_TargetState.Texture) : NULL;
-    m_FFP.SetAlphaTestPrecision(
-        CKFFTargetAlphaTestPrecision(texture, m_Bpp));
+        m_TargetState.IsActive() ? m_PublicResources.FindTexture(m_TargetState.Texture) : NULL;
+    m_FFP.SetAlphaTestPrecision(CKFFTargetAlphaTestPrecision(texture, m_Bpp));
     m_FFP.SetColorTargetFormat(CKFFTargetColorFormat(texture, m_Bpp));
 }
 
-CKBOOL CKSdlGpuRasterizerContext::SetTargetTexture(CKDWORD Texture, int Width, int Height, CKRST_CUBEFACE Face)
+CKBOOL CKSdlGpuRasterizerContext::SetTargetTexture(CKDWORD Texture, int Width, int Height,
+                                                   CKRST_CUBEFACE Face)
 {
     if (!m_Created || m_ShuttingDown)
         return FALSE;
@@ -121,8 +116,8 @@ CKBOOL CKSdlGpuRasterizerContext::SetBackBufferTexture(CKDWORD Texture)
     // is not the render thread selected at Create.
     if (SDL_GetCurrentThreadID() != Thread)
         return FALSE;
-    if (!m_Created || m_ShuttingDown || !Ready() || m_FrameState.Open ||
-        m_FrameState.PassOpen || PassOpen || Draws.Size() != 0) {
+    if (!m_Created || m_ShuttingDown || !Ready() || m_FrameState.Open || m_FrameState.PassOpen ||
+        PassOpen || Draws.Size() != 0) {
         Diag(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
     }
@@ -144,16 +139,12 @@ CKBOOL CKSdlGpuRasterizerContext::SetBackBufferTexture(CKDWORD Texture)
     if (!desc || !native || native->Depth || !native->Image ||
         !(desc->Flags & CKRST_TEXTURE_RENDERTARGET) ||
         (desc->Flags & (CKRST_TEXTURE_CUBEMAP | CKRST_TEXTURE_VOLUMEMAP)) ||
-        desc->Format.Width != m_Width || desc->Format.Height != m_Height ||
-        desc->Depth > 1 || desc->MipMapCount == CKRST_MIPMAP_GENERATE ||
-        desc->MipMapCount > 1 || samples > 1 ||
-        native->Info.type != SDL_GPU_TEXTURETYPE_2D ||
-        native->Info.width != (Uint32)m_Width ||
-        native->Info.height != (Uint32)m_Height ||
-        native->Info.num_levels != 1 || native->Samples != 1 ||
+        desc->Format.Width != m_Width || desc->Format.Height != m_Height || desc->Depth > 1 ||
+        desc->MipMapCount == CKRST_MIPMAP_GENERATE || desc->MipMapCount > 1 || samples > 1 ||
+        native->Info.type != SDL_GPU_TEXTURETYPE_2D || native->Info.width != (Uint32)m_Width ||
+        native->Info.height != (Uint32)m_Height || native->Info.num_levels != 1 || native->Samples != 1 ||
         native->Info.sample_count != SDL_GPU_SAMPLECOUNT_1 ||
-        (native->Info.usage & (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET |
-                               SDL_GPU_TEXTUREUSAGE_SAMPLER)) !=
+        (native->Info.usage & (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) !=
             (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
         Diag(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
@@ -161,8 +152,7 @@ CKBOOL CKSdlGpuRasterizerContext::SetBackBufferTexture(CKDWORD Texture)
 
     // The present stage builds every dependent object into a candidate first;
     // failure leaves the previous native target and binding untouched.
-    if (!m_Present.SetNativeTargetTexture(Texture, (CKDWORD)m_Width,
-                                          (CKDWORD)m_Height)) {
+    if (!m_Present.SetNativeTargetTexture(Texture, (CKDWORD)m_Width, (CKDWORD)m_Height)) {
         Diag(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
     }

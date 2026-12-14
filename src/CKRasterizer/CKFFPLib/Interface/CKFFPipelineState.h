@@ -14,8 +14,9 @@ struct CKFFPipelineState {
     CKRECT Scissor;
 
     CKFFPipelineState()
-        : StencilRef(0), StencilReadMask(0xFF), StencilWriteMask(0xFF),
-          ScissorEnabled(FALSE), DepthClipEnabled(TRUE) {
+        : StencilRef(0), StencilReadMask(0xFF), StencilWriteMask(0xFF), ScissorEnabled(FALSE),
+          DepthClipEnabled(TRUE)
+    {
         State.Lo = CKRST_STATE_DEFAULT_LO;
         State.Mid = CKRST_STATE_DEFAULT_MID;
         State.Hi = 0;

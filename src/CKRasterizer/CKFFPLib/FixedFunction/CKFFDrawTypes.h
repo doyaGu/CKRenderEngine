@@ -26,7 +26,7 @@ struct CKFFUniformSink {
 // (Stage, fixed layout of CKFFShaderABI.h), the texture handle and its
 // sampler state.
 struct CKFFTextureBinding {
-    CKDWORD Stage;          // backend sampler slot
+    CKDWORD Stage; // backend sampler slot
     CKDWORD Texture;
     CKDWORD TextureFlags;
     CKSamplerDesc Sampler;
@@ -65,10 +65,7 @@ struct CKFFTextureBindingSet {
     CKDWORD NativeSlotMask;
 };
 
-enum CKFFDrawSource {
-    CKFF_DRAW_PRIMITIVE,
-    CKFF_DRAW_VERTEX_BUFFER
-};
+enum CKFFDrawSource { CKFF_DRAW_PRIMITIVE, CKFF_DRAW_VERTEX_BUFFER };
 
 // Fully resolved FFP output consumed immediately by a concrete rasterizer.
 // Program, texture and CPU geometry data remain owned by
@@ -96,10 +93,7 @@ struct CKFFDraw {
     CKFFDrawSource Source;
     CKBOOL SkipSubmit;
 
-    CKFFDraw()
-    {
-        ResetSubmissionFields();
-    }
+    CKFFDraw() { ResetSubmissionFields(); }
 
     void ResetSubmissionFields()
     {
@@ -198,8 +192,7 @@ CKDWORD CKFFHashBytes(const void *data, CKDWORD size, CKDWORD hash);
 // Texture flags that select the sampler type (and therefore the program).
 CKDWORD CKFFStaticTextureFlags(CKDWORD flags);
 CKDWORD CKFFHashTextureBindingSet(CKDWORD activeTextureCount, const CKFFTextureBinding *textures);
-CKBOOL CKFFRequiresShaderSampling(
-    const CKFFTextureBindingSet &textures);
+CKBOOL CKFFRequiresShaderSampling(const CKFFTextureBindingSet &textures);
 
 inline CKFFShaderKey CKFFBuildShaderKeyFromPreparedState(const CKFFPreparedState *prepared)
 {

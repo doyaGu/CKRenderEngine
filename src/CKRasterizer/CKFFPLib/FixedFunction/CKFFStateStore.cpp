@@ -8,9 +8,7 @@ CKBOOL CKFFStateStore::EnsureViewProjection()
     if (!m_ViewProjectionDirty)
         return FALSE;
     Vx3DMultiplyMatrix4(m_ViewProjection, Projection, View);
-    m_ViewProjectionHash = CKFFHashBytes(&m_ViewProjection,
-                                         sizeof(m_ViewProjection),
-                                         2166136261u);
+    m_ViewProjectionHash = CKFFHashBytes(&m_ViewProjection, sizeof(m_ViewProjection), 2166136261u);
     m_ViewProjectionDirty = FALSE;
     return TRUE;
 }
@@ -19,8 +17,7 @@ CKBOOL CKFFStateStore::EnsureObjectViewProjection(CKBOOL originFlip)
 {
     EnsureViewProjection();
     originFlip = originFlip ? TRUE : FALSE;
-    if (!m_ObjectViewProjectionDirty &&
-        m_ObjectViewProjectionOriginFlip == originFlip) {
+    if (!m_ObjectViewProjectionDirty && m_ObjectViewProjectionOriginFlip == originFlip) {
         return FALSE;
     }
 
@@ -28,10 +25,8 @@ CKBOOL CKFFStateStore::EnsureObjectViewProjection(CKBOOL originFlip)
     Vx3DMatrixIdentity(remap);
     remap[0][0] = ViewportRemap[0];
     remap[1][1] = ViewportRemap[1];
-    remap[3][0] = ViewportRemap[2] +
-        0.5f * Viewport[0] * ViewportRemap[0];
-    remap[3][1] = ViewportRemap[3] +
-        0.5f * Viewport[1] * ViewportRemap[1];
+    remap[3][0] = ViewportRemap[2] + 0.5f * Viewport[0] * ViewportRemap[0];
+    remap[3][1] = ViewportRemap[3] + 0.5f * Viewport[1] * ViewportRemap[1];
     Vx3DMultiplyMatrix4(m_ObjectViewProjection, remap, m_ViewProjection);
     if (originFlip) {
         VxMatrix flip;
@@ -97,8 +92,8 @@ void CKFFStateStore::Reset()
     for (int stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
         StageStates[stage][CKRST_TSS_TEXCOORDINDEX] = (CKDWORD)stage;
         for (CKDWORD state = CKRST_TSS_OP; state < CKFF_MAX_TEXTURE_STAGE_STATES; ++state)
-            StageQueryStates[stage][state] = CKRSTDefaultTextureStageStateValue(
-                stage, (CKRST_TEXTURESTAGESTATETYPE)state);
+            StageQueryStates[stage][state] =
+                CKRSTDefaultTextureStageStateValue(stage, (CKRST_TEXTURESTAGESTATETYPE)state);
         TexcoordComponentCounts[stage] = 2;
     }
 

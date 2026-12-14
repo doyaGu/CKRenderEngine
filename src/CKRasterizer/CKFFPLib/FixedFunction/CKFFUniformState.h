@@ -30,32 +30,21 @@ float CKFFNormalizeAlphaRef(CKDWORD alphaRef);
 float CKFFPackAlphaFuncPrecision(CKDWORD func, CKDWORD precision);
 CKDWORD CKFFAlphaTestPrecisionForFormat(const VxImageDescEx &desc);
 void CKFFPackColorARGB(CKDWORD color, float outColor[4]);
-CKDWORD CKFFResolveMaterialSource(CKBOOL lighting,
-                                  CKBOOL colorVertex,
-                                  CKBOOL fromVertex,
-                                  CKDWORD dpFlags,
-                                  CKDWORD streamFlag,
-                                  CKFFMaterialSource vertexSource);
+CKDWORD CKFFResolveMaterialSource(CKBOOL lighting, CKBOOL colorVertex, CKBOOL fromVertex, CKDWORD dpFlags,
+                                  CKDWORD streamFlag, CKFFMaterialSource vertexSource);
 float CKFFEncodeShaderLightType(VXLIGHT_TYPE type);
-CKFFSamplerShaderState CKFFBuildSamplerShaderState(
-    const CKSamplerDesc &sampler,
-    CKDWORD textureFlags,
-    CKDWORD textureTransformFlags,
-    CKDWORD shaderTargetFlags);
+CKFFSamplerShaderState CKFFBuildSamplerShaderState(const CKSamplerDesc &sampler, CKDWORD textureFlags,
+                                                   CKDWORD textureTransformFlags,
+                                                   CKDWORD shaderTargetFlags);
 void CKFFPackStageParams(const CKDWORD stageStates[CKFF_MAX_TEXTURE_STAGES][CKFF_MAX_TEXTURE_STAGE_STATES],
                          const CKDWORD textureHandles[CKFF_MAX_TEXTURE_STAGES],
-                         const CKDWORD textureFlags[CKFF_MAX_TEXTURE_STAGES],
-                         int activeTextureCount,
-                         CKFFStageParamsUniform &outParams,
-                         const uint64_t *stageStateSetMasks = NULL);
-void CKFFPackFragmentProgram(const CKFFFragmentProgram &program,
-                             CKFFFragmentProgramUniform &outProgram);
+                         const CKDWORD textureFlags[CKFF_MAX_TEXTURE_STAGES], int activeTextureCount,
+                         CKFFStageParamsUniform &outParams, const uint64_t *stageStateSetMasks = NULL);
+void CKFFPackFragmentProgram(const CKFFFragmentProgram &program, CKFFFragmentProgramUniform &outProgram);
 int CKFFPackClipPlaneUniforms(const VxPlane planes[6], CKDWORD clipMask, CKFFClipPlaneUniform &outClip);
 int CKFFPackViewLights(const CKFFLightData lights[CKFF_MAX_LIGHTS],
-                       const CKBOOL lightEnabled[CKFF_MAX_LIGHTS],
-                       int activeLightCount,
-                       CKBOOL lightingEnabled,
-                       const VxMatrix &view,
+                       const CKBOOL lightEnabled[CKFF_MAX_LIGHTS], int activeLightCount,
+                       CKBOOL lightingEnabled, const VxMatrix &view,
                        CKFFLightData outViewLights[CKFF_MAX_LIGHTS]);
 
 #endif // CKFFUNIFORMSTATE_H

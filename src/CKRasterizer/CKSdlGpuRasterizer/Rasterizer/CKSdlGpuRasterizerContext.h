@@ -34,8 +34,7 @@ struct CKSdlGpuReadback;
 struct CKSdlGpuSubmissionStats;
 typedef std::shared_ptr<CKSdlGpuReadback> CKSdlGpuReadbackTicket;
 
-typedef void (*CKSdlGpuContextReadyFunction)(
-    void *User, CKSdlGpuRasterizerContext &Context);
+typedef void (*CKSdlGpuContextReadyFunction)(void *User, CKSdlGpuRasterizerContext &Context);
 
 // ===========================================================================
 // CKSdlGpuRasterizerContext
@@ -46,8 +45,7 @@ public:
     using CKRasterizerContext::BackToFront;
 
     CKSdlGpuRasterizerContext();
-    CKSdlGpuRasterizerContext(CKRasterizerDriver *Driver,
-                              CKSdlGpuContextReadyFunction Ready = NULL,
+    CKSdlGpuRasterizerContext(CKRasterizerDriver *Driver, CKSdlGpuContextReadyFunction Ready = NULL,
                               void *ReadyUser = NULL);
     ~CKSdlGpuRasterizerContext() override;
 
@@ -58,16 +56,12 @@ public:
     const CKRasterizerDeviceCaps &GetCaps() const;
     CKBOOL IsNativeIdle() const;
     void SetDebugFlags(CKDWORD Flags);
-    CKERROR ConfigureTexture(CKSdlGpuTexture &Texture,
-                             const CKTextureDesc &Desc,
-                             CKBOOL Imported) const;
-    CKERROR CreateTexture(const CKTextureDesc *Desc,
-                          const VxImageDescEx *Data, CKDWORD *Out);
-    CKERROR UpdateTexture(CKDWORD Texture, CKDWORD Mip, CKDWORD Face,
-                          const CKRECT *Region, const VxImageDescEx *Data);
+    CKERROR ConfigureTexture(CKSdlGpuTexture &Texture, const CKTextureDesc &Desc, CKBOOL Imported) const;
+    CKERROR CreateTexture(const CKTextureDesc *Desc, const VxImageDescEx *Data, CKDWORD *Out);
+    CKERROR UpdateTexture(CKDWORD Texture, CKDWORD Mip, CKDWORD Face, const CKRECT *Region,
+                          const VxImageDescEx *Data);
     CKERROR CreateDepthTexture(const CKDepthTextureDesc *Desc, CKDWORD *Out);
-    CKERROR CreateRenderTarget(const CKRenderTargetDesc *Desc,
-                               CKDWORD *Out);
+    CKERROR CreateRenderTarget(const CKRenderTargetDesc *Desc, CKDWORD *Out);
     CKERROR CreateBuffer(const CKBufferDesc *Desc, CKDWORD *Out);
     CKERROR UpdateBuffer(const CKBufferUpdateDesc *Desc);
     CKERROR CreateVertexLayout(const CKVertexLayoutDesc *Desc, CKDWORD *Out);
@@ -78,31 +72,28 @@ public:
     CKERROR DestroyObject(CKDWORD Object, CKDWORD Type);
     CKERROR SetObjectName(CKDWORD Object, CKDWORD Type, const char *Name);
     CKERROR BeginPass(const CKRenderPassDesc *Desc);
-    CKBOOL AllocTransientVertices(CKDWORD Count, CKDWORD Layout,
-                                  CKTransientVertexData *Out);
-    CKBOOL AllocTransientIndices(CKDWORD Count, CKBOOL Index32,
-                                 CKTransientIndexData *Out);
+    CKBOOL AllocTransientVertices(CKDWORD Count, CKDWORD Layout, CKTransientVertexData *Out);
+    CKBOOL AllocTransientIndices(CKDWORD Count, CKBOOL Index32, CKTransientIndexData *Out);
     CKERROR Draw(const CKDrawCommand *Draw);
-    CKERROR Blit(CKDWORD DstTexture, CKDWORD DstMip, CKDWORD DstLayer,
-                 CKDWORD DstX, CKDWORD DstY, CKDWORD SrcTexture,
-                 CKDWORD SrcMip, CKDWORD SrcLayer, const CKRECT *SrcRect);
-    CKERROR PresentTexture(CKDWORD Texture, CKDWORD Width, CKDWORD Height,
-                           CKPresentSync Sync);
+    CKERROR Blit(CKDWORD DstTexture, CKDWORD DstMip, CKDWORD DstLayer, CKDWORD DstX, CKDWORD DstY,
+                 CKDWORD SrcTexture, CKDWORD SrcMip, CKDWORD SrcLayer, const CKRECT *SrcRect);
+    CKERROR PresentTexture(CKDWORD Texture, CKDWORD Width, CKDWORD Height, CKPresentSync Sync);
     CKERROR Submit(CKPresentSync Sync, CKBOOL PresentWindow, CKDWORD *SubmissionNumber);
     CKQWORD GetLastSubmitId() const;
     CKQWORD GetCompletedSubmitId();
-    CKERROR ReadTexture(CKDWORD Texture, CKDWORD Mip,
-                        CKReadbackDesc *Readback,
+    CKERROR ReadTexture(CKDWORD Texture, CKDWORD Mip, CKReadbackDesc *Readback,
                         CKSdlGpuReadbackTicket *Ticket);
-    CKReadbackState PollReadback(
-        const CKSdlGpuReadbackTicket &Ticket, CKBOOL Wait);
-    const XArray<CKBYTE> &GetReadbackData(
-        const CKSdlGpuReadbackTicket &Ticket) const;
+    CKReadbackState PollReadback(const CKSdlGpuReadbackTicket &Ticket, CKBOOL Wait);
+    const XArray<CKBYTE> &GetReadbackData(const CKSdlGpuReadbackTicket &Ticket) const;
     uint64_t GetDrawApproximationMask() const;
     const CKSdlGpuSubmissionStats &GetSubmissionStats() const;
+
     CKSdlGpuFFJitStats GetFFJitStats() const { return m_FFJitStats; }
-    bool CopyFFJitSnapshot(CKSdlGpuFFJitSnapshotV1 &snapshot) const {
-        if (!Ready()) return false;
+
+    bool CopyFFJitSnapshot(CKSdlGpuFFJitSnapshotV1 &snapshot) const
+    {
+        if (!Ready())
+            return false;
 #define CKSDL_GPU_COPY_SNAPSHOT(Name) snapshot.Name = m_FFJitStats.Name;
         CKSDL_GPU_FF_JIT_SNAPSHOT_V1_FIELDS(CKSDL_GPU_COPY_SNAPSHOT)
 #undef CKSDL_GPU_COPY_SNAPSHOT
@@ -110,8 +101,8 @@ public:
     }
 
     // --- Lifecycle ---
-    CKBOOL Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height,
-                  int Bpp, CKBOOL Fullscreen, int RefreshRate, int Zbpp, int StencilBpp) override;
+    CKBOOL Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height, int Bpp, CKBOOL Fullscreen,
+                  int RefreshRate, int Zbpp, int StencilBpp) override;
     CKBOOL Resize(int PosX, int PosY, int Width, int Height, CKDWORD Flags) override;
     CKBOOL SetOptions(const CKRasterizerOptions *Options) override;
     CKBOOL GetCaps(CKRasterizerCapsDesc *Caps) const override;
@@ -120,8 +111,8 @@ public:
     CKBOOL IsIdle() const override;
 
     // --- Frame ---
-    CKBOOL Clear(CKDWORD Flags, CKDWORD Color, float Z, CKDWORD Stencil,
-                 int RectCount, CKRECT *Rects) override;
+    CKBOOL Clear(CKDWORD Flags, CKDWORD Color, float Z, CKDWORD Stencil, int RectCount,
+                 CKRECT *Rects) override;
     CKBOOL BeginScene() override;
     CKBOOL EndScene() override;
     CKBOOL BeginOverlayPhase() override;
@@ -149,27 +140,28 @@ public:
     // --- Draw ---
     CKBOOL DrawPrimitive(VXPRIMITIVETYPE Type, CKWORD *Indices, int IndexCount,
                          VxDrawPrimitiveData *Data) override;
-    CKBOOL DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD StartVertex,
-                           CKDWORD VertexCount, CKWORD *Indices, int IndexCount) override;
-    CKBOOL DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD IB,
-                             CKDWORD MinVertexIndex, CKDWORD VertexCount,
-                             CKDWORD StartIndex, int IndexCount) override;
+    CKBOOL DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
+                           CKWORD *Indices, int IndexCount) override;
+    CKBOOL DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD IB, CKDWORD MinVertexIndex,
+                             CKDWORD VertexCount, CKDWORD StartIndex, int IndexCount) override;
 
     // --- Resources ---
     CKBOOL CreateTexture(const CKTextureDesc *Desc, CKDWORD *OutHandle) override;
-    CKBOOL ImportTexture(const CKTextureDesc *Desc,
-                         const CKTextureImportDesc *Import,
+    CKBOOL ImportTexture(const CKTextureDesc *Desc, const CKTextureImportDesc *Import,
                          CKDWORD *OutTexture) override;
-    CKBOOL LoadTexture(CKDWORD Texture, const VxImageDescEx &Image, int MipLevel,
-                       CKRST_CUBEFACE Face, const CKRECT *Region) override;
+    CKBOOL LoadTexture(CKDWORD Texture, const VxImageDescEx &Image, int MipLevel, CKRST_CUBEFACE Face,
+                       const CKRECT *Region) override;
     CKBOOL GetTextureDesc(CKDWORD Texture, CKTextureDesc *Desc) const override;
-    CKBOOL CreateVertexBuffer(const CKVertexBufferDesc *Desc, const void *Data, CKDWORD *OutHandle) override;
+    CKBOOL CreateVertexBuffer(const CKVertexBufferDesc *Desc, const void *Data,
+                              CKDWORD *OutHandle) override;
     CKBOOL GetVertexBufferDesc(CKDWORD VB, CKVertexBufferDesc *Desc) const override;
     CKBOOL CreateIndexBuffer(const CKIndexBufferDesc *Desc, const void *Data, CKDWORD *OutHandle) override;
     CKBOOL GetIndexBufferDesc(CKDWORD IB, CKIndexBufferDesc *Desc) const override;
-    void *LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount, CKRST_LOCKFLAGS Flags) override;
+    void *LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
+                           CKRST_LOCKFLAGS Flags) override;
     CKBOOL UnlockVertexBuffer(CKDWORD VB) override;
-    void *LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount, CKRST_LOCKFLAGS Flags) override;
+    void *LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount,
+                          CKRST_LOCKFLAGS Flags) override;
     CKBOOL UnlockIndexBuffer(CKDWORD IB) override;
     CKBOOL DeleteObject(CKRST_HANDLE Handle, CKRST_OBJECTTYPE Type) override;
     CKBOOL FlushObjects(CKRST_OBJECTMASK TypeMask) override;
@@ -178,13 +170,15 @@ public:
     // --- Targets, readback, copies ---
     CKBOOL SetTargetTexture(CKDWORD Texture, int Width, int Height, CKRST_CUBEFACE Face) override;
     CKBOOL SetBackBufferTexture(CKDWORD Texture) override;
-    CKBOOL CopyToTexture(CKDWORD Texture, const VxRect *Src, const VxRect *Dst, CKRST_CUBEFACE Face) override;
+    CKBOOL CopyToTexture(CKDWORD Texture, const VxRect *Src, const VxRect *Dst,
+                         CKRST_CUBEFACE Face) override;
     int CopyToMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer, VxImageDescEx &Image) override;
     int CopyFromMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer, const VxImageDescEx &Image) override;
-    CKBOOL RequestReadback(const CKRECT *Rect, VXBUFFER_TYPE Buffer,
-                           CKReadbackCallback Callback, void *User) override;
+    CKBOOL RequestReadback(const CKRECT *Rect, VXBUFFER_TYPE Buffer, CKReadbackCallback Callback,
+                           void *User) override;
 
-    void SetDiagnosticContext(const CKRenderDiagnosticHandle *context) override {
+    void SetDiagnosticContext(const CKRenderDiagnosticHandle *context) override
+    {
         CKRasterizerContext::SetDiagnosticContext(context);
         m_FFP.SetDiagnosticContext(context);
     }
@@ -192,52 +186,69 @@ public:
     // --- Diagnostics ---
     // --- Test access ---
     CKFixedFunctionPipeline *GetFFPipelineForTests() { return &m_FFP; }
-    CKBOOL RegisterTextureForTests(CKDWORD Handle, const CKTextureDesc &Desc) {
+
+    CKBOOL RegisterTextureForTests(CKDWORD Handle, const CKTextureDesc &Desc)
+    {
         return m_PublicResources.InsertTexture(Handle, Desc);
     }
+
     CKDWORD GetTargetForTests() const { return m_TargetState.Texture; }
+
     CKBOOL IsInSceneForTests() const { return m_FrameState.IsSceneActive(); }
+
     CKBOOL IsOverlayPhaseForTests() const { return m_FrameState.IsOverlayActive(); }
+
     CKDWORD GetPassCountForTests() const { return m_FramePasses; }
+
     int GetLiveResourceCountForTests(CKDWORD TypeMask) const;
+
     CKDWORD GetBackBufferTextureForTests() const { return m_BackBufferTexture; }
-    CKDWORD GetNativeTargetTextureForTests() const {
-        return m_Present.NativeTarget().ColorTexture;
-    }
+
+    CKDWORD GetNativeTargetTextureForTests() const { return m_Present.NativeTarget().ColorTexture; }
 #if defined(CKSDL_GPU_TEST_HOOKS)
-    void DisablePresentResourcesForTests() {
-        m_Present.DisableResourcesForTests();
-    }
-    void RestorePresentResourcesForTests() {
-        m_Present.RestoreResourcesForTests();
-    }
+    void DisablePresentResourcesForTests() { m_Present.DisableResourcesForTests(); }
+
+    void RestorePresentResourcesForTests() { m_Present.RestoreResourcesForTests(); }
 #endif
-    SDL_GPUTexture *GetNativeTextureForTests(CKDWORD Handle) const {
+    SDL_GPUTexture *GetNativeTextureForTests(CKDWORD Handle) const
+    {
         const std::shared_ptr<CKSdlGpuTexture> texture = Textures.Get(Handle);
         return texture ? texture->Image.get() : NULL;
     }
-    CKBOOL IsBorrowedTextureForTests(CKDWORD Handle) const {
+
+    CKBOOL IsBorrowedTextureForTests(CKDWORD Handle) const
+    {
         const std::shared_ptr<CKSdlGpuTexture> texture = Textures.Get(Handle);
         return texture && texture->Borrowed ? TRUE : FALSE;
     }
-    const CKSdlGpuSubmissionStats &GetPendingSubmissionStatsForTests() const {
-        return FrameStats;
-    }
+
+    const CKSdlGpuSubmissionStats &GetPendingSubmissionStatsForTests() const { return FrameStats; }
+
     const CKLightData &GetLightForTests(CKDWORD Index) const { return m_FFP.GetLight((int)Index); }
+
     CKBOOL IsLightEnabledForTests(CKDWORD Index) const { return m_FFP.IsLightEnabled((int)Index); }
+
     const CKMaterialData &GetMaterialForTests() const { return m_FFP.GetMaterial(); }
+
     const CKViewportData &GetViewportForTests() const { return m_FFP.GetViewport(); }
+
     const CKRasterizerOptions &GetOptionsForTests() const { return m_Options; }
+
     CKERROR FlushPendingCommandsForTests();
     CKERROR AcquireSwapchainForTests();
     void CollectForTests();
+
     // Observe a cached texture's lifetime without retaining it past shutdown.
-    std::weak_ptr<CKSdlGpuTexture> GetDepthPadForTests() const {
+    std::weak_ptr<CKSdlGpuTexture> GetDepthPadForTests() const
+    {
         return DepthPads.Size() ? DepthPads.Back().Texture : std::weak_ptr<CKSdlGpuTexture>();
     }
-    std::weak_ptr<SDL_GPUGraphicsPipeline> GetLastPipelineForTests() const {
+
+    std::weak_ptr<SDL_GPUGraphicsPipeline> GetLastPipelineForTests() const
+    {
         return PendingPipelines.Size() ? PendingPipelines.Back() : std::weak_ptr<SDL_GPUGraphicsPipeline>();
     }
+
     CKBOOL CompleteEmptySubmissionsForTests();
     // Runs background jobs and completes them with a spent budget.
     CKBOOL CollectJobsWithinBudgetForTests();
@@ -245,14 +256,21 @@ public:
     // boundary would without a budget, until completing it queues no more.
     // Call between frames.
     CKBOOL FinishBackgroundWorkForTests(Sint32 TimeoutMs);
+
     // False when CKRE_SDL_GPU_FF_JIT=0 or the compiler emits no format of
     // the device, as on Metal.
     CKBOOL IsFFJitEnabledForTests() const { return m_FFJitFormat != SDL_GPU_SHADERFORMAT_INVALID; }
+
     SDL_GPUShaderFormat GetShaderFormatForTests() const { return ShaderFormat; }
+
     void SetShaderDepthClampForTests() { ShaderDepthClamp = true; }
-    const char *GetDeviceNameForTests() const {
-        return SDL_GetStringProperty(SDL_GetGPUDeviceProperties(Device), SDL_PROP_GPU_DEVICE_NAME_STRING, "");
+
+    const char *GetDeviceNameForTests() const
+    {
+        return SDL_GetStringProperty(SDL_GetGPUDeviceProperties(Device), SDL_PROP_GPU_DEVICE_NAME_STRING,
+                                     "");
     }
+
     struct FFJitCounts {
         CKDWORD Queued = 0, Ready = 0, Rejected = 0, Programs = 0, Pipelines = 0;
         CKDWORD Candidates = 0, DrawKeys = 0;
@@ -266,12 +284,16 @@ public:
         CKDWORD UnlitPrograms = 0, UnlitPipelines = 0;
         CKDWORD LitPrograms = 0, LitPipelines = 0;
     };
+
     FFJitCounts CountFFJitProgramsForTests() const;
+
     struct PipelineCacheCounts {
         CKDWORD Slots = 0, Entries = 0, Ready = 0, Pending = 0, Failed = 0;
     };
+
     PipelineCacheCounts CountPipelineCacheForTests() const;
     bool SetPipelineCacheLimitForTests(int limit);
+
 private:
     CKSdlGpuConfiguration m_Configuration;
     friend class CKSdlGpuPresentStage;
@@ -281,103 +303,73 @@ private:
     // SDL_GPU command and resource helpers. They are private methods of the
     // concrete Context so native failure, submission and lifetime policy stay
     // local to the one owner.
-    bool Ready() const {
-        return Device && SDL_GetCurrentThreadID() == Thread && Error == CK_OK;
-    }
+    bool Ready() const { return Device && SDL_GetCurrentThreadID() == Thread && Error == CK_OK; }
+
     CKERROR Fail(const char *Operation);
     // The SDL payload format for a shader target, or INVALID when this
     // device cannot create it.
-    SDL_GPUShaderFormat NativeShaderFormat(CK_SHADER_FORMAT Format,
-                                           CK_SHADER_PROFILE Profile) const;
+    SDL_GPUShaderFormat NativeShaderFormat(CK_SHADER_FORMAT Format, CK_SHADER_PROFILE Profile) const;
     bool EnsureCommands();
     CKERROR AcquireSwapchain();
     CKERROR SetPresentMode(CKPresentSync sync);
     CKERROR Flush(bool PresentWindow = true);
     // Empties the queued draw batch, keeping its storage warm.
     void ResetBatch();
-    CKSdlGpuGeometryUpload UploadGeometry(const XArray<CKBYTE> &Vertices,
-                                          const XArray<CKBYTE> &Indices);
-    CKERROR UploadBuffer(SDL_GPUBuffer *Buffer, unsigned Offset,
-                         const void *Data, unsigned Size, bool Cycle);
-    CKERROR UploadTexture(CKSdlGpuTexture &Texture, unsigned Mip,
-                          unsigned Layer, const CKRECT *Region,
+    CKSdlGpuGeometryUpload UploadGeometry(const XArray<CKBYTE> &Vertices, const XArray<CKBYTE> &Indices);
+    CKERROR UploadBuffer(SDL_GPUBuffer *Buffer, unsigned Offset, const void *Data, unsigned Size,
+                         bool Cycle);
+    CKERROR UploadTexture(CKSdlGpuTexture &Texture, unsigned Mip, unsigned Layer, const CKRECT *Region,
                           const VxImageDescEx &Data);
-    CKERROR UploadTexturePixels(CKSdlGpuTexture &Texture, unsigned Mip,
-                                unsigned Layer, unsigned X, unsigned Y,
-                                unsigned Width, unsigned Height,
-                                const XArray<CKBYTE> &Pixels);
+    CKERROR UploadTexturePixels(CKSdlGpuTexture &Texture, unsigned Mip, unsigned Layer, unsigned X,
+                                unsigned Y, unsigned Width, unsigned Height, const XArray<CKBYTE> &Pixels);
     CKERROR GenerateUploadMips(CKSdlGpuTexture &Texture, unsigned Layer);
     CKERROR GenerateGpuMips(CKSdlGpuTexture &Texture, unsigned Layer);
     CKERROR GenerateVolumeMips(CKSdlGpuTexture &Texture);
-    CKERROR CopyVolumeSlice(CKSdlGpuTexture &Texture, unsigned Mip,
-                            unsigned Layer, SDL_GPUTexture *Slice,
+    CKERROR CopyVolumeSlice(CKSdlGpuTexture &Texture, unsigned Mip, unsigned Layer, SDL_GPUTexture *Slice,
                             bool ToVolume);
     CKERROR PreserveTexture(CKSdlGpuTexture &Texture);
-    CKERROR PrepareDepthPad(
-        const std::shared_ptr<CKSdlGpuTexture> &Source,
-        const CKSamplerDesc &Sampler,
-        std::shared_ptr<CKSdlGpuTexture> &Padded,
-        float Transform[4]);
-    CKERROR ClearRect(SDL_GPURenderPass *Pass,
-                      const CKRenderPassDesc &Desc,
-                      SDL_GPUTextureFormat ColorFormat,
-                      SDL_GPUTextureFormat DepthFormat,
+    CKERROR PrepareDepthPad(const std::shared_ptr<CKSdlGpuTexture> &Source, const CKSamplerDesc &Sampler,
+                            std::shared_ptr<CKSdlGpuTexture> &Padded, float Transform[4]);
+    CKERROR ClearRect(SDL_GPURenderPass *Pass, const CKRenderPassDesc &Desc,
+                      SDL_GPUTextureFormat ColorFormat, SDL_GPUTextureFormat DepthFormat,
                       SDL_GPUSampleCount Samples, CKDWORD ColorWrites = CKRST_STATE_WRITE_RGBA);
-    CKERROR ConvertColorTexture(SDL_GPUTexture *Source,
-                                SDL_GPUTexture *Destination,
-                                SDL_GPUTextureFormat DestinationFormat,
-                                unsigned Width, unsigned Height);
-    CKERROR DrawColorTexture(SDL_GPURenderPass *Pass,
-                             SDL_GPUTexture *Source,
-                             SDL_GPUTextureFormat ColorFormat,
-                             SDL_GPUTextureFormat DepthFormat,
-                             SDL_GPUSampleCount Samples,
-                             unsigned Width, unsigned Height,
-                             const SDL_Rect &Scissor,
-                             CKDWORD ColorTargetFormat,
-                             CKBOOL Dither,
-                             CKBOOL ExplicitQuantize,
-                             CKDWORD ColorWrites = CKRST_STATE_WRITE_RGBA);
-    CKERROR EnsureDitherTargets(unsigned Width, unsigned Height,
-                                unsigned Samples,
+    CKERROR ConvertColorTexture(SDL_GPUTexture *Source, SDL_GPUTexture *Destination,
+                                SDL_GPUTextureFormat DestinationFormat, unsigned Width, unsigned Height);
+    CKERROR DrawColorTexture(SDL_GPURenderPass *Pass, SDL_GPUTexture *Source,
+                             SDL_GPUTextureFormat ColorFormat, SDL_GPUTextureFormat DepthFormat,
+                             SDL_GPUSampleCount Samples, unsigned Width, unsigned Height,
+                             const SDL_Rect &Scissor, CKDWORD ColorTargetFormat, CKBOOL Dither,
+                             CKBOOL ExplicitQuantize, CKDWORD ColorWrites = CKRST_STATE_WRITE_RGBA);
+    CKERROR EnsureDitherTargets(unsigned Width, unsigned Height, unsigned Samples,
                                 SDL_GPUTextureFormat SourceFormat);
-    CKERROR SnapshotDitherSource(SDL_GPUTexture *Source,
-                                SDL_GPUTextureType SourceType,
-                                unsigned SourceMip, unsigned SourceLayer,
-                                unsigned Width, unsigned Height,
-                                SDL_GPUTexture **Snapshot);
+    CKERROR SnapshotDitherSource(SDL_GPUTexture *Source, SDL_GPUTextureType SourceType, unsigned SourceMip,
+                                 unsigned SourceLayer, unsigned Width, unsigned Height,
+                                 SDL_GPUTexture **Snapshot);
     // The pipeline of a draw, and the program it is of: the draw's, or its
     // fallback until the worker has created the draw program's own.
-    SDL_GPUGraphicsPipeline *Pipeline(
-        const CKSdlGpuDraw &Draw, SDL_GPUTextureFormat Color,
-        SDL_GPUTextureFormat Depth, SDL_GPUSampleCount Samples,
-        const CKSdlGpuProgram **Owner = nullptr);
+    SDL_GPUGraphicsPipeline *Pipeline(const CKSdlGpuDraw &Draw, SDL_GPUTextureFormat Color,
+                                      SDL_GPUTextureFormat Depth, SDL_GPUSampleCount Samples,
+                                      const CKSdlGpuProgram **Owner = nullptr);
     // Queues the worker's creation of the pipeline of a program for a draw,
     // unless the program has or awaits it already, or the outstanding job
     // budget is full. Deferred requests leave no entry and can retry. The
     // programs are specialized ones, and precompiled ones the manifest prewarms.
     // False only when the request was deferred.
-    bool QueuePipeline(const CKSdlGpuDraw &Draw, SDL_GPUTextureFormat Color,
-                       SDL_GPUTextureFormat Depth, SDL_GPUSampleCount Samples,
-                       CKSdlGpuJobPriority Priority);
+    bool QueuePipeline(const CKSdlGpuDraw &Draw, SDL_GPUTextureFormat Color, SDL_GPUTextureFormat Depth,
+                       SDL_GPUSampleCount Samples, CKSdlGpuJobPriority Priority);
     // Creates the pipeline of a draw at once, or completes the worker's job
     // for it when the manifest prewarms it. Null when it cannot be created.
-    CKSdlGpuPipelineEntry *CreatePipeline(CKSdlGpuProgram &Program,
-                                          const CKSdlGpuPipelineKey &Key,
-                                          const CKSdlGpuDraw &Draw,
-                                          SDL_GPUTextureFormat Color,
-                                          SDL_GPUTextureFormat Depth,
-                                          SDL_GPUSampleCount Samples);
-    CKSdlGpuPipelineEntry *ReservePipeline(CKSdlGpuProgram &Program,
-                                          const CKSdlGpuPipelineKey &Key);
+    CKSdlGpuPipelineEntry *CreatePipeline(CKSdlGpuProgram &Program, const CKSdlGpuPipelineKey &Key,
+                                          const CKSdlGpuDraw &Draw, SDL_GPUTextureFormat Color,
+                                          SDL_GPUTextureFormat Depth, SDL_GPUSampleCount Samples);
+    CKSdlGpuPipelineEntry *ReservePipeline(CKSdlGpuProgram &Program, const CKSdlGpuPipelineKey &Key);
     SDL_GPUGraphicsPipeline *UsePipeline(CKSdlGpuPipelineEntry &Entry);
     std::shared_ptr<SDL_GPUSampler> Sampler(const CKSamplerDesc &Desc, bool PointTexels = false);
     void PruneProgramCaches();
     void Collect();
     // Takes ownership; the worker starts with its first job. A job
     // submitted after another runs once that one has run.
-    bool SubmitJob(CKSdlGpuJob *Job,
-                   CKSdlGpuJobPriority Priority = CKSDLGPU_JOB_NORMAL,
+    bool SubmitJob(CKSdlGpuJob *Job, CKSdlGpuJobPriority Priority = CKSDLGPU_JOB_NORMAL,
                    const CKSdlGpuJob *After = nullptr);
     // Completes finished jobs in the order they ran, until BudgetNs of the
     // calling thread's time is spent; the next call completes the rest.
@@ -414,20 +406,21 @@ private:
 
         PendingReadback()
             : Callback(NULL), User(NULL), HasRect(FALSE), Buffer(VXBUFFER_BACKBUFFER), Done(FALSE),
-              Success(FALSE), Width(0), Height(0), Pitch(0), Format(UNKNOWN_PF), YFlip(FALSE),
-              Ticket() {
+              Success(FALSE), Width(0), Height(0), Pitch(0), Format(UNKNOWN_PF), YFlip(FALSE), Ticket()
+        {
             Rect.left = Rect.top = Rect.right = Rect.bottom = 0;
         }
     };
 
     void Diag(CKRST_DIAGNOSTIC Kind) { ++m_Stats.Diagnostics[Kind]; }
+
     CKRST_DIAGNOSTIC DrawRejectDiagnostic() const;
     void RecordDrawApproximations();
 
     // Frame flow
     CKBOOL PrepareFrameTarget();
-    CKBOOL OpenPass(CKDWORD RenderTarget, const CKRECT &Rect, CKDWORD ClearFlags, CKDWORD Color,
-                    float Z, CKDWORD Stencil, const char *Name);
+    CKBOOL OpenPass(CKDWORD RenderTarget, const CKRECT &Rect, CKDWORD ClearFlags, CKDWORD Color, float Z,
+                    CKDWORD Stencil, const char *Name);
     CKBOOL CanContinuePass(CKDWORD RenderTarget, const CKRECT &Rect) const;
     CKBOOL EnsureDrawPass();
     CKRECT CurrentTargetRect() const;
@@ -453,21 +446,17 @@ private:
     CKBOOL CheckDeviceForDraw();
     void CountDraw(VXPRIMITIVETYPE Type, int ElementCount);
     CKBOOL SubmitVertexBuffer(VXPRIMITIVETYPE Type, CKDWORD VBHandle, const VertexBufferData &VB,
-                              CKDWORD IBHandle, CKDWORD BaseVertex,
-                              CKDWORD VertexCount, CKDWORD StartIndex, CKDWORD IndexCount,
-                              const CKWORD *Indices = NULL);
+                              CKDWORD IBHandle, CKDWORD BaseVertex, CKDWORD VertexCount, CKDWORD StartIndex,
+                              CKDWORD IndexCount, const CKWORD *Indices = NULL);
     CKBOOL SubmitPreparedDraw();
     CKDWORD GetNativeVertexLayout(CKDWORD FormatFlags);
     void ClearNativeVertexLayouts();
-    CKDWORD ResolveNativeFFProgram(
-        const CKFFProgramContext &ProgramContext,
-        const CKFFTextureBindingSet &Textures,
-        const CKFFConstantSet *Constants,
-        CKBOOL PositionTDepthPad, CKBOOL DepthClipEnabled);
+    CKDWORD ResolveNativeFFProgram(const CKFFProgramContext &ProgramContext,
+                                   const CKFFTextureBindingSet &Textures, const CKFFConstantSet *Constants,
+                                   CKBOOL PositionTDepthPad, CKBOOL DepthClipEnabled);
     // The precompiled program of an artifact, created on first use. Job,
     // when given, creates the shaders it adds.
-    CKDWORD NativeFFProgram(CKFFProgramVariant Variant,
-                            const CKSdlGpuFFFragmentArtifactKey &Artifact,
+    CKDWORD NativeFFProgram(CKFFProgramVariant Variant, const CKSdlGpuFFFragmentArtifactKey &Artifact,
                             CKBOOL PositionTDepthPad, ShaderJob *Job = nullptr);
     void ClearNativeFFPrograms();
 
@@ -481,21 +470,23 @@ private:
     // programs and pipelines of earlier runs at idle priority before any
     // draw asks for them, after the precompiled shaders they draw with.
     class FFJitJob;
+
     // The lanes and switches of a CKFFNativeFragmentKey, then the sampler
     // layout.
     enum {
-        FF_JIT_KEY_LAYOUT = CKFF_FRAGMENT_PROGRAM_LANE_COUNT +
-                            CKFF_NATIVE_FRAGMENT_SWITCH_WORD_COUNT,
+        FF_JIT_KEY_LAYOUT = CKFF_FRAGMENT_PROGRAM_LANE_COUNT + CKFF_NATIVE_FRAGMENT_SWITCH_WORD_COUNT,
     };
+
     typedef CKSdlGpuFixedKey<FF_JIT_KEY_LAYOUT + 1> FFJitKey;
     typedef CKSdlGpuFixedKeyHash<FF_JIT_KEY_LAYOUT + 1> FFJitKeyHash;
-    static FFJitKey MakeFFJitKey(const CKFFNativeFragmentKey &Fragment,
-                                 CKFFSamplerLayout Layout);
+    static FFJitKey MakeFFJitKey(const CKFFNativeFragmentKey &Fragment, CKFFSamplerLayout Layout);
     // The artifact a key names: its layout, and the shader sampling and
     // comparison samplers of its switches.
     static CKSdlGpuFFFragmentArtifactKey FFJitArtifact(const FFJitKey &Key);
+
     struct FFJitProgram {
         enum Status { QUEUED, READY, REJECTED };
+
         // Canonical.
         FFJitKey Key;
         Status State = QUEUED;
@@ -505,6 +496,7 @@ private:
         CKDWORD DepthPadShader[2] = {};
         CKDWORD UnlitShader[2] = {};
         CKDWORD LitShader[2] = {};
+
         // A program of the shader for the draws of each precompiled program
         // they replace, whose interface and pipelines it takes.
         struct Binding {
@@ -513,6 +505,7 @@ private:
             CKDWORD Program;
             CKSdlGpuProgram::VertexJitKind VertexKind;
         };
+
         XArray<Binding> Programs;
         CKSdlGpuFFJitUsage Usage;
         // Deterministic tie break, including the order of unused manifest keys.
@@ -522,6 +515,7 @@ private:
         // The loaded pipelines to queue once the program is compiled.
         XArray<CKSdlGpuFFJitPipelineRecord> Prewarm;
     };
+
     void InitFFJit();
     void LoadFFJitManifest();
     void PrewarmFFJitProgram(FFJitProgram &Entry);
@@ -538,13 +532,11 @@ private:
     void SaveFFJitManifest();
     CKDWORD ResolveFFJitProgram(const CKFFFragmentProgram &FragmentProgram,
                                 const CKFFConstantSet *Constants,
-                                const CKSdlGpuFFFragmentArtifactKey &Artifact,
-                                CKFFProgramVariant Variant,
+                                const CKSdlGpuFFFragmentArtifactKey &Artifact, CKFFProgramVariant Variant,
                                 CKDWORD Precompiled);
     // The entry of a new draw key, or -1 while admission is deferred. Deferred
     // keys are retried: neither queue pressure nor capacity is a rejection.
-    int AddFFJitDrawKey(const FFJitKey &DrawKey, CKFFNativeFragmentKey Fragment,
-                        CKFFSamplerLayout Layout);
+    int AddFFJitDrawKey(const FFJitKey &DrawKey, CKFFNativeFragmentKey Fragment, CKFFSamplerLayout Layout);
     int AddFFJitProgram(const FFJitKey &Key, CKDWORD Rank);
     int AdmitFFJitProgram(const FFJitKey &Key);
     // Reinsert the live entries in place, dropping removal tombstones.
@@ -558,20 +550,18 @@ private:
     // The program of an entry for the draws of a precompiled program,
     // created on first use. When it cannot be, 0 is returned and remembered
     // for that binding only; those draws stay precompiled.
-    CKDWORD BindFFJitProgram(FFJitProgram &Entry, CKFFProgramVariant Variant,
-                             CKDWORD Precompiled, CKSdlGpuProgram::VertexJitKind VertexKind = CKSdlGpuProgram::PRECOMPILED_VERTEX);
-    CKDWORD CreateFFJitProgram(CKDWORD PixelShader,
-                               CKFFProgramVariant Variant,
-                               CKDWORD Precompiled, CKDWORD PositionTShader, CKDWORD DepthPadShader, CKDWORD Shader3d,
+    CKDWORD BindFFJitProgram(
+        FFJitProgram &Entry, CKFFProgramVariant Variant, CKDWORD Precompiled,
+        CKSdlGpuProgram::VertexJitKind VertexKind = CKSdlGpuProgram::PRECOMPILED_VERTEX);
+    CKDWORD CreateFFJitProgram(CKDWORD PixelShader, CKFFProgramVariant Variant, CKDWORD Precompiled,
+                               CKDWORD PositionTShader, CKDWORD DepthPadShader, CKDWORD Shader3d,
                                CKSdlGpuProgram::VertexJitKind VertexKind);
     // The DXBC vertex shader of a variant, padding depth if the fallback's
     // shader does. Created on first use, by Job when given.
-    CKDWORD FFJitVertexShader(CKFFProgramVariant Variant, CKDWORD FallbackShader,
-                              ShaderJob *Job);
+    CKDWORD FFJitVertexShader(CKFFProgramVariant Variant, CKDWORD FallbackShader, ShaderJob *Job);
     // The shader holds no SDL shader when the worker could not compile or
     // create it.
-    void CompleteFFJitProgram(const FFJitKey &Key,
-                              const std::shared_ptr<CKSdlGpuShader> &Shader);
+    void CompleteFFJitProgram(const FFJitKey &Key, const std::shared_ptr<CKSdlGpuShader> &Shader);
     void ClearFFJitPrograms();
 
     // Readback helpers
@@ -598,14 +588,11 @@ private:
     void *m_ReadyUser;
     CKFixedFunctionPipeline m_FFP;
     CKFFShaderCache m_ShaderCache;
-    CKDWORD m_NativeFFPrograms[CKFF_PROGRAM_VARIANT_COUNT]
-                                [CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT]
-                                [2] = {};
+    CKDWORD m_NativeFFPrograms[CKFF_PROGRAM_VARIANT_COUNT][CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT][2] = {};
     CKDWORD m_NativeFFVertexShaders[CKFF_PROGRAM_VARIANT_COUNT] = {};
     CKDWORD m_NativeFFDepthPadVertexShaders[2] = {};
     CKDWORD m_NativeFFDepthClampVertexShaders[3] = {};
-    CKDWORD m_NativeFFPixelShaders[
-        CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT] = {};
+    CKDWORD m_NativeFFPixelShaders[CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT] = {};
     // INVALID when every program draws with the precompiled shaders.
     SDL_GPUShaderFormat m_FFJitFormat = SDL_GPU_SHADERFORMAT_INVALID;
     bool m_FFJitVertexEnabled = true;
@@ -613,12 +600,14 @@ private:
     // The job creating the precompiled shaders of the manifest, which
     // compilations run after.
     ShaderJob *m_FFShaderJob = nullptr;
+
     // Manifest pipelines the idle budget deferred, queued again as the
     // collected jobs free it. A destroyed program drops its records.
     struct FFJitDeferredPrewarm {
         std::weak_ptr<CKSdlGpuProgram> Program;
         CKSdlGpuFFJitPipelineRecord Record;
     };
+
     XClassArray<FFJitDeferredPrewarm> m_FFJitDeferredPrewarms;
     int m_FFJitDeferredPrewarmNext = 0;
     CKDWORD m_FFWorkerShaders = 0;
@@ -649,7 +638,7 @@ private:
     // Frame
     CKFFFrameState m_FrameState;
     CKDWORD m_PassTarget;
-    CKDWORD m_LastDeviceFrame;     // backend frame counter after the last Present()
+    CKDWORD m_LastDeviceFrame; // backend frame counter after the last Present()
 
     // Target
     CKFFRenderTargetState m_TargetState;
@@ -738,10 +727,12 @@ private:
     // elements in spare array capacity.
     std::deque<CKSdlGpuSubmission> Submissions;
     XClassArray<std::shared_ptr<CKSdlGpuGeometryBuffer>> PendingGeometry;
+
     struct PipelineSlot {
         std::weak_ptr<CKSdlGpuProgram> Program;
         CKSdlGpuPipelineKey Key;
     };
+
     // Global across JIT, fallback, public and helper programs. Weak owners
     // allow a deleted program's slots to be reused without keeping it alive.
     static constexpr int DefaultPipelineCacheLimit = 1024;

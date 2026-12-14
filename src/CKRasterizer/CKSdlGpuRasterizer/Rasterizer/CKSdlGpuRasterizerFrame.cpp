@@ -24,7 +24,8 @@ CKRECT CKSdlGpuRasterizerContext::CurrentTargetRect() const
         rect.right = (int)m_TargetState.Width;
         rect.bottom = (int)m_TargetState.Height;
     } else if (m_FrameState.InternalTargets) {
-        const CKSdlGpuPresentTarget &scene = m_FrameState.SceneUsesNative ? m_Present.NativeTarget() : m_Present.SceneTarget();
+        const CKSdlGpuPresentTarget &scene =
+            m_FrameState.SceneUsesNative ? m_Present.NativeTarget() : m_Present.SceneTarget();
         rect.right = (int)scene.Width;
         rect.bottom = (int)scene.Height;
     } else {
@@ -36,9 +37,8 @@ CKRECT CKSdlGpuRasterizerContext::CurrentTargetRect() const
 
 CKRECT CKSdlGpuRasterizerContext::LogicalTargetRect() const
 {
-    return m_TargetState.IsActive()
-        ? CKFFMakeRect((int)m_TargetState.Width, (int)m_TargetState.Height)
-        : WindowRect();
+    return m_TargetState.IsActive() ? CKFFMakeRect((int)m_TargetState.Width, (int)m_TargetState.Height)
+                                    : WindowRect();
 }
 
 // Window-pixel rectangle -> pixels of the pass target, rounded outwards so
@@ -56,8 +56,8 @@ void CKSdlGpuRasterizerContext::UpdateTargetExtents()
 {
     const CKRECT logical = LogicalTargetRect();
     const CKRECT physical = m_TargetState.IsActive() ? logical : CurrentPassRect();
-    m_FFP.SetTargetExtents((CKDWORD)logical.right, (CKDWORD)logical.bottom,
-                           (CKDWORD)physical.right, (CKDWORD)physical.bottom);
+    m_FFP.SetTargetExtents((CKDWORD)logical.right, (CKDWORD)logical.bottom, (CKDWORD)physical.right,
+                           (CKDWORD)physical.bottom);
 }
 
 CKDWORD CKSdlGpuRasterizerContext::CurrentSceneFrameBuffer() const
@@ -66,7 +66,8 @@ CKDWORD CKSdlGpuRasterizerContext::CurrentSceneFrameBuffer() const
         return m_TargetFrameBuffer;
     if (!m_FrameState.InternalTargets)
         return 0;
-    return m_FrameState.SceneUsesNative ? m_Present.NativeTarget().FrameBuffer : m_Present.SceneTarget().FrameBuffer;
+    return m_FrameState.SceneUsesNative ? m_Present.NativeTarget().FrameBuffer
+                                        : m_Present.SceneTarget().FrameBuffer;
 }
 
 CKDWORD CKSdlGpuRasterizerContext::OverlayFrameBuffer() const
@@ -115,12 +116,13 @@ CKBOOL CKSdlGpuRasterizerContext::PrepareFrameTarget()
     const CKDWORD nativeWidth = CKFFScaledDimension(m_Width, 1.0f, caps.MaxTextureSize);
     const CKDWORD nativeHeight = CKFFScaledDimension(m_Height, 1.0f, caps.MaxTextureSize);
     const bool sceneUsesNative = m_Options.MSAASamples == 0 && !m_Options.FXAA &&
-                                 m_Options.Sharpness == 0.0f &&
-                                 width == nativeWidth && height == nativeHeight;
-    const CKBOOL sceneReady = sceneUsesNative ? TRUE :
-        m_Present.EnsureSceneTarget(width, height, m_Options.MSAASamples);
+                                 m_Options.Sharpness == 0.0f && width == nativeWidth &&
+                                 height == nativeHeight;
+    const CKBOOL sceneReady =
+        sceneUsesNative ? TRUE : m_Present.EnsureSceneTarget(width, height, m_Options.MSAASamples);
     const CKDWORD nativeBefore = m_Present.NativeTarget().ColorTexture;
-    if (sceneReady && m_Present.EnsureNativeTarget(nativeWidth, nativeHeight) && m_Present.EnsureResources()) {
+    if (sceneReady && m_Present.EnsureNativeTarget(nativeWidth, nativeHeight) &&
+        m_Present.EnsureResources()) {
         m_FrameState.InternalTargets = TRUE;
         m_FrameState.SceneUsesNative = sceneUsesNative ? TRUE : FALSE;
     } else if (m_BackBufferTexture) {
@@ -144,14 +146,13 @@ CKBOOL CKSdlGpuRasterizerContext::PrepareFrameTarget()
     return (!required && !msaaRequired) || m_FrameState.InternalTargets;
 }
 
-CKBOOL CKSdlGpuRasterizerContext::OpenPass(CKDWORD RenderTarget, const CKRECT &Rect, CKDWORD ClearFlags, CKDWORD Color,
-                                     float Z, CKDWORD Stencil, const char *Name)
+CKBOOL CKSdlGpuRasterizerContext::OpenPass(CKDWORD RenderTarget, const CKRECT &Rect, CKDWORD ClearFlags,
+                                           CKDWORD Color, float Z, CKDWORD Stencil, const char *Name)
 {
     CK_DEPTH_FORMAT depthFormat = m_ZBpp <= 16 ? CKRST_DEPTHFMT_D16 : CKRST_DEPTHFMT_D24S8;
     if (m_TargetState.IsActive() && RenderTarget == m_TargetFrameBuffer) {
         depthFormat = m_TargetState.DepthFormat;
-    } else if (m_Present.SceneTarget().IsActive() &&
-               RenderTarget == m_Present.SceneTarget().FrameBuffer) {
+    } else if (m_Present.SceneTarget().IsActive() && RenderTarget == m_Present.SceneTarget().FrameBuffer) {
         depthFormat = m_Present.SceneTarget().DepthFormat;
     } else if (m_Present.NativeTarget().IsActive() &&
                RenderTarget == m_Present.NativeTarget().FrameBuffer) {
@@ -184,7 +185,8 @@ CKBOOL CKSdlGpuRasterizerContext::CanContinuePass(CKDWORD RenderTarget, const CK
 
 CKBOOL CKSdlGpuRasterizerContext::EnsureDrawPass()
 {
-    if (!PrepareFrameTarget()) return FALSE;
+    if (!PrepareFrameTarget())
+        return FALSE;
     if (m_FrameState.PassOpen)
         return TRUE;
     return OpenPass(CurrentPassFrameBuffer(), CurrentPassRect(), 0, 0, 1.0f, 0, "implicit");
@@ -250,7 +252,8 @@ void CKSdlGpuRasterizerContext::FinishFrame()
 // Frame
 // ===========================================================================
 
-CKBOOL CKSdlGpuRasterizerContext::Clear(CKDWORD Flags, CKDWORD Color, float Z, CKDWORD Stencil, int RectCount, CKRECT *Rects)
+CKBOOL CKSdlGpuRasterizerContext::Clear(CKDWORD Flags, CKDWORD Color, float Z, CKDWORD Stencil,
+                                        int RectCount, CKRECT *Rects)
 {
     if (!m_Created || m_ShuttingDown)
         return FALSE;
@@ -261,7 +264,8 @@ CKBOOL CKSdlGpuRasterizerContext::Clear(CKDWORD Flags, CKDWORD Color, float Z, C
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
-    if (!PrepareFrameTarget()) return FALSE;
+    if (!PrepareFrameTarget())
+        return FALSE;
 
     // RectCount == 0 clears the current viewport (D3D7 semantics); otherwise
     // every rectangle gets a clear pass of its own. Rectangles are engine
@@ -278,10 +282,14 @@ CKBOOL CKSdlGpuRasterizerContext::Clear(CKDWORD Flags, CKDWORD Color, float Z, C
     CKBOOL cleared = FALSE;
     for (int i = 0; i < count; ++i) {
         CKRECT rect = RectCount > 0 ? Rects[i] : viewportRect;
-        if (rect.left < 0) rect.left = 0;
-        if (rect.top < 0) rect.top = 0;
-        if (rect.right > target.right) rect.right = target.right;
-        if (rect.bottom > target.bottom) rect.bottom = target.bottom;
+        if (rect.left < 0)
+            rect.left = 0;
+        if (rect.top < 0)
+            rect.top = 0;
+        if (rect.right > target.right)
+            rect.right = target.right;
+        if (rect.bottom > target.bottom)
+            rect.bottom = target.bottom;
         if (rect.right <= rect.left || rect.bottom <= rect.top)
             continue;
         if (!OpenPass(frameBuffer, ScaleToPhysical(rect), Flags, Color, Z, Stencil, "clear"))
@@ -311,7 +319,8 @@ CKBOOL CKSdlGpuRasterizerContext::BeginScene()
         return FALSE;
     }
     DeliverReadbacks();
-    if (!PrepareFrameTarget()) return FALSE;
+    if (!PrepareFrameTarget())
+        return FALSE;
     m_FFP.BeginDebugFrame();
     const CKDWORD target = CurrentSceneFrameBuffer();
     const CKRECT rect = CurrentTargetRect();
@@ -345,7 +354,8 @@ CKBOOL CKSdlGpuRasterizerContext::BeginOverlayPhase()
         Diag(CKRST_DIAG_REJECT_SCENE_STATE);
         return FALSE;
     }
-    if (!PrepareFrameTarget()) return FALSE;
+    if (!PrepareFrameTarget())
+        return FALSE;
     if (!CompositeScene())
         return FALSE;
     // The default native-size path already has the same attachment and extent
@@ -369,8 +379,7 @@ CKBOOL CKSdlGpuRasterizerContext::BackToFront(CKBOOL VSync)
         return FALSE;
     }
     CKBOOL frameSucceeded = TRUE;
-    const bool customBackBuffer = m_BackBufferTexture != 0 &&
-                                  !m_TargetState.IsActive();
+    const bool customBackBuffer = m_BackBufferTexture != 0 && !m_TargetState.IsActive();
     if (m_FrameState.Open) {
         if (!m_TargetState.IsActive()) {
             if (!CompositeScene()) {
@@ -385,11 +394,10 @@ CKBOOL CKSdlGpuRasterizerContext::BackToFront(CKBOOL VSync)
         }
     }
     const CKPresentSync mode = (m_TargetState.IsActive() || customBackBuffer)
-                                       ? CKRST_PRESENT_UNCHANGED
-                                       : (VSync ? CKRST_PRESENT_VSYNC : CKRST_PRESENT_IMMEDIATE);
+                                   ? CKRST_PRESENT_UNCHANGED
+                                   : (VSync ? CKRST_PRESENT_VSYNC : CKRST_PRESENT_IMMEDIATE);
     CKDWORD frameNumber = 0;
-    const CKERROR status = Submit(
-        mode, !m_TargetState.IsActive() && !customBackBuffer, &frameNumber);
+    const CKERROR status = Submit(mode, !m_TargetState.IsActive() && !customBackBuffer, &frameNumber);
     m_FrameState.Open = FALSE;
     if (status == CK_OK) {
         m_LastDeviceFrame = frameNumber;
@@ -440,22 +448,18 @@ CKRST_DIAGNOSTIC CKSdlGpuRasterizerContext::DrawRejectDiagnostic() const
 
 void CKSdlGpuRasterizerContext::RecordDrawApproximations()
 {
-    CKFFRecordDrawApproximations(
-        m_Stats, m_FFP.GetLastDrawApproximationMask());
+    CKFFRecordDrawApproximations(m_Stats, m_FFP.GetLastDrawApproximationMask());
 }
 
-CKDWORD CKSdlGpuRasterizerContext::ResolveNativeFFProgram(
-    const CKFFProgramContext &ProgramContext,
-    const CKFFTextureBindingSet &Textures,
-    const CKFFConstantSet *Constants,
-    CKBOOL PositionTDepthPad, CKBOOL DepthClipEnabled)
+CKDWORD CKSdlGpuRasterizerContext::ResolveNativeFFProgram(const CKFFProgramContext &ProgramContext,
+                                                          const CKFFTextureBindingSet &Textures,
+                                                          const CKFFConstantSet *Constants,
+                                                          CKBOOL PositionTDepthPad, CKBOOL DepthClipEnabled)
 {
-    const CKFFProgramVariant variant =
-        CKFFShaderCache::ProgramVariantForKey(ProgramContext.ShaderKey);
+    const CKFFProgramVariant variant = CKFFShaderCache::ProgramVariantForKey(ProgramContext.ShaderKey);
     CKSdlGpuFFFragmentArtifactKey artifact;
-    if (!CKSdlGpuBuildFFFragmentArtifactKey(
-            Textures.SamplerLayoutPlan, Textures.RequiresShaderSampling,
-            artifact))
+    if (!CKSdlGpuBuildFFFragmentArtifactKey(Textures.SamplerLayoutPlan, Textures.RequiresShaderSampling,
+                                            artifact))
         return 0;
     artifact.DepthClamp = ShaderDepthClamp && !DepthClipEnabled;
     if (ShaderFormat == SDL_GPU_SHADERFORMAT_MSL && !artifact.DepthClamp &&
@@ -467,51 +471,40 @@ CKDWORD CKSdlGpuRasterizerContext::ResolveNativeFFProgram(
         if (artifact.CubeProgram != CKFFCubeProgram::General)
             artifact.UsesShaderSampling = FALSE;
     }
-    const CKDWORD precompiled =
-        NativeFFProgram(variant, artifact, PositionTDepthPad);
+    const CKDWORD precompiled = NativeFFProgram(variant, artifact, PositionTDepthPad);
     if (!precompiled)
         return 0;
     if (artifact.DepthClamp)
         return precompiled;
-    return ResolveFFJitProgram(ProgramContext.FragmentProgram, Constants,
-                               artifact, variant, precompiled);
+    return ResolveFFJitProgram(ProgramContext.FragmentProgram, Constants, artifact, variant, precompiled);
 }
 
-CKDWORD CKSdlGpuRasterizerContext::NativeFFProgram(
-    CKFFProgramVariant Variant,
-    const CKSdlGpuFFFragmentArtifactKey &Artifact,
-    CKBOOL PositionTDepthPad,
-    ShaderJob *Job)
+CKDWORD CKSdlGpuRasterizerContext::NativeFFProgram(CKFFProgramVariant Variant,
+                                                   const CKSdlGpuFFFragmentArtifactKey &Artifact,
+                                                   CKBOOL PositionTDepthPad, ShaderJob *Job)
 {
     const CKDWORD variant = (CKDWORD)Variant;
     const CKFFSamplerLayout layout = Artifact.SamplerLayout;
     const CKDWORD fragmentArtifact = CKSdlGpuFFFragmentArtifactIndex(Artifact);
     const CKDWORD comparisonResourceCount = Artifact.ComparisonResourceCount;
-    if (variant >= CKFF_PROGRAM_VARIANT_COUNT ||
-        (CKDWORD)layout >= CKFF_SAMPLER_LAYOUT_COUNT ||
+    if (variant >= CKFF_PROGRAM_VARIANT_COUNT || (CKDWORD)layout >= CKFF_SAMPLER_LAYOUT_COUNT ||
         fragmentArtifact >= CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT)
         return 0;
 
     if (!m_NativeFFPixelShaders[fragmentArtifact]) {
         CKShaderDesc pixelShader;
-        if (!CKSdlGpuFFFragmentShader(ShaderFormat, Artifact,
-                                     pixelShader) ||
-            CreateShader(&pixelShader,
-                         &m_NativeFFPixelShaders[fragmentArtifact], Job) != CK_OK)
+        if (!CKSdlGpuFFFragmentShader(ShaderFormat, Artifact, pixelShader) ||
+            CreateShader(&pixelShader, &m_NativeFFPixelShaders[fragmentArtifact], Job) != CK_OK)
             return 0;
     }
-    const CKBOOL positionT =
-        Variant == CKFF_PROGRAM_POSITIONT ||
-        Variant == CKFF_PROGRAM_POSITIONT_CLIP;
-    PositionTDepthPad = PositionTDepthPad && positionT &&
-        comparisonResourceCount != 0;
+    const CKBOOL positionT = Variant == CKFF_PROGRAM_POSITIONT || Variant == CKFF_PROGRAM_POSITIONT_CLIP;
+    PositionTDepthPad = PositionTDepthPad && positionT && comparisonResourceCount != 0;
     CKDWORD vertexShader = 0;
     if (Artifact.DepthClamp) {
         const unsigned index = !positionT ? 0 : PositionTDepthPad ? 2 : 1;
         if (!m_NativeFFDepthClampVertexShaders[index]) {
             CKShaderDesc vertexDesc;
-            if (!CKSdlGpuFFDepthClampVertexShader(ShaderFormat, positionT,
-                                                 PositionTDepthPad, vertexDesc) ||
+            if (!CKSdlGpuFFDepthClampVertexShader(ShaderFormat, positionT, PositionTDepthPad, vertexDesc) ||
                 CreateShader(&vertexDesc, &m_NativeFFDepthClampVertexShaders[index], Job) != CK_OK)
                 return 0;
         }
@@ -520,17 +513,15 @@ CKDWORD CKSdlGpuRasterizerContext::NativeFFProgram(
         const CKDWORD clip = Variant == CKFF_PROGRAM_POSITIONT_CLIP ? 1u : 0u;
         if (!m_NativeFFDepthPadVertexShaders[clip]) {
             CKShaderDesc vertexDesc;
-            if (!CKSdlGpuFFDepthPadVertexShader(ShaderFormat, clip != 0,
-                                                vertexDesc) ||
-                CreateShader(&vertexDesc,
-                             &m_NativeFFDepthPadVertexShaders[clip], Job) != CK_OK)
+            if (!CKSdlGpuFFDepthPadVertexShader(ShaderFormat, clip != 0, vertexDesc) ||
+                CreateShader(&vertexDesc, &m_NativeFFDepthPadVertexShaders[clip], Job) != CK_OK)
                 return 0;
         }
         vertexShader = m_NativeFFDepthPadVertexShaders[clip];
     } else {
         if (!m_NativeFFVertexShaders[variant] &&
-            CreateShader(&m_ShaderCache.GetVertexShader(Variant),
-                         &m_NativeFFVertexShaders[variant], Job) != CK_OK)
+            CreateShader(&m_ShaderCache.GetVertexShader(Variant), &m_NativeFFVertexShaders[variant], Job) !=
+                CK_OK)
             return 0;
         vertexShader = m_NativeFFVertexShaders[variant];
     }
@@ -538,16 +529,11 @@ CKDWORD CKSdlGpuRasterizerContext::NativeFFProgram(
     const CKDWORD pad = PositionTDepthPad ? 1u : 0u;
     if (!m_NativeFFPrograms[variant][fragmentArtifact][pad]) {
         const CKFFProgramDesc desc = CKFFBuildProgramInterface(
-            vertexShader,
-            m_NativeFFPixelShaders[fragmentArtifact],
-            FALSE, positionT,
-            layout);
-        if (CreateProgram(&desc,
-                          &m_NativeFFPrograms[variant]
-                                             [fragmentArtifact][pad]) != CK_OK)
+            vertexShader, m_NativeFFPixelShaders[fragmentArtifact], FALSE, positionT, layout);
+        if (CreateProgram(&desc, &m_NativeFFPrograms[variant][fragmentArtifact][pad]) != CK_OK)
             return 0;
-        std::shared_ptr<CKSdlGpuProgram> program = Programs.Get(
-            m_NativeFFPrograms[variant][fragmentArtifact][pad]);
+        std::shared_ptr<CKSdlGpuProgram> program =
+            Programs.Get(m_NativeFFPrograms[variant][fragmentArtifact][pad]);
         if (!program)
             return 0;
         program->CompareSamplerCount = comparisonResourceCount;
@@ -558,14 +544,11 @@ CKDWORD CKSdlGpuRasterizerContext::NativeFFProgram(
 void CKSdlGpuRasterizerContext::ClearNativeFFPrograms()
 {
     ClearFFJitPrograms();
-    for (CKDWORD variant = 0;
-         variant < CKFF_PROGRAM_VARIANT_COUNT; ++variant) {
-        for (CKDWORD artifact = 0;
-             artifact < CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT; ++artifact) {
+    for (CKDWORD variant = 0; variant < CKFF_PROGRAM_VARIANT_COUNT; ++variant) {
+        for (CKDWORD artifact = 0; artifact < CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT; ++artifact) {
             for (CKDWORD pad = 0; pad < 2; ++pad) {
                 if (m_NativeFFPrograms[variant][artifact][pad]) {
-                    DestroyObject(m_NativeFFPrograms[variant][artifact][pad],
-                                  CKRST_OBJ_PROGRAM);
+                    DestroyObject(m_NativeFFPrograms[variant][artifact][pad], CKRST_OBJ_PROGRAM);
                 }
                 m_NativeFFPrograms[variant][artifact][pad] = 0;
             }
@@ -584,8 +567,7 @@ void CKSdlGpuRasterizerContext::ClearNativeFFPrograms()
             DestroyObject(m_NativeFFDepthClampVertexShaders[index], CKRST_OBJ_SHADER);
         m_NativeFFDepthClampVertexShaders[index] = 0;
     }
-    for (CKDWORD artifact = 0;
-         artifact < CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT; ++artifact) {
+    for (CKDWORD artifact = 0; artifact < CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT; ++artifact) {
         if (m_NativeFFPixelShaders[artifact])
             DestroyObject(m_NativeFFPixelShaders[artifact], CKRST_OBJ_SHADER);
         m_NativeFFPixelShaders[artifact] = 0;
@@ -606,11 +588,9 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
     if (programContext.ShaderKey.VS.GetHasPositionT()) {
         for (CKDWORD i = 0; i < drawTextures.ActiveTextureCount; ++i) {
             const CKFFTextureBinding &source = drawTextures.Bindings[i];
-            if (source.Texture &&
-                (source.TextureFlags & CKRST_TEXTURE_DEPTHSTENCIL) != 0 &&
+            if (source.Texture && (source.TextureFlags & CKRST_TEXTURE_DEPTHSTENCIL) != 0 &&
                 source.Sampler.CompareFunc != CKRST_COMPARE_NONE &&
-                !source.ShaderState.Has(
-                    CKFF_SAMPLER_SHADER_REQUIRES_EXPLICIT_GRADIENT) &&
+                !source.ShaderState.Has(CKFF_SAMPLER_SHADER_REQUIRES_EXPLICIT_GRADIENT) &&
                 (source.Sampler.AddressU == CKRST_ADDRESS_BORDER ||
                  source.Sampler.AddressV == CKRST_ADDRESS_BORDER)) {
                 positionTDepthPad = TRUE;
@@ -618,9 +598,8 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
             }
         }
     }
-    const CKDWORD program = ResolveNativeFFProgram(
-        programContext, drawTextures, draw.Constants,
-        positionTDepthPad, draw.Pipeline.DepthClipEnabled);
+    const CKDWORD program = ResolveNativeFFProgram(programContext, drawTextures, draw.Constants,
+                                                   positionTDepthPad, draw.Pipeline.DepthClipEnabled);
     const CKDWORD vertexLayout = GetNativeVertexLayout(draw.VertexFormat);
     if (!program || !vertexLayout)
         return m_FFP.FinishDraw(CKERR_INVALIDOPERATION, 0);
@@ -646,27 +625,21 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
     CKTransientVertexData vertices;
     CKTransientIndexData indices;
     CKTransientIndexData edgeQuadIndices;
-    const CKBOOL patternedEdge =
-        (draw.VertexFormat &
-         (CKFF_VF_LINEPATTERN | CKFF_VF_EDGEANTIALIAS)) ==
-        (CKFF_VF_LINEPATTERN | CKFF_VF_EDGEANTIALIAS);
+    const CKBOOL patternedEdge = (draw.VertexFormat & (CKFF_VF_LINEPATTERN | CKFF_VF_EDGEANTIALIAS)) ==
+                                 (CKFF_VF_LINEPATTERN | CKFF_VF_EDGEANTIALIAS);
     if (draw.Vertices) {
-        if (!AllocTransientVertices(
-                draw.VertexCount, vertexLayout, &vertices) ||
+        if (!AllocTransientVertices(draw.VertexCount, vertexLayout, &vertices) ||
             vertices.Stride != draw.VertexStride)
             return m_FFP.FinishDraw(CKERR_OUTOFMEMORY, 0);
-        memcpy(vertices.Data, draw.Vertices,
-               (size_t)draw.VertexCount * draw.VertexStride);
+        memcpy(vertices.Data, draw.Vertices, (size_t)draw.VertexCount * draw.VertexStride);
         nativeDraw.VertexBuffer = 0;
         nativeDraw.StartVertex = 0;
         nativeDraw.TransientVertices = &vertices;
     }
     if (draw.Indices && !patternedEdge) {
-        if (!AllocTransientIndices(
-                draw.IndexCount, draw.Index32, &indices))
+        if (!AllocTransientIndices(draw.IndexCount, draw.Index32, &indices))
             return m_FFP.FinishDraw(CKERR_OUTOFMEMORY, 0);
-        memcpy(indices.Data, draw.Indices,
-               (size_t)draw.IndexCount * (draw.Index32 ? 4u : 2u));
+        memcpy(indices.Data, draw.Indices, (size_t)draw.IndexCount * (draw.Index32 ? 4u : 2u));
         nativeDraw.IndexBuffer = 0;
         nativeDraw.StartIndex = 0;
         nativeDraw.TransientIndices = &indices;
@@ -680,8 +653,7 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
 
     CKERROR error = CK_OK;
     if ((draw.VertexFormat & CKFF_VF_LINEPATTERN) != 0) {
-        for (CKDWORD i = 0; draw.LinePatternSpans &&
-                            i < draw.LinePatternSpanCount; ++i) {
+        for (CKDWORD i = 0; draw.LinePatternSpans && i < draw.LinePatternSpanCount; ++i) {
             const CKFFLinePatternSpan &span = draw.LinePatternSpans[i];
             CKDrawCommand patternedDraw = nativeDraw;
             if (patternedEdge) {
@@ -723,7 +695,8 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
     return m_FFP.FinishDraw(error, GetDrawApproximationMask());
 }
 
-CKBOOL CKSdlGpuRasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type, CKWORD *Indices, int IndexCount, VxDrawPrimitiveData *Data)
+CKBOOL CKSdlGpuRasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type, CKWORD *Indices, int IndexCount,
+                                                VxDrawPrimitiveData *Data)
 {
     if (!CheckDeviceForDraw())
         return FALSE;
@@ -756,9 +729,10 @@ CKBOOL CKSdlGpuRasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type, CKWORD *In
 }
 
 CKBOOL CKSdlGpuRasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type, CKDWORD VBHandle,
-                                               const VertexBufferData &VB, CKDWORD IBHandle,
-                                               CKDWORD BaseVertex, CKDWORD VertexCount, CKDWORD StartIndex,
-                                               CKDWORD IndexCount, const CKWORD *Indices)
+                                                     const VertexBufferData &VB, CKDWORD IBHandle,
+                                                     CKDWORD BaseVertex, CKDWORD VertexCount,
+                                                     CKDWORD StartIndex, CKDWORD IndexCount,
+                                                     const CKWORD *Indices)
 {
     if (!EnsureDrawPass())
         return FALSE;
@@ -766,9 +740,9 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type, CKDWO
     if (marker)
         m_FFP.SetDrawMarker(m_Marker.Str());
     const CKDWORD vertexLayout = GetNativeVertexLayout(VB.FormatFlags);
-    CKBOOL drawn = m_FFP.PrepareVertexBuffer(Type, VBHandle, IBHandle, BaseVertex, VertexCount, StartIndex,
-                                             IndexCount, VB.Desc.m_VertexFormat, VB.FormatFlags,
-                                             vertexLayout, Indices);
+    CKBOOL drawn =
+        m_FFP.PrepareVertexBuffer(Type, VBHandle, IBHandle, BaseVertex, VertexCount, StartIndex, IndexCount,
+                                  VB.Desc.m_VertexFormat, VB.FormatFlags, vertexLayout, Indices);
     if (drawn)
         drawn = SubmitPreparedDraw();
     if (marker) {
@@ -784,8 +758,8 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type, CKDWO
     return TRUE;
 }
 
-CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
-                                            CKWORD *Indices, int IndexCount)
+CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD StartVertex,
+                                                  CKDWORD VertexCount, CKWORD *Indices, int IndexCount)
 {
     if (!CheckDeviceForDraw())
         return FALSE;
@@ -801,11 +775,9 @@ CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD 
     }
     if (m_FFP.NeedsVertexBufferWrap(vb->Layout.TexcoordCount) ||
         m_FFP.NeedsVertexBufferBlendValidation(vb->FormatFlags) ||
-        m_FFP.NeedsVertexBufferLinePattern(Type) ||
-        m_FFP.NeedsVertexBufferEdgeAntialias(Type) ||
+        m_FFP.NeedsVertexBufferLinePattern(Type) || m_FFP.NeedsVertexBufferEdgeAntialias(Type) ||
         m_FFP.NeedsVertexBufferPointFillExpansion(Type, vb->Desc.m_VertexFormat) ||
-        (Type == VX_POINTLIST &&
-         m_FFP.NeedsVertexBufferPointExpansion(vb->Desc.m_VertexFormat))) {
+        (Type == VX_POINTLIST && m_FFP.NeedsVertexBufferPointExpansion(vb->Desc.m_VertexFormat))) {
         VxDrawPrimitiveData data;
         XArray<CKBYTE> pointPositions;
         if (Type == VX_POINTLIST)
@@ -821,26 +793,25 @@ CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD 
     if (!Indices) {
         if (!ValidatePrimitive(Type, (int)VertexCount))
             return FALSE;
-        if (!SubmitVertexBuffer(Type, VB, *vb, 0,
-                                StartVertex, VertexCount, 0, 0))
+        if (!SubmitVertexBuffer(Type, VB, *vb, 0, StartVertex, VertexCount, 0, 0))
             return FALSE;
     } else {
         if (!ValidatePrimitive(Type, IndexCount))
             return FALSE;
         // The caller owns these indices only for this call. The fixed-function
         // path copies them into the backend's existing transient index storage.
-        if (!SubmitVertexBuffer(Type, VB, *vb, 0, StartVertex,
-                                VertexCount, 0, (CKDWORD)IndexCount, Indices))
+        if (!SubmitVertexBuffer(Type, VB, *vb, 0, StartVertex, VertexCount, 0, (CKDWORD)IndexCount,
+                                Indices))
             return FALSE;
     }
-    m_BufferUses.Add(CKRST_BUFFER_VERTEX, VB,
-                     StartVertex * vb->NativeStride,
+    m_BufferUses.Add(CKRST_BUFFER_VERTEX, VB, StartVertex * vb->NativeStride,
                      VertexCount * vb->NativeStride);
     return TRUE;
 }
 
-CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD IB, CKDWORD MinVertexIndex,
-                                              CKDWORD VertexCount, CKDWORD StartIndex, int IndexCount)
+CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD IB,
+                                                    CKDWORD MinVertexIndex, CKDWORD VertexCount,
+                                                    CKDWORD StartIndex, int IndexCount)
 {
     if (!CheckDeviceForDraw())
         return FALSE;
@@ -852,47 +823,37 @@ CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWOR
     }
     if (!ValidatePrimitive(Type, IndexCount))
         return FALSE;
-    if (vb->Locked || ib->Locked || VertexCount == 0 ||
-        MinVertexIndex >= vb->Desc.m_MaxVertexCount ||
-        VertexCount > vb->Desc.m_MaxVertexCount - MinVertexIndex ||
-        StartIndex > ib->Desc.m_MaxIndexCount ||
+    if (vb->Locked || ib->Locked || VertexCount == 0 || MinVertexIndex >= vb->Desc.m_MaxVertexCount ||
+        VertexCount > vb->Desc.m_MaxVertexCount - MinVertexIndex || StartIndex > ib->Desc.m_MaxIndexCount ||
         (CKDWORD)IndexCount > ib->Desc.m_MaxIndexCount - StartIndex) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     if (m_FFP.NeedsVertexBufferWrap(vb->Layout.TexcoordCount) ||
         m_FFP.NeedsVertexBufferBlendValidation(vb->FormatFlags) ||
-        m_FFP.NeedsVertexBufferLinePattern(Type) ||
-        m_FFP.NeedsVertexBufferEdgeAntialias(Type) ||
+        m_FFP.NeedsVertexBufferLinePattern(Type) || m_FFP.NeedsVertexBufferEdgeAntialias(Type) ||
         m_FFP.NeedsVertexBufferPointFillExpansion(Type, vb->Desc.m_VertexFormat) ||
-        (Type == VX_POINTLIST &&
-         m_FFP.NeedsVertexBufferPointExpansion(vb->Desc.m_VertexFormat))) {
+        (Type == VX_POINTLIST && m_FFP.NeedsVertexBufferPointExpansion(vb->Desc.m_VertexFormat))) {
         VxDrawPrimitiveData data;
         XArray<CKBYTE> pointPositions;
         if (Type == VX_POINTLIST)
-            vb->SetupPointDrawData(data, 0, vb->Desc.m_MaxVertexCount,
-                                   pointPositions);
+            vb->SetupPointDrawData(data, 0, vb->Desc.m_MaxVertexCount, pointPositions);
         else
             vb->SetupDrawData(data, 0, vb->Desc.m_MaxVertexCount);
         for (int stage = 0; stage < vb->Layout.TexcoordCount; ++stage)
             m_FFP.SetTexcoordComponentCount(stage, vb->Layout.TexcoordDims[stage]);
-        const CKBOOL result = DrawPrimitive(
-            Type, const_cast<CKWORD *>(ib->DrawIndices(StartIndex)),
-            IndexCount, &data);
+        const CKBOOL result =
+            DrawPrimitive(Type, const_cast<CKWORD *>(ib->DrawIndices(StartIndex)), IndexCount, &data);
         m_FFP.ResetTexcoordComponentCounts();
         return result;
     }
     // D3D7 semantics: indices address the whole vertex buffer, MinVertexIndex
     // and VertexCount only describe the range they touch.
-    if (!SubmitVertexBuffer(Type, VB, *vb, IB, 0,
-                            MinVertexIndex + VertexCount, StartIndex,
+    if (!SubmitVertexBuffer(Type, VB, *vb, IB, 0, MinVertexIndex + VertexCount, StartIndex,
                             (CKDWORD)IndexCount))
         return FALSE;
-    m_BufferUses.Add(CKRST_BUFFER_VERTEX, VB,
-                     MinVertexIndex * vb->NativeStride,
+    m_BufferUses.Add(CKRST_BUFFER_VERTEX, VB, MinVertexIndex * vb->NativeStride,
                      VertexCount * vb->NativeStride);
-    m_BufferUses.Add(CKRST_BUFFER_INDEX, IB, StartIndex * 2,
-                     (CKDWORD)IndexCount * 2);
+    m_BufferUses.Add(CKRST_BUFFER_INDEX, IB, StartIndex * 2, (CKDWORD)IndexCount * 2);
     return TRUE;
 }
-

@@ -5,19 +5,16 @@
 
 namespace {
 
-void AppendCharacter(char *destination, CKDWORD destinationSize,
-                     CKDWORD *offset, char value)
+void AppendCharacter(char *destination, CKDWORD destinationSize, CKDWORD *offset, char value)
 {
-    if (!destination || !offset || destinationSize == 0 ||
-        *offset + 1 >= destinationSize)
+    if (!destination || !offset || destinationSize == 0 || *offset + 1 >= destinationSize)
         return;
     destination[*offset] = value;
     ++(*offset);
     destination[*offset] = '\0';
 }
 
-void AppendText(char *destination, CKDWORD destinationSize,
-                CKDWORD *offset, const char *text)
+void AppendText(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *text)
 {
     if (!destination || !offset || destinationSize == 0 || !text)
         return;
@@ -27,23 +24,21 @@ void AppendText(char *destination, CKDWORD destinationSize,
     }
 }
 
-void AppendSanitizedText(char *destination, CKDWORD destinationSize,
-                         CKDWORD *offset, const char *text)
+void AppendSanitizedText(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *text)
 {
     if (!destination || !offset || destinationSize == 0 || !text)
         return;
     while (*text && *offset + 1 < destinationSize) {
         char value = *text;
-        if (value == ' ' || value == '\t' || value == '\r' || value == '\n' ||
-            value == '"' || value == '\'' || value == '=')
+        if (value == ' ' || value == '\t' || value == '\r' || value == '\n' || value == '"' ||
+            value == '\'' || value == '=')
             value = '_';
         AppendCharacter(destination, destinationSize, offset, value);
         ++text;
     }
 }
 
-void AppendObjectReference(char *destination, CKDWORD destinationSize,
-                           CKDWORD *offset, const char *field,
+void AppendObjectReference(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *field,
                            const CKDrawAnnotationObjectRef *reference)
 {
     if (!reference)
@@ -63,12 +58,18 @@ void AppendObjectReference(char *destination, CKDWORD destinationSize,
 const char *CKDrawAnnotationGetSourceName(CKDrawAnnotationSource Source)
 {
     switch (Source) {
-    case CKDRAW_SOURCE_MESH:          return "Mesh";
-    case CKDRAW_SOURCE_2D_ENTITY:     return "2D";
-    case CKDRAW_SOURCE_SPRITE:        return "Sprite";
-    case CKDRAW_SOURCE_CALLBACK:      return "Callback";
-    case CKDRAW_SOURCE_RAW_PRIMITIVE: return "RawPrimitive";
-    default:                          return "None";
+    case CKDRAW_SOURCE_MESH:
+        return "Mesh";
+    case CKDRAW_SOURCE_2D_ENTITY:
+        return "2D";
+    case CKDRAW_SOURCE_SPRITE:
+        return "Sprite";
+    case CKDRAW_SOURCE_CALLBACK:
+        return "Callback";
+    case CKDRAW_SOURCE_RAW_PRIMITIVE:
+        return "RawPrimitive";
+    default:
+        return "None";
     }
 }
 
@@ -94,8 +95,7 @@ CKDrawAnnotationSource CKDrawAnnotationParseSourceName(CKSTRING Source)
     return CKDRAW_SOURCE_NONE;
 }
 
-void CKDrawAnnotationInit(CKDrawAnnotation *Annotation,
-                          CKDrawAnnotationSource Source)
+void CKDrawAnnotationInit(CKDrawAnnotation *Annotation, CKDrawAnnotationSource Source)
 {
     if (!Annotation)
         return;
@@ -111,12 +111,10 @@ void CKDrawAnnotationCopyText(char *Dst, CKDWORD DstSize, CKSTRING Src)
     if (!Dst || DstSize == 0)
         return;
     Dst[0] = '\0';
-    AppendSanitizedText(Dst, DstSize, &offset, Src ? Src : (CKSTRING)"");
+    AppendSanitizedText(Dst, DstSize, &offset, Src ? Src : (CKSTRING) "");
 }
 
-void CKDrawAnnotationFormatLabel(const CKDrawAnnotation *Annotation,
-                                 char *Label,
-                                 CKDWORD LabelSize)
+void CKDrawAnnotationFormatLabel(const CKDrawAnnotation *Annotation, char *Label, CKDWORD LabelSize)
 {
     CKDWORD offset = 0;
     char value[64];
@@ -127,14 +125,10 @@ void CKDrawAnnotationFormatLabel(const CKDrawAnnotation *Annotation,
         return;
 
     AppendText(Label, LabelSize, &offset, "CKDrawV1 source=");
-    AppendText(Label, LabelSize, &offset,
-               CKDrawAnnotationGetSourceName(Annotation->Source));
-    std::snprintf(value, sizeof(value),
-                  " token=%u type=%d indices=%u verts=%u",
-                  (unsigned)Annotation->Token,
-                  (int)Annotation->PrimitiveType,
-                  (unsigned)Annotation->IndexCount,
-                  (unsigned)Annotation->VertexCount);
+    AppendText(Label, LabelSize, &offset, CKDrawAnnotationGetSourceName(Annotation->Source));
+    std::snprintf(value, sizeof(value), " token=%u type=%d indices=%u verts=%u",
+                  (unsigned)Annotation->Token, (int)Annotation->PrimitiveType,
+                  (unsigned)Annotation->IndexCount, (unsigned)Annotation->VertexCount);
     AppendText(Label, LabelSize, &offset, value);
 
     if (Annotation->Path[0]) {
@@ -142,23 +136,17 @@ void CKDrawAnnotationFormatLabel(const CKDrawAnnotation *Annotation,
         AppendSanitizedText(Label, LabelSize, &offset, Annotation->Path);
     }
 
-    AppendObjectReference(Label, LabelSize, &offset, "object",
-                          &Annotation->Object);
-    AppendObjectReference(Label, LabelSize, &offset, "entity",
-                          &Annotation->Entity);
-    AppendObjectReference(Label, LabelSize, &offset, "mesh",
-                          &Annotation->Mesh);
-    AppendObjectReference(Label, LabelSize, &offset, "material",
-                          &Annotation->Material);
+    AppendObjectReference(Label, LabelSize, &offset, "object", &Annotation->Object);
+    AppendObjectReference(Label, LabelSize, &offset, "entity", &Annotation->Entity);
+    AppendObjectReference(Label, LabelSize, &offset, "mesh", &Annotation->Mesh);
+    AppendObjectReference(Label, LabelSize, &offset, "material", &Annotation->Material);
 
     if (Annotation->GroupIndex >= 0) {
-        std::snprintf(value, sizeof(value), " group=%d",
-                      Annotation->GroupIndex);
+        std::snprintf(value, sizeof(value), " group=%d", Annotation->GroupIndex);
         AppendText(Label, LabelSize, &offset, value);
     }
     if (Annotation->PrimitiveIndex >= 0) {
-        std::snprintf(value, sizeof(value), " prim=%d",
-                      Annotation->PrimitiveIndex);
+        std::snprintf(value, sizeof(value), " prim=%d", Annotation->PrimitiveIndex);
         AppendText(Label, LabelSize, &offset, value);
     }
 }
@@ -209,8 +197,7 @@ static CKBOOL CKDrawAnnotationParseSigned(CKSTRING Text, int *Value)
     return TRUE;
 }
 
-static void CKDrawAnnotationCopyParsedText(char *Dst, CKDWORD DstSize,
-                                           CKSTRING Src)
+static void CKDrawAnnotationCopyParsedText(char *Dst, CKDWORD DstSize, CKSTRING Src)
 {
     CKDWORD offset = 0;
     if (!Dst || DstSize == 0)
@@ -226,8 +213,7 @@ static void CKDrawAnnotationCopyParsedText(char *Dst, CKDWORD DstSize,
     Dst[offset] = '\0';
 }
 
-static void CKDrawAnnotationParseObjectRef(CKSTRING Text,
-                                           CKDrawAnnotationObjectRef *Ref)
+static void CKDrawAnnotationParseObjectRef(CKSTRING Text, CKDrawAnnotationObjectRef *Ref)
 {
     char idText[32];
     CKDWORD idOffset = 0;
@@ -250,9 +236,7 @@ static void CKDrawAnnotationParseObjectRef(CKSTRING Text,
     CKDrawAnnotationCopyParsedText(Ref->Name, sizeof(Ref->Name), name ? name : "");
 }
 
-static void CKDrawAnnotationParsePair(CKDrawAnnotationParsed *Parsed,
-                                      CKSTRING Key,
-                                      CKSTRING Value)
+static void CKDrawAnnotationParsePair(CKDrawAnnotationParsed *Parsed, CKSTRING Key, CKSTRING Value)
 {
     CKDWORD unsignedValue = 0;
     int signedValue = 0;
@@ -260,8 +244,7 @@ static void CKDrawAnnotationParsePair(CKDrawAnnotationParsed *Parsed,
         return;
 
     if (CKDrawAnnotationTextEquals(Key, "source")) {
-        CKDrawAnnotationCopyParsedText(Parsed->SourceName,
-                                       sizeof(Parsed->SourceName), Value);
+        CKDrawAnnotationCopyParsedText(Parsed->SourceName, sizeof(Parsed->SourceName), Value);
         Parsed->Source = CKDrawAnnotationParseSourceName(Value);
     } else if (CKDrawAnnotationTextEquals(Key, "token")) {
         if (CKDrawAnnotationParseUnsigned(Value, &unsignedValue))
@@ -294,8 +277,7 @@ static void CKDrawAnnotationParsePair(CKDrawAnnotationParsed *Parsed,
     }
 }
 
-CKBOOL CKDrawAnnotationParseLabel(CKSTRING Label,
-                                  CKDrawAnnotationParsed *Parsed)
+CKBOOL CKDrawAnnotationParseLabel(CKSTRING Label, CKDrawAnnotationParsed *Parsed)
 {
     char text[CKDRAW_ANNOTATION_LABEL_SIZE];
     char *cursor;

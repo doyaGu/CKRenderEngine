@@ -10,12 +10,14 @@
 
 namespace CKSdlGpuPack {
 
-const CKDWORD CONTEXT_COUNT = 5u << 11;     // past every context of the codecs
+const CKDWORD CONTEXT_COUNT = 5u << 11; // past every context of the codecs
 
 inline void Store32(CKBYTE *p, CKDWORD value)
 {
-    p[0] = (CKBYTE)value; p[1] = (CKBYTE)(value >> 8);
-    p[2] = (CKBYTE)(value >> 16); p[3] = (CKBYTE)(value >> 24);
+    p[0] = (CKBYTE)value;
+    p[1] = (CKBYTE)(value >> 8);
+    p[2] = (CKBYTE)(value >> 16);
+    p[3] = (CKBYTE)(value >> 24);
 }
 
 inline CKQWORD Unzig(CKQWORD value)
@@ -118,7 +120,7 @@ private:
         return &m_Streams[m_Index[(int)context] - 1];
     }
 
-    XArray<CKWORD> m_Index;     // context -> 1 + stream, 0 for none
+    XArray<CKWORD> m_Index; // context -> 1 + stream, 0 for none
     XArray<ByteCursor> m_Streams;
 };
 

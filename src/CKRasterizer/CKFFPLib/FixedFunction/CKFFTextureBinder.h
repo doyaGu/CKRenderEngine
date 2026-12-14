@@ -8,8 +8,7 @@
 
 class CKFFTextureBinder {
 public:
-    CKFFTextureBinder(const CKFFStateStore &state,
-                      const CKDWORD &shaderTargetFlags,
+    CKFFTextureBinder(const CKFFStateStore &state, const CKDWORD &shaderTargetFlags,
                       CKFFDrawProbes &probes);
 
     CKBOOL SetRenderOptions(CKBOOL disableFilter, CKBOOL disableMipmaps, CKBOOL forceAniso);
@@ -17,9 +16,8 @@ public:
     void InvalidateAll();
     void BuildBindingSet(CKFFTextureBindingSet *out, CKDWORD activeTextureCount,
                          const CKFFSamplerLayoutPlan &layoutPlan) const;
-    const CKFFTextureBindingSet &ResolveBindingSet(
-        CKDWORD activeTextureCount,
-        const CKFFSamplerLayoutPlan &layoutPlan) const;
+    const CKFFTextureBindingSet &ResolveBindingSet(CKDWORD activeTextureCount,
+                                                   const CKFFSamplerLayoutPlan &layoutPlan) const;
     CKSamplerDesc BuildSamplerDesc(int stage) const;
 
 private:
@@ -28,15 +26,12 @@ private:
         CKSamplerDesc Sampler;
         CKFFSamplerShaderState ShaderState;
 
-        ResolvedSampler()
-            : Valid(FALSE), Sampler(), ShaderState() {}
+        ResolvedSampler() : Valid(FALSE), Sampler(), ShaderState() {}
     };
 
-    void ResolveSampler(int stage, CKSamplerDesc &sampler,
-                        CKFFSamplerShaderState &shaderState) const;
+    void ResolveSampler(int stage, CKSamplerDesc &sampler, CKFFSamplerShaderState &shaderState) const;
     void InvalidateBindingSet();
-    static CKBOOL LayoutPlansEqual(const CKFFSamplerLayoutPlan &a,
-                                   const CKFFSamplerLayoutPlan &b);
+    static CKBOOL LayoutPlansEqual(const CKFFSamplerLayoutPlan &a, const CKFFSamplerLayoutPlan &b);
 
     const CKFFStateStore &m_State;
     const CKDWORD &m_ShaderTargetFlags;

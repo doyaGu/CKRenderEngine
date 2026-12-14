@@ -14,7 +14,8 @@
 #include <ctime>
 #include <cstdarg>
 
-static void CKRenderFrameCostWrite(FILE *file, const char *format, ...) {
+static void CKRenderFrameCostWrite(FILE *file, const char *format, ...)
+{
     char message[4096];
     va_list args;
     va_start(args, format);
@@ -22,9 +23,11 @@ static void CKRenderFrameCostWrite(FILE *file, const char *format, ...) {
     va_end(args);
     if (const auto *context = CKRenderCurrentDiagnostics()) {
         const size_t length = strlen(message);
-        if (length && message[length - 1] == '\n') message[length - 1] = '\0';
+        if (length && message[length - 1] == '\n')
+            message[length - 1] = '\0';
         context->Write(context->Owner, "FrameCostStats", message, true);
-    } else if (file) fputs(message, file);
+    } else if (file)
+        fputs(message, file);
 }
 
 struct CKRenderFrameCostStatsState {
@@ -41,7 +44,8 @@ struct CKRenderFrameCostStatsState {
     CKRenderFrameCostStatsSnapshot Totals;
 };
 
-static CKRenderFrameCostStatsState &FrameCostStats() {
+static CKRenderFrameCostStatsState &FrameCostStats()
+{
     return CKRenderDiagnosticState<CKRenderFrameCostStatsState>(CK_DIAGNOSTIC_FRAME_COST);
 }
 
@@ -79,8 +83,7 @@ double CKRenderFrameCostNow()
 {
 #ifdef _WIN32
     LARGE_INTEGER value;
-    if (CKRenderFrameCostCounterFrequency() > 0.0 &&
-        QueryPerformanceCounter(&value)) {
+    if (CKRenderFrameCostCounterFrequency() > 0.0 && QueryPerformanceCounter(&value)) {
         return (double)value.QuadPart;
     }
 #endif
@@ -130,9 +133,7 @@ CKBOOL CKRenderFrameCostStatsEnabled()
 CKBOOL CKRenderFrameCostStatsIsCollecting()
 {
     CKRenderFrameCostStatsEnsureInit();
-    return FrameCostStats().Enabled &&
-           FrameCostStats().Collecting &&
-           !FrameCostStats().Completed;
+    return FrameCostStats().Enabled && FrameCostStats().Collecting && !FrameCostStats().Completed;
 }
 
 CKBOOL CKRenderFrameCostStatsWantsPlayerTiming()
@@ -145,7 +146,8 @@ static FILE *CKRenderFrameCostStatsOpenLog()
 {
     char path[260] = {0};
     if (!CKRenderDebugSettings().GetString("LogPath", path, (CKDWORD)sizeof(path))) {
-        const XString user = CKRenderUserFile((const void *)&CKRenderFrameCostStatsOpenLog, "CK2_3D_Debug.log");
+        const XString user =
+            CKRenderUserFile((const void *)&CKRenderFrameCostStatsOpenLog, "CK2_3D_Debug.log");
         if (user.Length() > 0 && user.Length() < (int)sizeof(path))
             strcpy(path, user.CStr());
         else
@@ -178,66 +180,66 @@ static void CKRenderFrameCostStatsWriteSummary()
         return;
 
     const CKRenderFrameCostStatsSnapshot &s = FrameCostStats().Totals;
-    CKRenderFrameCostWrite(file,
-            "[CK2_3D] [FrameCostStats.Core] frames=%u warmup=%u sample=%u updateUs=%.3f inputUs=%.3f processUs=%.3f renderUs=%.3f processCalls=%u renderCalls=%u\n",
-            s.SampledFrames,
-            s.WarmupFrames,
-            s.SampleFrames,
-            CKRenderFrameCostAverage(s.PlayerUpdateUs),
-            CKRenderFrameCostAverage(s.PlayerInputUs),
-            CKRenderFrameCostAverage(s.PlayerProcessUs),
-            CKRenderFrameCostAverage(s.PlayerRenderUs),
-            s.PlayerProcessCalls,
-            s.PlayerRenderCalls);
-    CKRenderFrameCostWrite(file,
-            "[CK2_3D] [FrameCostStats.RenderSections] clearUs=%.3f drawSceneUs=%.3f endFrameUs=%.3f beginFrameUs=%.3f defaultStatesUs=%.3f opaqueUs=%.3f transparentUs=%.3f foreground2DUs=%.3f\n",
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_CLEAR]),
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_DRAW_SCENE]),
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_END_FRAME]),
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_BEGIN_FRAME]),
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_DEFAULT_STATES]),
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_OPAQUE_TRAVERSAL]),
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_TRANSPARENT_SORT_RENDER]),
-            CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_FOREGROUND_2D]));
-    CKRenderFrameCostWrite(file,
-            "[CK2_3D] [FrameCostStats.DrawCounts] entities3D=%u entities2D=%u meshRender=%u meshGroup=%u 2dRender=%u 2dExtents=%u 2dDraw=%u spriteDraw=%u drawPrimitive=%u sanitize=%u submitted=%u primitiveSubmit=%u meshSubmit=%u\n",
-            CKRenderFrameCostAverageDword(s.Entities3D),
-            CKRenderFrameCostAverageDword(s.Entities2D),
-            CKRenderFrameCostAverageDword(s.MeshRenderCalls),
-            CKRenderFrameCostAverageDword(s.MeshGroupCalls),
-            CKRenderFrameCostAverageDword(s.TwoDEntityRenderCalls),
-            CKRenderFrameCostAverageDword(s.TwoDEntityUpdateExtentsCalls),
-            CKRenderFrameCostAverageDword(s.TwoDEntityDrawCalls),
-            CKRenderFrameCostAverageDword(s.SpriteDrawCalls),
-            CKRenderFrameCostAverageDword(s.DrawPrimitiveCalls),
-            CKRenderFrameCostAverageDword(s.DrawPrimitiveSanitizeCalls),
-            CKRenderFrameCostAverageDword(s.SubmittedDraws),
-            CKRenderFrameCostAverageDword(s.PrimitiveSubmits),
-            CKRenderFrameCostAverageDword(s.MeshSubmits));
-    CKRenderFrameCostWrite(file,
-            "[CK2_3D] [FrameCostStats.Primitive] transientPrepare=%u fanToList=%u transientVB=%u transientIB=%u viewportSet=%u materialSet=%u materialNoOpCandidate=%u\n",
-            CKRenderFrameCostAverageDword(s.TransientPrepareCalls),
-            CKRenderFrameCostAverageDword(s.TransientFanToListConversions),
-            CKRenderFrameCostAverageDword(s.TransientVertexBytes),
-            CKRenderFrameCostAverageDword(s.TransientIndexBytes),
-            CKRenderFrameCostAverageDword(s.ViewportSetCalls),
-            CKRenderFrameCostAverageDword(s.MaterialSetCalls),
-            CKRenderFrameCostAverageDword(s.MaterialNoOpCandidates));
-    if (file) fclose(file);
+    CKRenderFrameCostWrite(
+        file,
+        "[CK2_3D] [FrameCostStats.Core] frames=%u warmup=%u sample=%u updateUs=%.3f inputUs=%.3f "
+        "processUs=%.3f renderUs=%.3f processCalls=%u renderCalls=%u\n",
+        s.SampledFrames, s.WarmupFrames, s.SampleFrames, CKRenderFrameCostAverage(s.PlayerUpdateUs),
+        CKRenderFrameCostAverage(s.PlayerInputUs), CKRenderFrameCostAverage(s.PlayerProcessUs),
+        CKRenderFrameCostAverage(s.PlayerRenderUs), s.PlayerProcessCalls, s.PlayerRenderCalls);
+    CKRenderFrameCostWrite(
+        file,
+        "[CK2_3D] [FrameCostStats.RenderSections] clearUs=%.3f drawSceneUs=%.3f endFrameUs=%.3f "
+        "beginFrameUs=%.3f defaultStatesUs=%.3f opaqueUs=%.3f transparentUs=%.3f foreground2DUs=%.3f\n",
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_CLEAR]),
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_DRAW_SCENE]),
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_END_FRAME]),
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_BEGIN_FRAME]),
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_DEFAULT_STATES]),
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_OPAQUE_TRAVERSAL]),
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_TRANSPARENT_SORT_RENDER]),
+        CKRenderFrameCostAverage(s.SectionsUs[CKRFCS_FOREGROUND_2D]));
+    CKRenderFrameCostWrite(
+        file,
+        "[CK2_3D] [FrameCostStats.DrawCounts] entities3D=%u entities2D=%u meshRender=%u meshGroup=%u "
+        "2dRender=%u 2dExtents=%u 2dDraw=%u spriteDraw=%u drawPrimitive=%u sanitize=%u submitted=%u "
+        "primitiveSubmit=%u meshSubmit=%u\n",
+        CKRenderFrameCostAverageDword(s.Entities3D), CKRenderFrameCostAverageDword(s.Entities2D),
+        CKRenderFrameCostAverageDword(s.MeshRenderCalls), CKRenderFrameCostAverageDword(s.MeshGroupCalls),
+        CKRenderFrameCostAverageDword(s.TwoDEntityRenderCalls),
+        CKRenderFrameCostAverageDword(s.TwoDEntityUpdateExtentsCalls),
+        CKRenderFrameCostAverageDword(s.TwoDEntityDrawCalls),
+        CKRenderFrameCostAverageDword(s.SpriteDrawCalls),
+        CKRenderFrameCostAverageDword(s.DrawPrimitiveCalls),
+        CKRenderFrameCostAverageDword(s.DrawPrimitiveSanitizeCalls),
+        CKRenderFrameCostAverageDword(s.SubmittedDraws), CKRenderFrameCostAverageDword(s.PrimitiveSubmits),
+        CKRenderFrameCostAverageDword(s.MeshSubmits));
+    CKRenderFrameCostWrite(
+        file,
+        "[CK2_3D] [FrameCostStats.Primitive] transientPrepare=%u fanToList=%u transientVB=%u "
+        "transientIB=%u viewportSet=%u materialSet=%u materialNoOpCandidate=%u\n",
+        CKRenderFrameCostAverageDword(s.TransientPrepareCalls),
+        CKRenderFrameCostAverageDword(s.TransientFanToListConversions),
+        CKRenderFrameCostAverageDword(s.TransientVertexBytes),
+        CKRenderFrameCostAverageDword(s.TransientIndexBytes),
+        CKRenderFrameCostAverageDword(s.ViewportSetCalls),
+        CKRenderFrameCostAverageDword(s.MaterialSetCalls),
+        CKRenderFrameCostAverageDword(s.MaterialNoOpCandidates));
+    if (file)
+        fclose(file);
     FrameCostStats().SummaryWritten = TRUE;
 }
 
-void CKRenderFrameCostStatsBeginRenderFrame(CKDWORD entities3D, CKDWORD entities2D,
-                                            CKDWORD cameras, CKDWORD lights)
+void CKRenderFrameCostStatsBeginRenderFrame(CKDWORD entities3D, CKDWORD entities2D, CKDWORD cameras,
+                                            CKDWORD lights)
 {
     CKRenderFrameCostStatsEnsureInit();
     if (!FrameCostStats().Enabled || FrameCostStats().Completed)
         return;
 
     ++FrameCostStats().FrameIndex;
-    FrameCostStats().Collecting =
-        FrameCostStats().FrameIndex > FrameCostStats().WarmupFrames &&
-        FrameCostStats().Totals.SampledFrames < FrameCostStats().SampleFrames;
+    FrameCostStats().Collecting = FrameCostStats().FrameIndex > FrameCostStats().WarmupFrames &&
+                                  FrameCostStats().Totals.SampledFrames < FrameCostStats().SampleFrames;
     FrameCostStats().AcceptPlayerTiming = FrameCostStats().Collecting;
 
     if (!FrameCostStats().Collecting)
@@ -269,9 +271,8 @@ void CKRenderFrameCostStatsEndRenderFrame()
     }
 }
 
-void CKRenderFrameCostStatsAddPlayerTiming(double updateUs, double inputUs,
-                                           double processUs, double renderUs,
-                                           CKBOOL processRan, CKBOOL renderRan)
+void CKRenderFrameCostStatsAddPlayerTiming(double updateUs, double inputUs, double processUs,
+                                           double renderUs, CKBOOL processRan, CKBOOL renderRan)
 {
     CKRenderFrameCostStatsEnsureInit();
     if (!FrameCostStats().AcceptPlayerTiming)
@@ -314,9 +315,7 @@ void CKRenderFrameCostStatsAddViewportSet()
     ++FrameCostStats().Totals.ViewportSetCalls;
 }
 
-void CKRenderFrameCostStatsAddMaterialSet(CKBOOL noOpCandidate,
-                                          CKBOOL skipped,
-                                          CKBOOL dirtyMiss)
+void CKRenderFrameCostStatsAddMaterialSet(CKBOOL noOpCandidate, CKBOOL skipped, CKBOOL dirtyMiss)
 {
     if (!CKRenderFrameCostStatsIsCollecting())
         return;
@@ -377,8 +376,7 @@ void CKRenderFrameCostStatsAddDrawPrimitiveSanitize()
         ++FrameCostStats().Totals.DrawPrimitiveSanitizeCalls;
 }
 
-void CKRenderFrameCostStatsAddTransientPrepare(CKDWORD vertexBytes,
-                                               CKDWORD indexBytes,
+void CKRenderFrameCostStatsAddTransientPrepare(CKDWORD vertexBytes, CKDWORD indexBytes,
                                                CKBOOL fanToListConversion)
 {
     if (!CKRenderFrameCostStatsIsCollecting())

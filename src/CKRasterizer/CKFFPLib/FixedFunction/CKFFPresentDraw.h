@@ -8,9 +8,8 @@
 // submits the resulting command directly to its native graphics API.
 class CKFFPresentDraw {
 public:
-    CKERROR Prepare(CKDWORD Texture, CKDWORD Width, CKDWORD Height,
-                    CKBOOL Linear, CKBOOL FXAA, float Sharpness,
-                    CKBOOL FlipV, CKDWORD Program, CKDWORD Layout,
+    CKERROR Prepare(CKDWORD Texture, CKDWORD Width, CKDWORD Height, CKBOOL Linear, CKBOOL FXAA,
+                    float Sharpness, CKBOOL FlipV, CKDWORD Program, CKDWORD Layout,
                     CKTransientVertexData &Vertices, CKDrawCommand &Draw);
 
 private:

@@ -4,7 +4,8 @@
 static int Position(const XArray<CKSdlGpuJob *> &jobs, const CKSdlGpuJob *job)
 {
     for (int i = 0; i < jobs.Size(); ++i) {
-        if (jobs[i] == job) return i;
+        if (jobs[i] == job)
+            return i;
     }
     return -1;
 }
@@ -13,7 +14,8 @@ static int Position(const XArray<CKSdlGpuJob *> &jobs, const CKSdlGpuJob *job)
 static CKSdlGpuJob *Take(XArray<CKSdlGpuJob *> &jobs, const CKSdlGpuJob *job)
 {
     const int position = Position(jobs, job);
-    if (position < 0) return nullptr;
+    if (position < 0)
+        return nullptr;
     CKSdlGpuJob *taken = jobs[position];
     jobs.RemoveAt(position);
     return taken;
@@ -21,7 +23,8 @@ static CKSdlGpuJob *Take(XArray<CKSdlGpuJob *> &jobs, const CKSdlGpuJob *job)
 
 bool CKSdlGpuWorker::Start(const char *name, int threads)
 {
-    if (Running()) return true;
+    if (Running())
+        return true;
     Lock = SDL_CreateMutex();
     Work = SDL_CreateCondition();
     Idle = SDL_CreateCondition();
@@ -30,10 +33,12 @@ bool CKSdlGpuWorker::Start(const char *name, int threads)
     threads = threads < 1 ? 1 : threads > MaxThreads ? MaxThreads : threads;
     while (Lock && Work && Idle && Done && ThreadCount < threads) {
         SDL_Thread *thread = SDL_CreateThread(Main, name, this);
-        if (!thread) break;
+        if (!thread)
+            break;
         Threads[ThreadCount++] = thread;
     }
-    if (Running()) return true;
+    if (Running())
+        return true;
     Stop();
     return false;
 }
@@ -45,26 +50,39 @@ void CKSdlGpuWorker::Stop()
         Stopping = true;
         SDL_BroadcastCondition(Work);
         SDL_UnlockMutex(Lock);
-        for (int i = 0; i < ThreadCount; ++i) SDL_WaitThread(Threads[i], nullptr);
+        for (int i = 0; i < ThreadCount; ++i)
+            SDL_WaitThread(Threads[i], nullptr);
         ThreadCount = 0;
     }
-    for (int i = 0; i < Queued.Size(); ++i) delete Queued[i];
-    for (int i = 0; i < IdleQueued.Size(); ++i) delete IdleQueued[i];
-    for (int i = 0; i < Waiting.Size(); ++i) delete Waiting[i];
-    for (int i = 0; i < Finished.Size(); ++i) delete Finished[i];
-    Queued.Clear(); IdleQueued.Clear(); Waiting.Clear(); Finished.Clear();
+    for (int i = 0; i < Queued.Size(); ++i)
+        delete Queued[i];
+    for (int i = 0; i < IdleQueued.Size(); ++i)
+        delete IdleQueued[i];
+    for (int i = 0; i < Waiting.Size(); ++i)
+        delete Waiting[i];
+    for (int i = 0; i < Finished.Size(); ++i)
+        delete Finished[i];
+    Queued.Clear();
+    IdleQueued.Clear();
+    Waiting.Clear();
+    Finished.Clear();
     Active.Clear();
-    if (Done) SDL_DestroyCondition(Done);
-    if (Idle) SDL_DestroyCondition(Idle);
-    if (Work) SDL_DestroyCondition(Work);
-    if (Lock) SDL_DestroyMutex(Lock);
-    Done = Idle = Work = nullptr; Lock = nullptr;
+    if (Done)
+        SDL_DestroyCondition(Done);
+    if (Idle)
+        SDL_DestroyCondition(Idle);
+    if (Work)
+        SDL_DestroyCondition(Work);
+    if (Lock)
+        SDL_DestroyMutex(Lock);
+    Done = Idle = Work = nullptr;
+    Lock = nullptr;
 }
 
-bool CKSdlGpuWorker::Submit(CKSdlGpuJob *job, CKSdlGpuJobPriority priority,
-                            const CKSdlGpuJob *after)
+bool CKSdlGpuWorker::Submit(CKSdlGpuJob *job, CKSdlGpuJobPriority priority, const CKSdlGpuJob *after)
 {
-    if (!job) return false;
+    if (!job)
+        return false;
     if (!Running()) {
         delete job;
         return false;
@@ -84,13 +102,15 @@ bool CKSdlGpuWorker::Submit(CKSdlGpuJob *job, CKSdlGpuJobPriority priority,
 
 bool CKSdlGpuWorker::Promote(const CKSdlGpuJob *job)
 {
-    if (!Running() || !job) return false;
+    if (!Running() || !job)
+        return false;
     bool promoted = false;
     SDL_LockMutex(Lock);
     // A waiting job is queued at its priority once the job it waits for has
     // run, so that one is promoted too.
     for (int waiting; (waiting = Position(Waiting, job)) >= 0; job = Waiting[waiting]->After) {
-        if (Waiting[waiting]->Priority == CKSDLGPU_JOB_NORMAL) continue;
+        if (Waiting[waiting]->Priority == CKSDLGPU_JOB_NORMAL)
+            continue;
         Waiting[waiting]->Priority = CKSDLGPU_JOB_NORMAL;
         promoted = true;
     }
@@ -106,7 +126,8 @@ bool CKSdlGpuWorker::Promote(const CKSdlGpuJob *job)
 
 CKSdlGpuJob *CKSdlGpuWorker::Collect()
 {
-    if (!Running()) return nullptr;
+    if (!Running())
+        return nullptr;
     CKSdlGpuJob *job = nullptr;
     SDL_LockMutex(Lock);
     if (Finished.Size() != 0) {
@@ -119,7 +140,8 @@ CKSdlGpuJob *CKSdlGpuWorker::Collect()
 
 CKSdlGpuJob *CKSdlGpuWorker::Claim(const CKSdlGpuJob *job)
 {
-    if (!Running() || !job) return nullptr;
+    if (!Running() || !job)
+        return nullptr;
     SDL_LockMutex(Lock);
     while (Position(Active, job) >= 0) {
         Claiming = job;
@@ -129,7 +151,8 @@ CKSdlGpuJob *CKSdlGpuWorker::Claim(const CKSdlGpuJob *job)
     CKSdlGpuJob *claimed = Take(Finished, job);
     if (!claimed) {
         claimed = Take(Queued, job);
-        if (!claimed) claimed = Take(IdleQueued, job);
+        if (!claimed)
+            claimed = Take(IdleQueued, job);
         if (claimed) {
             Active.PushBack(claimed);
             SDL_UnlockMutex(Lock);
@@ -144,7 +167,8 @@ CKSdlGpuJob *CKSdlGpuWorker::Claim(const CKSdlGpuJob *job)
 
 int CKSdlGpuWorker::Pending() const
 {
-    if (!Running()) return 0;
+    if (!Running())
+        return 0;
     SDL_LockMutex(Lock);
     const int pending = Queued.Size() + IdleQueued.Size() + Waiting.Size() + Active.Size();
     SDL_UnlockMutex(Lock);
@@ -153,12 +177,14 @@ int CKSdlGpuWorker::Pending() const
 
 bool CKSdlGpuWorker::WaitIdle(Sint32 timeoutMs)
 {
-    if (!Running()) return true;
+    if (!Running())
+        return true;
     const Uint64 deadline = SDL_GetTicks() + Uint64(timeoutMs < 0 ? 0 : timeoutMs);
     SDL_LockMutex(Lock);
     while (!Idling()) {
         const Uint64 now = SDL_GetTicks();
-        if (now >= deadline) break;
+        if (now >= deadline)
+            break;
         SDL_WaitConditionTimeout(Idle, Lock, Sint32(deadline - now));
     }
     const bool idle = Idling();
@@ -195,8 +221,7 @@ void CKSdlGpuWorker::Finish(CKSdlGpuJob *job)
 
 bool CKSdlGpuWorker::Idling() const
 {
-    return Active.Size() == 0 && Queued.Size() == 0 && IdleQueued.Size() == 0 &&
-           Waiting.Size() == 0;
+    return Active.Size() == 0 && Queued.Size() == 0 && IdleQueued.Size() == 0 && Waiting.Size() == 0;
 }
 
 int SDLCALL CKSdlGpuWorker::Main(void *data)
@@ -206,12 +231,11 @@ int SDLCALL CKSdlGpuWorker::Main(void *data)
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
     SDL_LockMutex(worker.Lock);
     for (;;) {
-        while (!worker.Stopping && worker.Queued.Size() == 0 &&
-               worker.IdleQueued.Size() == 0)
+        while (!worker.Stopping && worker.Queued.Size() == 0 && worker.IdleQueued.Size() == 0)
             SDL_WaitCondition(worker.Work, worker.Lock);
-        if (worker.Stopping) break;
-        XArray<CKSdlGpuJob *> &queue =
-            worker.Queued.Size() != 0 ? worker.Queued : worker.IdleQueued;
+        if (worker.Stopping)
+            break;
+        XArray<CKSdlGpuJob *> &queue = worker.Queued.Size() != 0 ? worker.Queued : worker.IdleQueued;
         CKSdlGpuJob *job = queue.Front();
         queue.PopFront();
         worker.Active.PushBack(job);

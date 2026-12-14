@@ -11,13 +11,20 @@ CKBOOL CKFFValidatePrimitive(VXPRIMITIVETYPE Type, int ElementCount)
 {
     int minimum = 0;
     switch (Type) {
-    case VX_POINTLIST:     minimum = 1; break;
+    case VX_POINTLIST:
+        minimum = 1;
+        break;
     case VX_LINELIST:
-    case VX_LINESTRIP:     minimum = 2; break;
+    case VX_LINESTRIP:
+        minimum = 2;
+        break;
     case VX_TRIANGLELIST:
     case VX_TRIANGLESTRIP:
-    case VX_TRIANGLEFAN:   minimum = 3; break;
-    default:               return FALSE;
+    case VX_TRIANGLEFAN:
+        minimum = 3;
+        break;
+    default:
+        return FALSE;
     }
     return ElementCount >= minimum ? TRUE : FALSE;
 }
@@ -25,13 +32,19 @@ CKBOOL CKFFValidatePrimitive(VXPRIMITIVETYPE Type, int ElementCount)
 int CKFFPrimitiveCount(VXPRIMITIVETYPE Type, int ElementCount)
 {
     switch (Type) {
-    case VX_POINTLIST:     return ElementCount;
-    case VX_LINELIST:      return ElementCount / 2;
-    case VX_LINESTRIP:     return ElementCount > 1 ? ElementCount - 1 : 0;
-    case VX_TRIANGLELIST:  return ElementCount / 3;
+    case VX_POINTLIST:
+        return ElementCount;
+    case VX_LINELIST:
+        return ElementCount / 2;
+    case VX_LINESTRIP:
+        return ElementCount > 1 ? ElementCount - 1 : 0;
+    case VX_TRIANGLELIST:
+        return ElementCount / 3;
     case VX_TRIANGLESTRIP:
-    case VX_TRIANGLEFAN:   return ElementCount > 2 ? ElementCount - 2 : 0;
-    default:               return 0;
+    case VX_TRIANGLEFAN:
+        return ElementCount > 2 ? ElementCount - 2 : 0;
+    default:
+        return 0;
     }
 }
 
@@ -45,12 +58,10 @@ CKRECT CKFFMakeRect(int Width, int Height)
     return rect;
 }
 
-CKRECT CKFFScaleRect(const CKRECT &Rect, const CKRECT &Logical,
-                     const CKRECT &Physical)
+CKRECT CKFFScaleRect(const CKRECT &Rect, const CKRECT &Logical, const CKRECT &Physical)
 {
-    if ((Logical.right == Physical.right &&
-         Logical.bottom == Physical.bottom) ||
-        Logical.right <= 0 || Logical.bottom <= 0)
+    if ((Logical.right == Physical.right && Logical.bottom == Physical.bottom) || Logical.right <= 0 ||
+        Logical.bottom <= 0)
         return Rect;
 
     const double sx = (double)Physical.right / (double)Logical.right;
@@ -60,10 +71,14 @@ CKRECT CKFFScaleRect(const CKRECT &Rect, const CKRECT &Logical,
     scaled.top = (int)floor(Rect.top * sy);
     scaled.right = (int)ceil(Rect.right * sx);
     scaled.bottom = (int)ceil(Rect.bottom * sy);
-    if (scaled.left < 0) scaled.left = 0;
-    if (scaled.top < 0) scaled.top = 0;
-    if (scaled.right > Physical.right) scaled.right = Physical.right;
-    if (scaled.bottom > Physical.bottom) scaled.bottom = Physical.bottom;
+    if (scaled.left < 0)
+        scaled.left = 0;
+    if (scaled.top < 0)
+        scaled.top = 0;
+    if (scaled.right > Physical.right)
+        scaled.right = Physical.right;
+    if (scaled.bottom > Physical.bottom)
+        scaled.bottom = Physical.bottom;
     return scaled;
 }
 
@@ -81,25 +96,21 @@ CKDWORD CKFFScaledDimension(CKDWORD Value, float Scale, CKDWORD Maximum)
     return (CKDWORD)(scaled + 0.5f);
 }
 
-CKBOOL CKFFCanContinuePass(const CKFFFrameState &Frame,
-                           CKDWORD OpenRenderTarget,
-                           CKDWORD RenderTarget, const CKRECT &Rect)
+CKBOOL CKFFCanContinuePass(const CKFFFrameState &Frame, CKDWORD OpenRenderTarget, CKDWORD RenderTarget,
+                           const CKRECT &Rect)
 {
     const CKRECT &open = Frame.PassRect;
-    return Frame.PassOpen && OpenRenderTarget == RenderTarget &&
-           open.left == Rect.left && open.top == Rect.top &&
-           open.right == Rect.right && open.bottom == Rect.bottom;
+    return Frame.PassOpen && OpenRenderTarget == RenderTarget && open.left == Rect.left &&
+           open.top == Rect.top && open.right == Rect.right && open.bottom == Rect.bottom;
 }
 
-void CKFFCountDraw(CKDWORD &DrawCalls, CKDWORD &Primitives,
-                   VXPRIMITIVETYPE Type, int ElementCount)
+void CKFFCountDraw(CKDWORD &DrawCalls, CKDWORD &Primitives, VXPRIMITIVETYPE Type, int ElementCount)
 {
     ++DrawCalls;
     Primitives += (CKDWORD)CKFFPrimitiveCount(Type, ElementCount);
 }
 
-CKRST_DIAGNOSTIC CKFFDrawRejectDiagnostic(
-    const CKFixedFunctionPipeline &Pipeline)
+CKRST_DIAGNOSTIC CKFFDrawRejectDiagnostic(const CKFixedFunctionPipeline &Pipeline)
 {
     switch (Pipeline.GetLastDrawRejectReason()) {
     case CKFF_DRAW_REJECT_INVALID_INPUT:
@@ -113,9 +124,7 @@ CKRST_DIAGNOSTIC CKFFDrawRejectDiagnostic(
 
 void CKFFRecordDrawApproximations(CKRenderStats &Stats, uint64_t Mask)
 {
-    for (CKDWORD code = 0;
-         Mask != 0 && code < CKRST_DIAG_COUNT;
-         ++code, Mask >>= 1) {
+    for (CKDWORD code = 0; Mask != 0 && code < CKRST_DIAG_COUNT; ++code, Mask >>= 1) {
         if ((Mask & 1ull) != 0)
             ++Stats.Diagnostics[code];
     }
@@ -123,25 +132,23 @@ void CKFFRecordDrawApproximations(CKRenderStats &Stats, uint64_t Mask)
 
 CKBOOL CKFFIsPublicResourceType(CKRST_OBJECTTYPE Type)
 {
-    return Type == CKRST_OBJ_TEXTURE || Type == CKRST_OBJ_VERTEXBUFFER ||
-           Type == CKRST_OBJ_INDEXBUFFER;
+    return Type == CKRST_OBJ_TEXTURE || Type == CKRST_OBJ_VERTEXBUFFER || Type == CKRST_OBJ_INDEXBUFFER;
 }
 
 CKBOOL CKFFIsPublicResourceMask(CKRST_OBJECTMASK TypeMask)
 {
-    const CKDWORD supported = CKRST_OBJ_TEXTURE | CKRST_OBJ_VERTEXBUFFER |
-                              CKRST_OBJ_INDEXBUFFER;
+    const CKDWORD supported = CKRST_OBJ_TEXTURE | CKRST_OBJ_VERTEXBUFFER | CKRST_OBJ_INDEXBUFFER;
     return TypeMask == CKRST_OBJ_ALL || (((CKDWORD)TypeMask & ~supported) == 0) ? TRUE : FALSE;
 }
 
 CKBOOL CKFFDriverHasCapability(const CKRasterizerDriver *Driver, CKRST_CAPS Capability)
 {
     CKRasterizerNativeCapsDesc caps;
-    return Driver && Driver->GetNativeCaps(&caps) && (caps.Features & Capability) == Capability ? TRUE : FALSE;
+    return Driver && Driver->GetNativeCaps(&caps) && (caps.Features & Capability) == Capability ? TRUE
+                                                                                                : FALSE;
 }
 
-void CKFFUpdateDriverCaps(const CKRasterizerDeviceCaps &DeviceCaps,
-                          CKRasterizerNativeCapsDesc &DriverCaps)
+void CKFFUpdateDriverCaps(const CKRasterizerDeviceCaps &DeviceCaps, CKRasterizerNativeCapsDesc &DriverCaps)
 {
     DriverCaps.Features = 0;
     if (DeviceCaps.Features & CKRST_DEVCAPS_TEXTURE_READBACK)
@@ -159,8 +166,7 @@ void CKFFUpdateDriverCaps(const CKRasterizerDeviceCaps &DeviceCaps,
     DriverCaps.MaxMSAASamples = DeviceCaps.MaxMSAASamples > 1 ? DeviceCaps.MaxMSAASamples : 1;
 }
 
-CKBOOL CKFFGetContextCaps(const CKRasterizerDeviceCaps &DeviceCaps,
-                          const CKRasterizerDriver *Driver,
+CKBOOL CKFFGetContextCaps(const CKRasterizerDeviceCaps &DeviceCaps, const CKRasterizerDriver *Driver,
                           CKRasterizerCapsDesc *Caps)
 {
     if (!Caps)
@@ -194,10 +200,8 @@ CKBOOL CKFFGetContextCaps(const CKRasterizerDeviceCaps &DeviceCaps,
     return TRUE;
 }
 
-void CKFFDetachDeletedResource(CKFixedFunctionPipeline &Pipeline,
-                               CKFFBufferUseTracker &BufferUses,
-                               CKRST_HANDLE Handle,
-                               CKRST_OBJECTTYPE Type)
+void CKFFDetachDeletedResource(CKFixedFunctionPipeline &Pipeline, CKFFBufferUseTracker &BufferUses,
+                               CKRST_HANDLE Handle, CKRST_OBJECTTYPE Type)
 {
     if (Type == CKRST_OBJ_TEXTURE) {
         for (int Stage = 0; Stage < CKRST_MAX_TEXTURE_STAGES; ++Stage) {
@@ -216,20 +220,15 @@ CKFFRenderTargetState::CKFFRenderTargetState()
     Reset();
 }
 
-CKBOOL CKFFRenderTargetState::Set(
-    CKDWORD TextureHandle, const CKTextureDesc &Desc,
-    int RequestedWidth, int RequestedHeight,
-    CKRST_CUBEFACE RequestedFace)
+CKBOOL CKFFRenderTargetState::Set(CKDWORD TextureHandle, const CKTextureDesc &Desc, int RequestedWidth,
+                                  int RequestedHeight, CKRST_CUBEFACE RequestedFace)
 {
     const CKBOOL cube = (Desc.Flags & CKRST_TEXTURE_CUBEMAP) != 0;
     const int width = Desc.Format.Width;
     const int height = Desc.Format.Height;
-    if (!TextureHandle || (Desc.Flags & CKRST_TEXTURE_RENDERTARGET) == 0 ||
-        width <= 0 || height <= 0 ||
-        (CKDWORD)RequestedFace >= CKRST_CUBEFACE_COUNT ||
-        (!cube && RequestedFace != CKRST_CUBEFACE_XPOS) ||
-        (cube && width != height) ||
-        (RequestedWidth > 0 && RequestedWidth != width) ||
+    if (!TextureHandle || (Desc.Flags & CKRST_TEXTURE_RENDERTARGET) == 0 || width <= 0 || height <= 0 ||
+        (CKDWORD)RequestedFace >= CKRST_CUBEFACE_COUNT || (!cube && RequestedFace != CKRST_CUBEFACE_XPOS) ||
+        (cube && width != height) || (RequestedWidth > 0 && RequestedWidth != width) ||
         (RequestedHeight > 0 && RequestedHeight != height))
         return FALSE;
 
@@ -249,15 +248,13 @@ void CKFFRenderTargetState::Reset()
     DepthFormat = CKRST_DEPTHFMT_D24S8;
 }
 
-CKDWORD CKFFTargetAlphaTestPrecision(const CKTextureDesc *TargetTexture,
-                                     int BackBufferBpp)
+CKDWORD CKFFTargetAlphaTestPrecision(const CKTextureDesc *TargetTexture, int BackBufferBpp)
 {
     if (TargetTexture)
         return CKFFAlphaTestPrecisionForFormat(TargetTexture->Format);
 
     VxImageDescEx backBuffer;
-    VxPixelFormat2ImageDesc(
-        BackBufferBpp == 16 ? _16_RGB565 : _32_ARGB8888, backBuffer);
+    VxPixelFormat2ImageDesc(BackBufferBpp == 16 ? _16_RGB565 : _32_ARGB8888, backBuffer);
     return CKFFAlphaTestPrecisionForFormat(backBuffer);
 }
 
@@ -271,14 +268,12 @@ static CKDWORD CKFFMaskBitCount(CKDWORD mask)
     return count;
 }
 
-CKFFColorTargetFormat CKFFTargetColorFormat(
-    const CKTextureDesc *TargetTexture, int BackBufferBpp)
+CKFFColorTargetFormat CKFFTargetColorFormat(const CKTextureDesc *TargetTexture, int BackBufferBpp)
 {
     VxImageDescEx backBuffer;
     const VxImageDescEx *format = TargetTexture ? &TargetTexture->Format : &backBuffer;
     if (!TargetTexture) {
-        VxPixelFormat2ImageDesc(
-            BackBufferBpp == 16 ? _16_RGB565 : _32_ARGB8888, backBuffer);
+        VxPixelFormat2ImageDesc(BackBufferBpp == 16 ? _16_RGB565 : _32_ARGB8888, backBuffer);
     }
 
     const CKDWORD red = CKFFMaskBitCount(format->RedMask);
@@ -294,15 +289,13 @@ CKFFColorTargetFormat CKFFTargetColorFormat(
     return CKFF_COLOR_TARGET_RGBA8;
 }
 
-static void CKFFRecordDiagnostic(CKRenderStats &Stats,
-                                 CKRST_DIAGNOSTIC Diagnostic)
+static void CKFFRecordDiagnostic(CKRenderStats &Stats, CKRST_DIAGNOSTIC Diagnostic)
 {
     ++Stats.Diagnostics[Diagnostic];
 }
 
-CKBOOL CKFFSetRenderState(CKFixedFunctionPipeline &Pipeline,
-                          CKRenderStats &Stats,
-                          VXRENDERSTATETYPE State, CKDWORD Value)
+CKBOOL CKFFSetRenderState(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, VXRENDERSTATETYPE State,
+                          CKDWORD Value)
 {
     if (!CKRSTIsValidRenderStateType((CKDWORD)State)) {
         CKFFRecordDiagnostic(Stats, CKRST_DIAG_INVALID_RENDER_STATE);
@@ -312,9 +305,8 @@ CKBOOL CKFFSetRenderState(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFGetRenderState(CKFixedFunctionPipeline &Pipeline,
-                          CKRenderStats &Stats,
-                          VXRENDERSTATETYPE State, CKDWORD *Value)
+CKBOOL CKFFGetRenderState(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, VXRENDERSTATETYPE State,
+                          CKDWORD *Value)
 {
     if (!Value)
         return FALSE;
@@ -326,10 +318,8 @@ CKBOOL CKFFGetRenderState(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFSetTextureStageState(CKFixedFunctionPipeline &Pipeline,
-                                CKRenderStats &Stats, int Stage,
-                                CKRST_TEXTURESTAGESTATETYPE State,
-                                CKDWORD Value)
+CKBOOL CKFFSetTextureStageState(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, int Stage,
+                                CKRST_TEXTURESTAGESTATETYPE State, CKDWORD Value)
 {
     if (Stage < 0 || Stage >= CKRST_MAX_TEXTURE_STAGES) {
         CKFFRecordDiagnostic(Stats, CKRST_DIAG_INVALID_STAGE_INDEX);
@@ -364,10 +354,8 @@ CKBOOL CKFFSetTextureStageState(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFGetTextureStageState(CKFixedFunctionPipeline &Pipeline,
-                                CKRenderStats &Stats, int Stage,
-                                CKRST_TEXTURESTAGESTATETYPE State,
-                                CKDWORD *Value)
+CKBOOL CKFFGetTextureStageState(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, int Stage,
+                                CKRST_TEXTURESTAGESTATETYPE State, CKDWORD *Value)
 {
     if (!Value)
         return FALSE;
@@ -383,12 +371,11 @@ CKBOOL CKFFGetTextureStageState(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFResetTextureStages(CKFixedFunctionPipeline &Pipeline,
-                              CKRenderStats &Stats, int FirstStage,
+CKBOOL CKFFResetTextureStages(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, int FirstStage,
                               int StageCount)
 {
-    if (FirstStage < 0 || FirstStage > CKRST_MAX_TEXTURE_STAGES ||
-        StageCount < 0 || StageCount > CKRST_MAX_TEXTURE_STAGES - FirstStage) {
+    if (FirstStage < 0 || FirstStage > CKRST_MAX_TEXTURE_STAGES || StageCount < 0 ||
+        StageCount > CKRST_MAX_TEXTURE_STAGES - FirstStage) {
         CKFFRecordDiagnostic(Stats, CKRST_DIAG_INVALID_STAGE_INDEX);
         return FALSE;
     }
@@ -396,8 +383,7 @@ CKBOOL CKFFResetTextureStages(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFSetTextureBinding(CKFixedFunctionPipeline &Pipeline,
-                             CKRenderStats &Stats, CKDWORD Texture,
+CKBOOL CKFFSetTextureBinding(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, CKDWORD Texture,
                              const CKTextureDesc *TextureDesc, int Stage)
 {
     if (Stage < 0 || Stage >= CKRST_MAX_TEXTURE_STAGES) {
@@ -408,14 +394,12 @@ CKBOOL CKFFSetTextureBinding(CKFixedFunctionPipeline &Pipeline,
         CKFFRecordDiagnostic(Stats, CKRST_DIAG_REJECT_INVALID_HANDLE);
         return FALSE;
     }
-    const CKDWORD flags = TextureDesc
-        ? TextureDesc->Flags | CKRST_TEXTURE_VALID : 0;
+    const CKDWORD flags = TextureDesc ? TextureDesc->Flags | CKRST_TEXTURE_VALID : 0;
     Pipeline.SetTexture(Stage, Texture, flags);
     return TRUE;
 }
 
-CKBOOL CKFFGetTextureBinding(CKFixedFunctionPipeline &Pipeline,
-                             CKRenderStats &Stats, int Stage,
+CKBOOL CKFFGetTextureBinding(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, int Stage,
                              CKDWORD *Texture)
 {
     if (!Texture)
@@ -428,8 +412,7 @@ CKBOOL CKFFGetTextureBinding(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFSetTransform(CKFixedFunctionPipeline &Pipeline,
-                        CKRenderStats &Stats, VXMATRIX_TYPE Type,
+CKBOOL CKFFSetTransform(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, VXMATRIX_TYPE Type,
                         const VxMatrix &Matrix)
 {
     const int slot = CKRSTMatrixSlot(Type);
@@ -444,8 +427,7 @@ CKBOOL CKFFSetTransform(CKFixedFunctionPipeline &Pipeline,
         Pipeline.SetVertexBlendMatrix(0, Matrix);
     } else if (slot < CKRST_MAX_WORLD_MATRICES) {
         Pipeline.SetVertexBlendMatrix((CKDWORD)slot, Matrix);
-    } else if (type == (CKDWORD)VXMATRIX_VIEW ||
-               type == (CKDWORD)VXMATRIX_PROJECTION) {
+    } else if (type == (CKDWORD)VXMATRIX_VIEW || type == (CKDWORD)VXMATRIX_PROJECTION) {
         Pipeline.SetTransform(Type, Matrix);
     } else {
         Pipeline.SetTransform(Type, Matrix);
@@ -453,8 +435,7 @@ CKBOOL CKFFSetTransform(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFGetTransform(CKFixedFunctionPipeline &Pipeline,
-                        CKRenderStats &Stats, VXMATRIX_TYPE Type,
+CKBOOL CKFFGetTransform(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, VXMATRIX_TYPE Type,
                         VxMatrix &Matrix)
 {
     if (CKRSTMatrixSlot(Type) < 0) {
@@ -464,8 +445,7 @@ CKBOOL CKFFGetTransform(CKFixedFunctionPipeline &Pipeline,
     return Pipeline.GetTransform(Type, Matrix);
 }
 
-CKBOOL CKFFSetLight(CKFixedFunctionPipeline &Pipeline,
-                    CKRenderStats &Stats, CKDWORD Index,
+CKBOOL CKFFSetLight(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, CKDWORD Index,
                     const CKLightData *Data)
 {
     if (Index >= CKRST_MAX_LIGHTS) {
@@ -480,8 +460,7 @@ CKBOOL CKFFSetLight(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFEnableLight(CKFixedFunctionPipeline &Pipeline,
-                       CKRenderStats &Stats, CKDWORD Index,
+CKBOOL CKFFEnableLight(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, CKDWORD Index,
                        CKBOOL Enable)
 {
     if (Index >= CKRST_MAX_LIGHTS) {
@@ -492,8 +471,7 @@ CKBOOL CKFFEnableLight(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFSetMaterial(CKFixedFunctionPipeline &Pipeline,
-                       const CKMaterialData *Data)
+CKBOOL CKFFSetMaterial(CKFixedFunctionPipeline &Pipeline, const CKMaterialData *Data)
 {
     if (Data)
         Pipeline.SetMaterial(Data);
@@ -502,15 +480,13 @@ CKBOOL CKFFSetMaterial(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFApplyMaterial(CKFixedFunctionPipeline &Pipeline,
-                         const CKMaterialRenderState &State)
+CKBOOL CKFFApplyMaterial(CKFixedFunctionPipeline &Pipeline, const CKMaterialRenderState &State)
 {
     Pipeline.ApplyMaterial(State);
     return TRUE;
 }
 
-CKBOOL CKFFSetViewport(CKFixedFunctionPipeline &Pipeline,
-                       CKRenderStats &Stats, const CKViewportData *Data)
+CKBOOL CKFFSetViewport(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, const CKViewportData *Data)
 {
     if (!Data) {
         CKFFRecordDiagnostic(Stats, CKRST_DIAG_REJECT_INVALID_PARAMETER);
@@ -520,8 +496,7 @@ CKBOOL CKFFSetViewport(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFSetUserClipPlane(CKFixedFunctionPipeline &Pipeline,
-                            CKRenderStats &Stats, CKDWORD Index,
+CKBOOL CKFFSetUserClipPlane(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, CKDWORD Index,
                             const VxPlane &Plane)
 {
     if (Index >= CKRST_MAX_USER_CLIP_PLANES) {
@@ -532,8 +507,7 @@ CKBOOL CKFFSetUserClipPlane(CKFixedFunctionPipeline &Pipeline,
     return TRUE;
 }
 
-CKBOOL CKFFGetUserClipPlane(CKFixedFunctionPipeline &Pipeline,
-                            CKRenderStats &Stats, CKDWORD Index,
+CKBOOL CKFFGetUserClipPlane(CKFixedFunctionPipeline &Pipeline, CKRenderStats &Stats, CKDWORD Index,
                             VxPlane &Plane)
 {
     if (Index >= CKRST_MAX_USER_CLIP_PLANES) {

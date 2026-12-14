@@ -45,7 +45,7 @@ struct CKFFStateStore {
     CKDWORD ResetStageMasks[2];
     CKBYTE TexcoordComponentCounts[CKFF_MAX_TEXTURE_STAGES];
 
-    float Viewport[4];               // POSITIONT screen -> viewport-relative clip mapping
+    float Viewport[4]; // POSITIONT screen -> viewport-relative clip mapping
     // D3D viewport emulation: the engine's viewport is a sub
     // rectangle of the logical target (window pixels or texture size); every
     // draw remaps viewport-relative clip space into the target and clips with
@@ -53,9 +53,9 @@ struct CKFFStateStore {
     CKViewportData ViewportData;
     CKDWORD TargetLogicalWidth, TargetLogicalHeight;
     CKDWORD TargetPhysicalWidth, TargetPhysicalHeight;
-    float ViewportRemap[4];          // clip x,y scale (0,1) and offset (2,3); identity = 1,1,0,0
+    float ViewportRemap[4]; // clip x,y scale (0,1) and offset (2,3); identity = 1,1,0,0
     CKBOOL ViewportRemapIdentity;
-    CKRECT Scissor;                  // physical target pixels (already mirrored for a flipped target)
+    CKRECT Scissor; // physical target pixels (already mirrored for a flipped target)
     CKBOOL ScissorEnabled;
     VxPlane UserClipPlanes[6];
     CKDWORD AlphaTestPrecision;
@@ -63,20 +63,25 @@ struct CKFFStateStore {
     CK_DEPTH_FORMAT DepthBiasFormat;
 
     CKBOOL EnsureViewProjection();
+
     const VxMatrix &ViewProjection() const { return m_ViewProjection; }
+
     CKDWORD ViewProjectionHash() const { return m_ViewProjectionHash; }
+
     CKBOOL EnsureObjectViewProjection(CKBOOL originFlip);
-    const VxMatrix &ObjectViewProjection() const {
-        return m_ObjectViewProjection;
-    }
-    void MarkViewProjectionDirty() {
+
+    const VxMatrix &ObjectViewProjection() const { return m_ObjectViewProjection; }
+
+    void MarkViewProjectionDirty()
+    {
         m_ViewProjectionDirty = TRUE;
         m_ObjectViewProjectionDirty = TRUE;
     }
-    void MarkObjectViewProjectionDirty() {
-        m_ObjectViewProjectionDirty = TRUE;
-    }
-    void MarkStageWritten(int stage) {
+
+    void MarkObjectViewProjectionDirty() { m_ObjectViewProjectionDirty = TRUE; }
+
+    void MarkStageWritten(int stage)
+    {
         ResetStageMasks[0] &= ~(1u << stage);
         ResetStageMasks[1] &= ~(1u << stage);
     }

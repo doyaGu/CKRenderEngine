@@ -19,19 +19,15 @@ struct CKSdlGpuTextureImportData {
     SDL_GPUTexture *Texture;
 };
 
-inline CKBOOL CKSdlGpuImportTexture(CKRasterizerContext *Context,
-                                    const CKTextureDesc *Desc,
-                                    SDL_GPUDevice *Device,
-                                    SDL_GPUTexture *Texture,
-                                    CKDWORD *OutTexture)
+inline CKBOOL CKSdlGpuImportTexture(CKRasterizerContext *Context, const CKTextureDesc *Desc,
+                                    SDL_GPUDevice *Device, SDL_GPUTexture *Texture, CKDWORD *OutTexture)
 {
     if (OutTexture)
         *OutTexture = 0;
     if (!Context || !Desc || !Device || !Texture || !OutTexture)
         return FALSE;
     CKSdlGpuTextureImportData data = {Device, Texture};
-    CKTextureImportDesc importDesc = {
-        CKSDL_GPU_TEXTURE_GUID, &data, (CKDWORD)sizeof(data)};
+    CKTextureImportDesc importDesc = {CKSDL_GPU_TEXTURE_GUID, &data, (CKDWORD)sizeof(data)};
     return Context->ImportTexture(Desc, &importDesc, OutTexture);
 }
 

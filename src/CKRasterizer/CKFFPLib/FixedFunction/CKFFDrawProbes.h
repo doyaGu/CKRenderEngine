@@ -73,9 +73,15 @@ struct CKFFDiagnosticConfig {
 class CKFFScopeTimer {
 public:
     CKFFScopeTimer(double *accum, bool enabled)
-        : m_Accum(enabled ? accum : nullptr),
-          m_Start(enabled ? CKRenderPerfNow() : 0.0) {}
-    ~CKFFScopeTimer() { if (m_Accum) *m_Accum += CKRenderPerfElapsedUs(m_Start); }
+        : m_Accum(enabled ? accum : nullptr), m_Start(enabled ? CKRenderPerfNow() : 0.0)
+    {}
+
+    ~CKFFScopeTimer()
+    {
+        if (m_Accum)
+            *m_Accum += CKRenderPerfElapsedUs(m_Start);
+    }
+
 private:
     double *m_Accum;
     double m_Start;
@@ -86,18 +92,71 @@ public:
     CKFFDrawProbes() : Stats(), Config() {}
 
     bool StatsEnabled() const { return Config.StatsEnabled || Config.UniformHistEnabled; }
+
     bool TimingEnabled() const { return Config.StatsEnabled; }
+
     double *TimerSlot(double CKFFFrameStats::*member) { return &(Stats.*member); }
-    void OnSoftwareDraw() { if (StatsEnabled()) ++Stats.SoftwareDraws; }
-    void OnHardwareDraw() { if (StatsEnabled()) ++Stats.HardwareDraws; }
-    void OnSubmittedDraw() { if (StatsEnabled()) ++Stats.SubmittedDraws; }
-    void OnPrepareFailure() { if (StatsEnabled()) ++Stats.PrepareFailures; }
-    void OnProgramMiss() { if (StatsEnabled()) ++Stats.ProgramMisses; }
-    void OnTransformSet() { if (StatsEnabled()) ++Stats.TransformSets; }
-    void OnVertexLayoutSet() { if (StatsEnabled()) ++Stats.VertexLayoutSets; }
-    void OnVertexBufferSet() { if (StatsEnabled()) ++Stats.VertexBufferSets; }
-    void OnIndexBufferSet() { if (StatsEnabled()) ++Stats.IndexBufferSets; }
-    void OnTextureBind() { if (StatsEnabled()) ++Stats.TextureBinds; }
+
+    void OnSoftwareDraw()
+    {
+        if (StatsEnabled())
+            ++Stats.SoftwareDraws;
+    }
+
+    void OnHardwareDraw()
+    {
+        if (StatsEnabled())
+            ++Stats.HardwareDraws;
+    }
+
+    void OnSubmittedDraw()
+    {
+        if (StatsEnabled())
+            ++Stats.SubmittedDraws;
+    }
+
+    void OnPrepareFailure()
+    {
+        if (StatsEnabled())
+            ++Stats.PrepareFailures;
+    }
+
+    void OnProgramMiss()
+    {
+        if (StatsEnabled())
+            ++Stats.ProgramMisses;
+    }
+
+    void OnTransformSet()
+    {
+        if (StatsEnabled())
+            ++Stats.TransformSets;
+    }
+
+    void OnVertexLayoutSet()
+    {
+        if (StatsEnabled())
+            ++Stats.VertexLayoutSets;
+    }
+
+    void OnVertexBufferSet()
+    {
+        if (StatsEnabled())
+            ++Stats.VertexBufferSets;
+    }
+
+    void OnIndexBufferSet()
+    {
+        if (StatsEnabled())
+            ++Stats.IndexBufferSets;
+    }
+
+    void OnTextureBind()
+    {
+        if (StatsEnabled())
+            ++Stats.TextureBinds;
+    }
+
     void OnTransientGeometry(CKDWORD vertexBytes, CKDWORD indexBytes);
     void OnProgram(CKDWORD program);
     void OnWorldMatrix(const VxMatrix &world);
@@ -115,14 +174,21 @@ private:
 
 #if CKRE_ENABLE_FFP_DIAGNOSTICS
 
-#define CKFF_SCOPE_TIME(probes, field) \
+#define CKFF_SCOPE_TIME(probes, field)                                                                     \
     CKFFScopeTimer _ckff_t_##field((probes).TimerSlot(&CKFFFrameStats::field), (probes).TimingEnabled())
-#define CKFF_PROBE(probes, call) do { (probes).call; } while (0)
+#define CKFF_PROBE(probes, call)                                                                           \
+    do {                                                                                                   \
+        (probes).call;                                                                                     \
+    } while (0)
 
 #else
 
-#define CKFF_SCOPE_TIME(probes, field) do {} while (0)
-#define CKFF_PROBE(probes, call) do {} while (0)
+#define CKFF_SCOPE_TIME(probes, field)                                                                     \
+    do {                                                                                                   \
+    } while (0)
+#define CKFF_PROBE(probes, call)                                                                           \
+    do {                                                                                                   \
+    } while (0)
 
 #endif
 

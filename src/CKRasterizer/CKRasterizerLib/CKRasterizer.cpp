@@ -2,10 +2,8 @@
 
 #include <string.h>
 
-CKRasterizer::CKRasterizer()
-    : m_MainWindow(NULL)
-{
-}
+CKRasterizer::CKRasterizer() : m_MainWindow(NULL)
+{}
 
 CKRasterizer::~CKRasterizer()
 {
@@ -43,12 +41,11 @@ void CKRasterizer::AddDriver(CKRasterizerDriver *Driver)
         m_Drivers.PushBack(Driver);
 }
 
-CKRasterizerDriver::CKRasterizerDriver(CKRasterizer *Owner, CKDWORD DriverIndex,
-                                       CKSTRING Description, CKBOOL Hardware, CKRasterizerBackend Backend)
+CKRasterizerDriver::CKRasterizerDriver(CKRasterizer *Owner, CKDWORD DriverIndex, CKSTRING Description,
+                                       CKBOOL Hardware, CKRasterizerBackend Backend)
     : m_Backend(Backend), m_Hardware(Hardware), m_CapsFinal(FALSE), m_Owner(Owner),
       m_DriverIndex(DriverIndex), m_Description(Description ? Description : "")
-{
-}
+{}
 
 CKRasterizerDriver::~CKRasterizerDriver()
 {
@@ -139,18 +136,16 @@ void CKRasterizerDriver::DestroyContexts()
 }
 
 CKRasterizerContext::CKRasterizerContext(CKRasterizerDriver *Driver)
-    : m_Driver(Driver), m_PosX(0), m_PosY(0), m_Width(0), m_Height(0),
-      m_Bpp(0), m_ZBpp(0), m_StencilBpp(0), m_Fullscreen(FALSE),
-      m_RefreshRate(0), m_Window(NULL), m_Created(FALSE),
-      m_ShuttingDown(FALSE), m_FrameNumber(0)
+    : m_Driver(Driver), m_PosX(0), m_PosY(0), m_Width(0), m_Height(0), m_Bpp(0), m_ZBpp(0), m_StencilBpp(0),
+      m_Fullscreen(FALSE), m_RefreshRate(0), m_Window(NULL), m_Created(FALSE), m_ShuttingDown(FALSE),
+      m_FrameNumber(0)
 {
     memset(&m_Stats, 0, sizeof(m_Stats));
 }
 
 CKRasterizerContext::~CKRasterizerContext() = default;
 
-CKBOOL CKRasterizerContext::ImportTexture(const CKTextureDesc *,
-                                          const CKTextureImportDesc *,
+CKBOOL CKRasterizerContext::ImportTexture(const CKTextureDesc *, const CKTextureImportDesc *,
                                           CKDWORD *OutTexture)
 {
     if (OutTexture)
@@ -181,7 +176,8 @@ CKBOOL CKRasterizerContext::GetDesc(CKRasterizerContextDesc *Desc) const
 }
 
 void CKRasterizerContext::SetContextDesc(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height,
-                                         int Bpp, CKBOOL Fullscreen, int RefreshRate, int ZBpp, int StencilBpp)
+                                         int Bpp, CKBOOL Fullscreen, int RefreshRate, int ZBpp,
+                                         int StencilBpp)
 {
     m_Window = Window;
     m_PosX = PosX;
@@ -195,7 +191,8 @@ void CKRasterizerContext::SetContextDesc(WIN_HANDLE Window, int PosX, int PosY, 
     m_RefreshRate = RefreshRate > 0 ? RefreshRate : 0;
 }
 
-CKBOOL CKRasterizerContext::ResolveResize(int &PosX, int &PosY, int &Width, int &Height, CKDWORD Flags) const
+CKBOOL CKRasterizerContext::ResolveResize(int &PosX, int &PosY, int &Width, int &Height,
+                                          CKDWORD Flags) const
 {
     if (Flags & ~(VX_RESIZE_NOMOVE | VX_RESIZE_NOSIZE))
         return FALSE;

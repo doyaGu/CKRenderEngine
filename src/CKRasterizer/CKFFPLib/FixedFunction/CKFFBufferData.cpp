@@ -14,8 +14,7 @@ static CKFFBufferUpdateMode CKFFGetBufferUpdateMode(CKRST_LOCKFLAGS Flags)
     return CKFF_BUFFER_UPDATE_PRESERVE;
 }
 
-CKBufferUpdateMode CKFFToContextBufferUpdateMode(
-    CKFFBufferUpdateMode Mode)
+CKBufferUpdateMode CKFFToContextBufferUpdateMode(CKFFBufferUpdateMode Mode)
 {
     if (Mode == CKFF_BUFFER_UPDATE_DISCARD)
         return CKRST_BUFFER_UPDATE_DISCARD;
@@ -26,14 +25,12 @@ CKBufferUpdateMode CKFFToContextBufferUpdateMode(
 
 static CKBOOL CKFFValidLockFlags(CKRST_LOCKFLAGS Flags)
 {
-    return Flags == CKRST_LOCK_DEFAULT || Flags == CKRST_LOCK_NOOVERWRITE ||
-           Flags == CKRST_LOCK_DISCARD;
+    return Flags == CKRST_LOCK_DEFAULT || Flags == CKRST_LOCK_NOOVERWRITE || Flags == CKRST_LOCK_DISCARD;
 }
 
-static void CKFFSetupVertexBufferDrawData(
-    VxDrawPrimitiveData &Data, const CKRSTVertexLayout &Layout,
-    CKDWORD VertexFormat, CKBYTE *Vertices, CKDWORD VertexStride,
-    CKDWORD VertexCount)
+static void CKFFSetupVertexBufferDrawData(VxDrawPrimitiveData &Data, const CKRSTVertexLayout &Layout,
+                                          CKDWORD VertexFormat, CKBYTE *Vertices, CKDWORD VertexStride,
+                                          CKDWORD VertexCount)
 {
     memset(&Data, 0, sizeof(Data));
     Data.VertexCount = (int)VertexCount;
@@ -70,67 +67,57 @@ static void CKFFSetupVertexBufferDrawData(
     }
 }
 
-static void CKFFInterleaveVertexBuffer(const CKFFVertexBufferData &Buffer,
-                                       CKBYTE *Source, CKDWORD Count,
+static void CKFFInterleaveVertexBuffer(const CKFFVertexBufferData &Buffer, CKBYTE *Source, CKDWORD Count,
                                        CKBYTE *Destination)
 {
     VxDrawPrimitiveData data;
-    CKFFSetupVertexBufferDrawData(
-        data, Buffer.Layout, Buffer.Desc.m_VertexFormat, Source,
-        Buffer.Desc.m_VertexSize, Count);
+    CKFFSetupVertexBufferDrawData(data, Buffer.Layout, Buffer.Desc.m_VertexFormat, Source,
+                                  Buffer.Desc.m_VertexSize, Count);
     CKBYTE dimensions[CKRST_MAX_TEXTURE_STAGES];
     for (int stage = 0; stage < CKRST_MAX_TEXTURE_STAGES; ++stage) {
-        dimensions[stage] = (CKBYTE)(stage < Buffer.Layout.TexcoordCount
-                                         ? Buffer.Layout.TexcoordDims[stage]
-                                         : 2);
+        dimensions[stage] =
+            (CKBYTE)(stage < Buffer.Layout.TexcoordCount ? Buffer.Layout.TexcoordDims[stage] : 2);
     }
-    CKTransientGeometry::InterleaveVertices(
-        Destination, Buffer.NativeStride, Count, Buffer.FormatFlags,
-        &data, dimensions);
+    CKTransientGeometry::InterleaveVertices(Destination, Buffer.NativeStride, Count, Buffer.FormatFlags,
+                                            &data, dimensions);
 }
 
 CKFFVertexBufferData::CKFFVertexBufferData()
-    : FormatFlags(0), NativeStride(0), Locked(FALSE),
-      LockFlags(CKRST_LOCK_DEFAULT), LockStart(0), LockCount(0)
+    : FormatFlags(0), NativeStride(0), Locked(FALSE), LockFlags(CKRST_LOCK_DEFAULT), LockStart(0),
+      LockCount(0)
 {
     memset(&Layout, 0, sizeof(Layout));
 }
 
-CKERROR CKFFVertexBufferData::Initialize(const CKVertexBufferDesc &Source,
-                                         const void *Data,
+CKERROR CKFFVertexBufferData::Initialize(const CKVertexBufferDesc &Source, const void *Data,
                                          XArray<CKBYTE> &InitialData)
 {
     if (Source.m_MaxVertexCount == 0)
         return CKERR_INVALIDPARAMETER;
 
     Desc = Source;
-    const CKDWORD canonicalStride = CKRSTGetVertexLayout(
-        Source.m_VertexFormat, Source.m_TexcoordDims, &Layout);
-    if (canonicalStride == 0 ||
-        (Source.m_VertexSize != 0 && Source.m_VertexSize != canonicalStride))
+    const CKDWORD canonicalStride =
+        CKRSTGetVertexLayout(Source.m_VertexFormat, Source.m_TexcoordDims, &Layout);
+    if (canonicalStride == 0 || (Source.m_VertexSize != 0 && Source.m_VertexSize != canonicalStride))
         return CKERR_INVALIDPARAMETER;
     Desc.m_VertexSize = canonicalStride;
 
     const bool hasNormal = Layout.NormalOffset >= 0;
     const bool hasUV = Layout.TexcoordCount > 0;
-    FormatFlags = CKFFVertexLayout::DPFlagsToFormatFlags(
-        Source.m_VertexFormat, hasNormal, hasUV);
+    FormatFlags = CKFFVertexLayout::DPFlagsToFormatFlags(Source.m_VertexFormat, hasNormal, hasUV);
     if (Layout.TweenPositionOffset >= 0) {
         FormatFlags |= CKFF_VF_TWEENPOSITION;
         if (Layout.TweenNormalOffset >= 0)
             FormatFlags |= CKFF_VF_TWEENNORMAL;
     }
     NativeStride = CKFFVertexLayout::ComputeStride(FormatFlags);
-    if (NativeStride == 0 ||
-        Source.m_MaxVertexCount > 0x7FFFFFFFu / canonicalStride ||
+    if (NativeStride == 0 || Source.m_MaxVertexCount > 0x7FFFFFFFu / canonicalStride ||
         Source.m_MaxVertexCount > 0x7FFFFFFFu / NativeStride)
         return CKERR_INVALIDPARAMETER;
 
     InitialData.Clear();
-    const int canonicalBytes =
-        (int)(Source.m_MaxVertexCount * canonicalStride);
-    XArray<CKBYTE> &shadow = (Source.m_Flags & CKRST_VB_WRITEONLY) != 0
-        ? ShadowData : LockData;
+    const int canonicalBytes = (int)(Source.m_MaxVertexCount * canonicalStride);
+    XArray<CKBYTE> &shadow = (Source.m_Flags & CKRST_VB_WRITEONLY) != 0 ? ShadowData : LockData;
     shadow.Resize(canonicalBytes);
     if (Data)
         memcpy(shadow.Begin(), Data, canonicalBytes);
@@ -140,26 +127,24 @@ CKERROR CKFFVertexBufferData::Initialize(const CKVertexBufferDesc &Source,
         return CK_OK;
 
     InitialData.Resize((int)(Source.m_MaxVertexCount * NativeStride));
-    CKFFInterleaveVertexBuffer(*this, shadow.Begin(), Source.m_MaxVertexCount,
-                               InitialData.Begin());
+    CKFFInterleaveVertexBuffer(*this, shadow.Begin(), Source.m_MaxVertexCount, InitialData.Begin());
     return CK_OK;
 }
 
-void *CKFFVertexBufferData::Lock(CKDWORD StartVertex, CKDWORD VertexCount,
-                                 CKRST_LOCKFLAGS Flags, CKERROR &Error)
+void *CKFFVertexBufferData::Lock(CKDWORD StartVertex, CKDWORD VertexCount, CKRST_LOCKFLAGS Flags,
+                                 CKERROR &Error)
 {
     Error = CKERR_INVALIDPARAMETER;
     const CKDWORD maxCount = Desc.m_MaxVertexCount;
     if (VertexCount == 0)
         VertexCount = StartVertex < maxCount ? maxCount - StartVertex : 0;
-    if (!CKFFValidLockFlags(Flags) || Locked || StartVertex >= maxCount ||
-        VertexCount == 0 || VertexCount > maxCount - StartVertex)
+    if (!CKFFValidLockFlags(Flags) || Locked || StartVertex >= maxCount || VertexCount == 0 ||
+        VertexCount > maxCount - StartVertex)
         return NULL;
 
     const CKDWORD stride = Desc.m_VertexSize;
     const CKBOOL writeOnly = (Desc.m_Flags & CKRST_VB_WRITEONLY) != 0;
-    const int requiredBytes =
-        (int)((writeOnly ? VertexCount : maxCount) * stride);
+    const int requiredBytes = (int)((writeOnly ? VertexCount : maxCount) * stride);
     const int oldBytes = LockData.Size();
     if (oldBytes < requiredBytes) {
         LockData.Resize(requiredBytes);
@@ -189,8 +174,7 @@ CKERROR CKFFVertexBufferData::PrepareUnlock(CKFFBufferUpload &Upload)
         memcpy(ShadowData.Begin() + LockStart * stride, source, LockCount * stride);
     const CKDWORD nativeBytes = LockCount * NativeStride;
     ConvertedVertices.Resize((int)nativeBytes);
-    CKFFInterleaveVertexBuffer(*this, source, LockCount,
-                               ConvertedVertices.Begin());
+    CKFFInterleaveVertexBuffer(*this, source, LockCount, ConvertedVertices.Begin());
 
     Upload.Mode = CKFFGetBufferUpdateMode(LockFlags);
     Upload.Offset = LockStart * NativeStride;
@@ -199,20 +183,17 @@ CKERROR CKFFVertexBufferData::PrepareUnlock(CKFFBufferUpload &Upload)
     return CK_OK;
 }
 
-void CKFFVertexBufferData::SetupDrawData(VxDrawPrimitiveData &Data,
-                                        CKDWORD StartVertex, CKDWORD VertexCount) const
+void CKFFVertexBufferData::SetupDrawData(VxDrawPrimitiveData &Data, CKDWORD StartVertex,
+                                         CKDWORD VertexCount) const
 {
-    const XArray<CKBYTE> &shadow = (Desc.m_Flags & CKRST_VB_WRITEONLY) != 0
-        ? ShadowData : LockData;
+    const XArray<CKBYTE> &shadow = (Desc.m_Flags & CKRST_VB_WRITEONLY) != 0 ? ShadowData : LockData;
     CKFFSetupVertexBufferDrawData(Data, Layout, Desc.m_VertexFormat,
-                                  const_cast<CKBYTE *>(shadow.Begin()) +
-                                      StartVertex * Desc.m_VertexSize,
+                                  const_cast<CKBYTE *>(shadow.Begin()) + StartVertex * Desc.m_VertexSize,
                                   Desc.m_VertexSize, VertexCount);
 }
 
-void CKFFVertexBufferData::SetupPointDrawData(
-    VxDrawPrimitiveData &Data, CKDWORD StartVertex, CKDWORD VertexCount,
-    XArray<CKBYTE> &PositionData) const
+void CKFFVertexBufferData::SetupPointDrawData(VxDrawPrimitiveData &Data, CKDWORD StartVertex,
+                                              CKDWORD VertexCount, XArray<CKBYTE> &PositionData) const
 {
     SetupDrawData(Data, StartVertex, VertexCount);
     if ((Desc.m_VertexFormat & CKRST_DP_PSIZE) == 0)
@@ -220,8 +201,8 @@ void CKFFVertexBufferData::SetupPointDrawData(
 
     // DrawPrimitive reads a point size immediately after its position/blend
     // record. A canonical VB places it after optional normal/tween streams.
-    const CKDWORD positionBytes = (Desc.m_VertexFormat & CKRST_DP_TRANSFORM)
-        ? CKRSTGetBlendVertexSize(Desc.m_VertexFormat) : 16u;
+    const CKDWORD positionBytes =
+        (Desc.m_VertexFormat & CKRST_DP_TRANSFORM) ? CKRSTGetBlendVertexSize(Desc.m_VertexFormat) : 16u;
     if (Layout.PointSizeOffset == (int)positionBytes)
         return;
     const CKDWORD pointStride = positionBytes + sizeof(float);
@@ -230,8 +211,7 @@ void CKFFVertexBufferData::SetupPointDrawData(
     for (CKDWORD vertex = 0; vertex < VertexCount; ++vertex) {
         CKBYTE *target = PositionData.Begin() + vertex * pointStride;
         memcpy(target, source + vertex * Desc.m_VertexSize, positionBytes);
-        memcpy(target + positionBytes,
-               source + vertex * Desc.m_VertexSize + Layout.PointSizeOffset,
+        memcpy(target + positionBytes, source + vertex * Desc.m_VertexSize + Layout.PointSizeOffset,
                sizeof(float));
     }
     Data.PositionPtr = PositionData.Begin();
@@ -239,20 +219,15 @@ void CKFFVertexBufferData::SetupPointDrawData(
 }
 
 CKFFIndexBufferData::CKFFIndexBufferData()
-    : Locked(FALSE), LockFlags(CKRST_LOCK_DEFAULT), LockStart(0),
-      LockCount(0)
-{
-}
+    : Locked(FALSE), LockFlags(CKRST_LOCK_DEFAULT), LockStart(0), LockCount(0)
+{}
 
-CKERROR CKFFIndexBufferData::Initialize(const CKIndexBufferDesc &Source,
-                                        const void *Data)
+CKERROR CKFFIndexBufferData::Initialize(const CKIndexBufferDesc &Source, const void *Data)
 {
-    if (Source.m_MaxIndexCount == 0 ||
-        Source.m_MaxIndexCount > 0x3FFFFFFFu)
+    if (Source.m_MaxIndexCount == 0 || Source.m_MaxIndexCount > 0x3FFFFFFFu)
         return CKERR_INVALIDPARAMETER;
     Desc = Source;
-    XArray<CKBYTE> &shadow = (Source.m_Flags & CKRST_VB_WRITEONLY) != 0
-        ? ShadowData : LockData;
+    XArray<CKBYTE> &shadow = (Source.m_Flags & CKRST_VB_WRITEONLY) != 0 ? ShadowData : LockData;
     const int bytes = (int)(Source.m_MaxIndexCount * 2);
     shadow.Resize(bytes);
     if (Data)
@@ -262,20 +237,19 @@ CKERROR CKFFIndexBufferData::Initialize(const CKIndexBufferDesc &Source,
     return CK_OK;
 }
 
-void *CKFFIndexBufferData::Lock(CKDWORD StartIndex, CKDWORD IndexCount,
-                                CKRST_LOCKFLAGS Flags, CKERROR &Error)
+void *CKFFIndexBufferData::Lock(CKDWORD StartIndex, CKDWORD IndexCount, CKRST_LOCKFLAGS Flags,
+                                CKERROR &Error)
 {
     Error = CKERR_INVALIDPARAMETER;
     const CKDWORD maxCount = Desc.m_MaxIndexCount;
     if (IndexCount == 0)
         IndexCount = StartIndex < maxCount ? maxCount - StartIndex : 0;
-    if (!CKFFValidLockFlags(Flags) || Locked || StartIndex >= maxCount ||
-        IndexCount == 0 || IndexCount > maxCount - StartIndex)
+    if (!CKFFValidLockFlags(Flags) || Locked || StartIndex >= maxCount || IndexCount == 0 ||
+        IndexCount > maxCount - StartIndex)
         return NULL;
 
     const CKBOOL writeOnly = (Desc.m_Flags & CKRST_VB_WRITEONLY) != 0;
-    const int requiredBytes =
-        (int)(2 * (writeOnly ? IndexCount : maxCount));
+    const int requiredBytes = (int)(2 * (writeOnly ? IndexCount : maxCount));
     const int oldBytes = LockData.Size();
     if (oldBytes < requiredBytes) {
         LockData.Resize(requiredBytes);
@@ -309,7 +283,6 @@ CKERROR CKFFIndexBufferData::PrepareUnlock(CKFFBufferUpload &Upload)
 
 const CKWORD *CKFFIndexBufferData::DrawIndices(CKDWORD StartIndex) const
 {
-    const XArray<CKBYTE> &shadow = (Desc.m_Flags & CKRST_VB_WRITEONLY) != 0
-        ? ShadowData : LockData;
+    const XArray<CKBYTE> &shadow = (Desc.m_Flags & CKRST_VB_WRITEONLY) != 0 ? ShadowData : LockData;
     return reinterpret_cast<const CKWORD *>(shadow.Begin() + StartIndex * 2);
 }

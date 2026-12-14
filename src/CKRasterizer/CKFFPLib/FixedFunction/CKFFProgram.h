@@ -19,12 +19,10 @@ struct CKFFProgramContext {
     CKFFFragmentProgram FragmentProgram;
     CKFFSamplerLayoutPlan SamplerLayoutPlan;
 
-    CKFFProgramContext()
-        : ShaderKey(), FragmentProgram(), SamplerLayoutPlan() {}
+    CKFFProgramContext() : ShaderKey(), FragmentProgram(), SamplerLayoutPlan() {}
 };
 
-inline void CKFFInitProgramContext(CKFFProgramContext *context,
-                                   const CKFFShaderKey &key,
+inline void CKFFInitProgramContext(CKFFProgramContext *context, const CKFFShaderKey &key,
                                    const CKFFFragmentProgram &fragmentProgram,
                                    const CKFFSamplerLayoutPlan &samplerLayoutPlan)
 {

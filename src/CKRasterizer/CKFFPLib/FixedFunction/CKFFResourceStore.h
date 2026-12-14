@@ -23,22 +23,16 @@ public:
     const CKFFIndexBufferData *FindIndexBuffer(CKDWORD Handle) const;
 
     CKBOOL InsertTexture(CKDWORD Handle, const CKTextureDesc &Desc);
-    CKBOOL InsertVertexBuffer(CKDWORD Handle,
-                              const CKFFVertexBufferData &Buffer);
-    CKBOOL InsertIndexBuffer(CKDWORD Handle,
-                             const CKFFIndexBufferData &Buffer);
+    CKBOOL InsertVertexBuffer(CKDWORD Handle, const CKFFVertexBufferData &Buffer);
+    CKBOOL InsertIndexBuffer(CKDWORD Handle, const CKFFIndexBufferData &Buffer);
 
     CKBOOL IsAlive(CKDWORD Handle, CKRST_OBJECTTYPE Type) const;
     CKBOOL GetTextureDesc(CKDWORD Handle, CKTextureDesc *Desc) const;
-    CKBOOL GetVertexBufferDesc(CKDWORD Handle,
-                               CKVertexBufferDesc *Desc) const;
-    CKBOOL GetIndexBufferDesc(CKDWORD Handle,
-                              CKIndexBufferDesc *Desc) const;
+    CKBOOL GetVertexBufferDesc(CKDWORD Handle, CKVertexBufferDesc *Desc) const;
+    CKBOOL GetIndexBufferDesc(CKDWORD Handle, CKIndexBufferDesc *Desc) const;
     int GetLiveCount(CKRST_OBJECTMASK TypeMask) const;
-    void CollectHandles(CKRST_OBJECTTYPE Type,
-                        XArray<CKDWORD> &Handles) const;
-    void CollectHandles(CKRST_OBJECTMASK TypeMask,
-                        XClassArray<CKFFResourceHandle> &Handles) const;
+    void CollectHandles(CKRST_OBJECTTYPE Type, XArray<CKDWORD> &Handles) const;
+    void CollectHandles(CKRST_OBJECTMASK TypeMask, XClassArray<CKFFResourceHandle> &Handles) const;
 
     void Remove(CKDWORD Handle, CKRST_OBJECTTYPE Type);
     void Clear();

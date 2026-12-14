@@ -26,7 +26,6 @@ constexpr CKDWORD CKFFNativeInterfaceHash()
     return hash;
 }
 
-static constexpr CKDWORD CKFF_SHADER_NATIVE_INTERFACE_HASH =
-    CKFFNativeInterfaceHash();
+static constexpr CKDWORD CKFF_SHADER_NATIVE_INTERFACE_HASH = CKFFNativeInterfaceHash();
 
 #endif

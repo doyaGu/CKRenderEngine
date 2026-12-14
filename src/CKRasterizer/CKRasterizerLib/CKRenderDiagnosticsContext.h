@@ -36,12 +36,16 @@ public:
     ~CKRenderDiagnosticScope();
     CKRenderDiagnosticScope(const CKRenderDiagnosticScope &) = delete;
     CKRenderDiagnosticScope &operator=(const CKRenderDiagnosticScope &) = delete;
+
 private:
     const CKRenderDiagnosticHandle *m_Previous;
 };
 
 void *CKRenderDiagnosticState(CKRenderDiagnosticSlot slot, size_t size);
-template<class T> T &CKRenderDiagnosticState(CKRenderDiagnosticSlot slot) {
+
+template <class T>
+T &CKRenderDiagnosticState(CKRenderDiagnosticSlot slot)
+{
     static_assert(std::is_trivially_copyable<T>::value, "Diagnostic slots store POD counters");
     static_assert(alignof(T) <= alignof(std::max_align_t), "Unsupported diagnostic alignment");
     return *static_cast<T *>(CKRenderDiagnosticState(slot, sizeof(T)));
@@ -55,12 +59,14 @@ public:
     const CKRenderDiagnosticHandle *Handle() const;
     CKRenderDiagnosticsContext(const CKRenderDiagnosticsContext &) = delete;
     CKRenderDiagnosticsContext &operator=(const CKRenderDiagnosticsContext &) = delete;
+
 private:
     struct Storage;
     Storage *m_Storage;
 };
 
-#if CKRE_ENABLE_DEBUG_LOGGER || CKRE_ENABLE_RENDER_STATS || CKRE_ENABLE_FRAME_COST_STATS || CKRE_ENABLE_FFP_DIAGNOSTICS
+#if CKRE_ENABLE_DEBUG_LOGGER || CKRE_ENABLE_RENDER_STATS || CKRE_ENABLE_FRAME_COST_STATS ||                \
+    CKRE_ENABLE_FFP_DIAGNOSTICS
 #define CK_DIAGNOSTIC_SCOPE(handle) CKRenderDiagnosticScope diagnosticScope(handle)
 #else
 #define CK_DIAGNOSTIC_SCOPE(handle) ((void)0)

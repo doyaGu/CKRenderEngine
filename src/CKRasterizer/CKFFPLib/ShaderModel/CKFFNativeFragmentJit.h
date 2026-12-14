@@ -41,25 +41,25 @@ enum {
 // 3 and 4 hold the CKFFNativeFragmentSampling flags of stage s in byte s % 4
 // of word 3 + s / 4.
 enum CKFFNativeFragmentSwitch {
-    CKFF_NATIVE_FRAGMENT_AFFINE = 1u << 0,           // affine texture coordinates
-    CKFF_NATIVE_FRAGMENT_LINE = 1u << 1,             // antialiased line coverage
-    CKFF_NATIVE_FRAGMENT_SHADER_SAMPLING = 1u << 2,  // the shader-sampling counterpart
-    CKFF_NATIVE_FRAGMENT_COMPARISONS = 15u << 4,     // the comparison samplers, a count
-    CKFF_NATIVE_FRAGMENT_TEXTURE = 1u << 8,          // the stage has a texture
-    CKFF_NATIVE_FRAGMENT_BUMP_UNORM = 1u << 16,      // the stage's bump texels are unsigned
-    CKFF_NATIVE_FRAGMENT_LOD_BIAS = 1u << 24,        // the stage's LOD bias is not zero
+    CKFF_NATIVE_FRAGMENT_AFFINE = 1u << 0,          // affine texture coordinates
+    CKFF_NATIVE_FRAGMENT_LINE = 1u << 1,            // antialiased line coverage
+    CKFF_NATIVE_FRAGMENT_SHADER_SAMPLING = 1u << 2, // the shader-sampling counterpart
+    CKFF_NATIVE_FRAGMENT_COMPARISONS = 15u << 4,    // the comparison samplers, a count
+    CKFF_NATIVE_FRAGMENT_TEXTURE = 1u << 8,         // the stage has a texture
+    CKFF_NATIVE_FRAGMENT_BUMP_UNORM = 1u << 16,     // the stage's bump texels are unsigned
+    CKFF_NATIVE_FRAGMENT_LOD_BIAS = 1u << 24,       // the stage's LOD bias is not zero
 };
 
 // The sampler state a shader-sampling key emulates for a stage, from the
 // stage's sampler state word and mirror-once mask.
 enum CKFFNativeFragmentSampling {
-    CKFF_NATIVE_FRAGMENT_MIRROR_U = 1u << 0,    // mirror-once U
-    CKFF_NATIVE_FRAGMENT_MIRROR_V = 1u << 1,    // mirror-once V
-    CKFF_NATIVE_FRAGMENT_MIRROR_W = 1u << 2,    // mirror-once W
-    CKFF_NATIVE_FRAGMENT_BORDER = 1u << 3,      // an axis has border addressing
-    CKFF_NATIVE_FRAGMENT_GRADIENT = 1u << 4,    // explicit gradients
-    CKFF_NATIVE_FRAGMENT_ANISOTROPY = 1u << 5,  // manual anisotropy
-    CKFF_NATIVE_FRAGMENT_MIN_MIP = 1u << 6,     // a minimum mip level
+    CKFF_NATIVE_FRAGMENT_MIRROR_U = 1u << 0,   // mirror-once U
+    CKFF_NATIVE_FRAGMENT_MIRROR_V = 1u << 1,   // mirror-once V
+    CKFF_NATIVE_FRAGMENT_MIRROR_W = 1u << 2,   // mirror-once W
+    CKFF_NATIVE_FRAGMENT_BORDER = 1u << 3,     // an axis has border addressing
+    CKFF_NATIVE_FRAGMENT_GRADIENT = 1u << 4,   // explicit gradients
+    CKFF_NATIVE_FRAGMENT_ANISOTROPY = 1u << 5, // manual anisotropy
+    CKFF_NATIVE_FRAGMENT_MIN_MIP = 1u << 6,    // a minimum mip level
 };
 
 struct CKFFNativeFragmentKey {
@@ -67,7 +67,9 @@ struct CKFFNativeFragmentKey {
     CKDWORD Switches[CKFF_NATIVE_FRAGMENT_SWITCH_WORD_COUNT];
 
     CKFFNativeFragmentKey() : Switches() {}
+
     bool operator==(const CKFFNativeFragmentKey &other) const;
+
     bool operator!=(const CKFFNativeFragmentKey &other) const { return !(*this == other); }
 };
 
@@ -77,8 +79,9 @@ struct CKFFNativeFragmentKey {
 // shader-sampling shader passes shaderSampling, and one of a comparison
 // shader, which samples in the shader too, the count of its comparison
 // samplers.
-CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &program, const CKFFConstantSet &constants,
-                                                bool shaderSampling, CKDWORD comparisons);
+CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &program,
+                                                const CKFFConstantSet &constants, bool shaderSampling,
+                                                CKDWORD comparisons);
 
 // Clears what the shader of a layout never reads from a key, so that keys
 // compiling to the same shader are equal: stages past the first disabled one,

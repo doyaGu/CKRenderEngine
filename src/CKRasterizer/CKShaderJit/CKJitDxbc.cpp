@@ -128,15 +128,18 @@ enum : uint32_t {
 
 // Vertex shaders write the position to register 0 and the varying at location
 // n as TEXCOORDn to register n + 1.
-bool DxbcIsPosition(const CKJitInput &input) {
+bool DxbcIsPosition(const CKJitInput &input)
+{
     return input.Kind == CKJIT_INPUT_FRAG_COORD;
 }
 
-uint32_t DxbcInputRegister(const CKJitInput &input) {
+uint32_t DxbcInputRegister(const CKJitInput &input)
+{
     return DxbcIsPosition(input) ? 0u : input.Location + (input.Kind == CKJIT_INPUT_ATTRIBUTE ? 0u : 1u);
 }
 
-uint32_t FourCC(const char *code) {
+uint32_t FourCC(const char *code)
+{
     return (uint32_t)(uint8_t)code[0] | (uint32_t)(uint8_t)code[1] << 8 | (uint32_t)(uint8_t)code[2] << 16 |
            (uint32_t)(uint8_t)code[3] << 24;
 }
@@ -145,18 +148,24 @@ uint32_t FourCC(const char *code) {
 // closed, which stores its length in the opcode token.
 class DxbcStream {
 public:
-    void Open(uint32_t opcode) {
+    void Open(uint32_t opcode)
+    {
         m_Start = m_Tokens.Size();
         m_Tokens.PushBack(opcode);
     }
+
     void Token(uint32_t token) { m_Tokens.PushBack(token); }
+
     void Close() { m_Tokens[m_Start] |= (uint32_t)(m_Tokens.Size() - m_Start) << DxbcLengthShift; }
-    void Instruction(uint32_t opcode, std::initializer_list<uint32_t> operands) {
+
+    void Instruction(uint32_t opcode, std::initializer_list<uint32_t> operands)
+    {
         Open(opcode);
         for (uint32_t operand : operands)
             Token(operand);
         Close();
     }
+
     const XArray<uint32_t> &Tokens() const { return m_Tokens; }
 
 private:
@@ -176,14 +185,16 @@ struct DxbcValue {
     uint32_t Bits[4];  // immediate components
 };
 
-uint32_t LaneMask(const DxbcValue &value) {
+uint32_t LaneMask(const DxbcValue &value)
+{
     uint32_t mask = 0;
     for (uint32_t k = 0; k < value.Count; ++k)
         mask |= 1u << value.Lanes[k];
     return mask;
 }
 
-DxbcValue Negated(DxbcValue value) {
+DxbcValue Negated(DxbcValue value)
+{
     if (value.File == DxbcOperandImmediate32) {
         for (uint32_t k = 0; k < value.Count; ++k)
             value.Bits[k] ^= 0x80000000u;
@@ -194,7 +205,8 @@ DxbcValue Negated(DxbcValue value) {
 }
 
 // Integer instructions negate a register operand in two's complement.
-DxbcValue IntNegated(DxbcValue value) {
+DxbcValue IntNegated(DxbcValue value)
+{
     if (value.File == DxbcOperandImmediate32) {
         for (uint32_t k = 0; k < value.Count; ++k)
             value.Bits[k] = 0u - value.Bits[k];
@@ -204,7 +216,8 @@ DxbcValue IntNegated(DxbcValue value) {
     return value;
 }
 
-DxbcValue Immediate(uint32_t count, uint32_t bits) {
+DxbcValue Immediate(uint32_t count, uint32_t bits)
+{
     DxbcValue value;
     std::memset(&value, 0, sizeof(value));
     value.File = DxbcOperandImmediate32;
@@ -217,14 +230,16 @@ DxbcValue Immediate(uint32_t count, uint32_t bits) {
 }
 
 // Component k of a value, alone.
-DxbcValue Component(DxbcValue value, uint32_t k) {
+DxbcValue Component(DxbcValue value, uint32_t k)
+{
     value.Lanes[0] = value.Lanes[k];
     value.Bits[0] = value.Bits[k];
     value.Count = 1;
     return value;
 }
 
-DxbcValue Absolute(DxbcValue value) {
+DxbcValue Absolute(DxbcValue value)
+{
     if (value.File == DxbcOperandImmediate32) {
         for (uint32_t k = 0; k < value.Count; ++k)
             value.Bits[k] &= 0x7fffffffu;
@@ -241,7 +256,8 @@ struct DxbcReads {
 };
 
 // Position dest.Lanes[k] reads component k: component-wise instructions.
-DxbcReads ComponentWise(const DxbcValue &dest) {
+DxbcReads ComponentWise(const DxbcValue &dest)
+{
     DxbcReads reads = {{-1, -1, -1, -1}};
     for (uint32_t k = 0; k < dest.Count; ++k)
         reads.Components[dest.Lanes[k]] = (int)k;
@@ -249,7 +265,8 @@ DxbcReads ComponentWise(const DxbcValue &dest) {
 }
 
 // Every written position reads component 0: a scalar applied to a vector.
-DxbcReads Broadcast(const DxbcValue &dest) {
+DxbcReads Broadcast(const DxbcValue &dest)
+{
     DxbcReads reads = {{-1, -1, -1, -1}};
     for (uint32_t k = 0; k < dest.Count; ++k)
         reads.Components[dest.Lanes[k]] = 0;
@@ -257,14 +274,16 @@ DxbcReads Broadcast(const DxbcValue &dest) {
 }
 
 // Position dest.Lanes[0] reads component k: one component of a vector.
-DxbcReads Single(const DxbcValue &dest, uint32_t k) {
+DxbcReads Single(const DxbcValue &dest, uint32_t k)
+{
     DxbcReads reads = {{-1, -1, -1, -1}};
     reads.Components[dest.Lanes[0]] = (int)k;
     return reads;
 }
 
 // Position k reads component k: dot products, coordinates and scalars.
-DxbcReads Leading(uint32_t count) {
+DxbcReads Leading(uint32_t count)
+{
     DxbcReads reads = {{-1, -1, -1, -1}};
     for (uint32_t k = 0; k < count; ++k)
         reads.Components[k] = (int)k;
@@ -276,14 +295,17 @@ class DxbcTemps {
 public:
     // The lowest count free components of the first register that has them.
     uint32_t Allocate(uint32_t count, uint32_t lanes[4]);
+
     void Release(uint32_t reg, uint32_t mask) { m_Used[(int)reg] &= (uint8_t)~mask; }
+
     uint32_t Count() const { return (uint32_t)m_Used.Size(); }
 
 private:
     XArray<uint8_t> m_Used; // component mask of every register
 };
 
-uint32_t DxbcTemps::Allocate(uint32_t count, uint32_t lanes[4]) {
+uint32_t DxbcTemps::Allocate(uint32_t count, uint32_t lanes[4])
+{
     int reg = 0;
     for (; reg < m_Used.Size(); ++reg) {
         uint32_t free = 0;
@@ -310,8 +332,12 @@ uint32_t DxbcTemps::Allocate(uint32_t count, uint32_t lanes[4]) {
 // is a temporary; the others are allocated and released with the scratch.
 class DxbcScratch {
 public:
-    DxbcScratch(DxbcTemps &temps, const DxbcValue &dest) : m_Temps(temps), m_Dest(dest), m_Lent(0), m_Allocated(0) {}
-    ~DxbcScratch() {
+    DxbcScratch(DxbcTemps &temps, const DxbcValue &dest)
+        : m_Temps(temps), m_Dest(dest), m_Lent(0), m_Allocated(0)
+    {}
+
+    ~DxbcScratch()
+    {
         for (uint32_t i = 0; i < m_Allocated; ++i)
             m_Temps.Release(m_Allocations[i].Index, LaneMask(m_Allocations[i]));
     }
@@ -326,7 +352,8 @@ private:
     uint32_t m_Allocated;
 };
 
-DxbcValue DxbcScratch::Take(uint32_t count) {
+DxbcValue DxbcScratch::Take(uint32_t count)
+{
     DxbcValue value;
     std::memset(&value, 0, sizeof(value));
     value.File = DxbcOperandTemp;
@@ -355,7 +382,8 @@ struct DxbcSignatureElement {
 
 // A signature chunk: the elements, then their names, each stored once and
 // padded with 0xab to whole dwords as FXC does.
-void AppendSignature(XArray<uint32_t> &chunk, const XArray<DxbcSignatureElement> &elements) {
+void AppendSignature(XArray<uint32_t> &chunk, const XArray<DxbcSignatureElement> &elements)
+{
     const uint32_t namesOffset = 8 + 24 * (uint32_t)elements.Size();
     XArray<uint8_t> names;
     XArray<uint32_t> offsets;
@@ -391,7 +419,8 @@ void AppendSignature(XArray<uint32_t> &chunk, const XArray<DxbcSignatureElement>
                        (uint32_t)names[i + 3] << 24);
 }
 
-void Md5Block(uint32_t state[4], const uint32_t block[16]) {
+void Md5Block(uint32_t state[4], const uint32_t block[16])
+{
     static const uint32_t kSines[64] = {
         0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
         0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
@@ -409,10 +438,22 @@ void Md5Block(uint32_t state[4], const uint32_t block[16]) {
         const uint32_t round = i >> 4;
         uint32_t f, g;
         switch (round) {
-        case 0: f = (b & c) | (~b & d); g = i; break;
-        case 1: f = (d & b) | (~d & c); g = 5 * i + 1; break;
-        case 2: f = b ^ c ^ d; g = 3 * i + 5; break;
-        default: f = c ^ (b | ~d); g = 7 * i; break;
+        case 0:
+            f = (b & c) | (~b & d);
+            g = i;
+            break;
+        case 1:
+            f = (d & b) | (~d & c);
+            g = 5 * i + 1;
+            break;
+        case 2:
+            f = b ^ c ^ d;
+            g = 3 * i + 5;
+            break;
+        default:
+            f = c ^ (b | ~d);
+            g = 7 * i;
+            break;
         }
         const uint32_t sum = a + f + kSines[i] + block[g & 15];
         const uint32_t shift = kShifts[round * 4 + (i & 3)];
@@ -494,7 +535,8 @@ private:
 DxbcEmitter::DxbcEmitter(const CKJitShader &shader, const CKJitResourceLayout &layout, CKJitValue primary,
                          CKJitValue discard, const CKJitVertexShader *vertex)
     : m_Shader(shader), m_Layout(layout), m_Primary(primary), m_Discard(discard), m_Vertex(vertex),
-      m_SampledSlots(0), m_ColorInOutput(false), m_ReadUniformBuffers(0) {
+      m_SampledSlots(0), m_ColorInOutput(false), m_ReadUniformBuffers(0)
+{
     std::memset(m_InputByRegister, 0xff, sizeof(m_InputByRegister));
     std::memset(m_InputReads, 0, sizeof(m_InputReads));
     std::memset(m_SamplerDims, 0xff, sizeof(m_SamplerDims));
@@ -503,7 +545,8 @@ DxbcEmitter::DxbcEmitter(const CKJitShader &shader, const CKJitResourceLayout &l
     std::memset(m_UniformIds, 0, sizeof(m_UniformIds));
 }
 
-bool DxbcEmitter::MapInputs() {
+bool DxbcEmitter::MapInputs()
+{
     for (int i = 0; i < m_Shader.Inputs.Size(); ++i) {
         const CKJitInput &input = m_Shader.Inputs[i];
         if (!DxbcIsPosition(input) && input.Location >= DxbcMaxInputRegisters - (m_Vertex ? 0u : 1u))
@@ -520,13 +563,15 @@ bool DxbcEmitter::MapInputs() {
             if (m_Vertex->Outputs[i].Location + 2 > m_ClipRegister)
                 m_ClipRegister = m_Vertex->Outputs[i].Location + 2;
         }
-        if (m_Vertex->ClipDistances.Size() && m_ClipRegister + (m_Vertex->ClipDistances.Size() + 3) / 4 > DxbcMaxInputRegisters)
+        if (m_Vertex->ClipDistances.Size() &&
+            m_ClipRegister + (m_Vertex->ClipDistances.Size() + 3) / 4 > DxbcMaxInputRegisters)
             return false;
     }
     return true;
 }
 
-void DxbcEmitter::KeepOutput(CKJitValue value) {
+void DxbcEmitter::KeepOutput(CKJitValue value)
+{
     if (value.IsValid() && m_Roots[(int)value.Id] != NoRoot)
         m_LastUse[(int)m_Roots[(int)value.Id]] = (uint32_t)m_Shader.Nodes.Size();
 }
@@ -536,7 +581,8 @@ void DxbcEmitter::KeepOutput(CKJitValue value) {
 // a PHI's operand as it ends. A loop, whose temporary holds its INDEX, reads
 // its count and initials as it starts; as it ends, it reads its temporary,
 // carried values and nexts, and every value from before it its body reads.
-void DxbcEmitter::Analyze() {
+void DxbcEmitter::Analyze()
+{
     const uint32_t count = (uint32_t)m_Shader.Nodes.Size();
     m_Roots.Resize((int)count);
     m_LastUse.Resize((int)count);
@@ -594,8 +640,9 @@ void DxbcEmitter::Analyze() {
                 const CKJitNode &value = m_Shader.Nodes[(int)root];
                 if (m_Roots[(int)root] != root)
                     continue;
-                if (root < loop ? m_LastUse[(int)root] > loop
-                                : root == loop || (value.Op == CKJIT_OP_CARRY && value.Operands[1] == loop)) {
+                if (root < loop
+                        ? m_LastUse[(int)root] > loop
+                        : root == loop || (value.Op == CKJIT_OP_CARRY && value.Operands[1] == loop)) {
                     m_LastUse[(int)root] = i;
                 }
             }
@@ -638,7 +685,8 @@ void DxbcEmitter::Analyze() {
     if (m_Vertex) {
         for (int i = 0; i < m_Vertex->Outputs.Size(); ++i)
             KeepOutput(m_Vertex->Outputs[i].Value);
-        for (const CKJitValue value : m_Vertex->ClipDistances) KeepOutput(value);
+        for (const CKJitValue value : m_Vertex->ClipDistances)
+            KeepOutput(value);
     }
 
     uint32_t resources = 0, samplers = 0;
@@ -657,7 +705,8 @@ void DxbcEmitter::Analyze() {
 
 // Leaves name their register or bits and views adjust their operand's; none
 // of them emits code.
-DxbcValue DxbcEmitter::View(const CKJitNode &node) const {
+DxbcValue DxbcEmitter::View(const CKJitNode &node) const
+{
     DxbcValue value;
     std::memset(&value, 0, sizeof(value));
     value.Count = CKJitComponentCount(node.Type);
@@ -697,7 +746,8 @@ DxbcValue DxbcEmitter::View(const CKJitNode &node) const {
     }
 }
 
-DxbcValue DxbcEmitter::Destination(uint32_t node) {
+DxbcValue DxbcEmitter::Destination(uint32_t node)
+{
     DxbcValue dest;
     std::memset(&dest, 0, sizeof(dest));
     dest.Count = CKJitComponentCount(m_Shader.Nodes[(int)node].Type);
@@ -712,7 +762,8 @@ DxbcValue DxbcEmitter::Destination(uint32_t node) {
     return dest;
 }
 
-void DxbcEmitter::Release(uint32_t node) {
+void DxbcEmitter::Release(uint32_t node)
+{
     const DxbcValue &value = m_Values[(int)node];
     if (value.File == DxbcOperandTemp)
         m_Temps.Release(value.Index, LaneMask(value));
@@ -720,21 +771,25 @@ void DxbcEmitter::Release(uint32_t node) {
 
 // The values a loop marker reads last: at a LOOP its count and initials, at
 // an ENDLOOP what every iteration reads.
-void DxbcEmitter::ReleaseEnded(uint32_t marker) {
+void DxbcEmitter::ReleaseEnded(uint32_t marker)
+{
     for (uint32_t root = 0; root < marker; ++root) {
         if (m_Roots[(int)root] == root && m_LastUse[(int)root] == marker)
             Release(root);
     }
 }
 
-void DxbcEmitter::Dest(const DxbcValue &dest) {
-    m_Code.Token(dest.File | DxbcComponents4 | DxbcSelectMask | LaneMask(dest) << DxbcSelectorShift | DxbcIndex1D);
+void DxbcEmitter::Dest(const DxbcValue &dest)
+{
+    m_Code.Token(dest.File | DxbcComponents4 | DxbcSelectMask | LaneMask(dest) << DxbcSelectorShift |
+                 DxbcIndex1D);
     m_Code.Token(dest.Index);
 }
 
 // One read position selects a single component (a scalar immediate); unread
 // positions repeat the first read one or are zero immediates, as with FXC.
-void DxbcEmitter::Source(const DxbcValue &value, const DxbcReads &reads) {
+void DxbcEmitter::Source(const DxbcValue &value, const DxbcReads &reads)
+{
     int first = -1;
     uint32_t used = 0;
     for (int p = 0; p < 4; ++p) {
@@ -784,14 +839,16 @@ void DxbcEmitter::Source(const DxbcValue &value, const DxbcReads &reads) {
     m_Code.Token(value.Index);
 }
 
-void DxbcEmitter::Unary(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a) {
+void DxbcEmitter::Unary(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a)
+{
     m_Code.Open(opcode);
     Dest(dest);
     Source(a, ComponentWise(dest));
     m_Code.Close();
 }
 
-void DxbcEmitter::Binary(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b) {
+void DxbcEmitter::Binary(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b)
+{
     m_Code.Open(opcode);
     Dest(dest);
     Source(a, ComponentWise(dest));
@@ -801,7 +858,8 @@ void DxbcEmitter::Binary(uint32_t opcode, const DxbcValue &dest, const DxbcValue
 
 // imul and udiv write two results; the first, the high product or the
 // quotient, is discarded.
-void DxbcEmitter::Paired(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b) {
+void DxbcEmitter::Paired(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b)
+{
     m_Code.Open(opcode);
     m_Code.Token(DxbcOperandNull);
     Dest(dest);
@@ -810,7 +868,8 @@ void DxbcEmitter::Paired(uint32_t opcode, const DxbcValue &dest, const DxbcValue
     m_Code.Close();
 }
 
-void DxbcEmitter::Dot(const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b) {
+void DxbcEmitter::Dot(const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b)
+{
     static const uint32_t kDots[] = {DxbcOpMul, DxbcOpDp2, DxbcOpDp3, DxbcOpDp4};
     m_Code.Open(kDots[a.Count - 1]);
     Dest(dest);
@@ -823,7 +882,8 @@ void DxbcEmitter::Dot(const DxbcValue &dest, const DxbcValue &a, const DxbcValue
 // non-negative ones. With m = a >> 31, 0 or all ones, the floored a mod b is
 // ((a ^ m) urem b ^ m) + (b & m). The integer result is never the output, so
 // the destination holds the intermediate values.
-void DxbcEmitter::Modulo(const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b) {
+void DxbcEmitter::Modulo(const DxbcValue &dest, const DxbcValue &a, const DxbcValue &b)
+{
     DxbcValue sign = dest;
     sign.Index = m_Temps.Allocate(dest.Count, sign.Lanes);
     Binary(DxbcOpIshr, sign, a, Immediate(dest.Count, 31));
@@ -836,7 +896,8 @@ void DxbcEmitter::Modulo(const DxbcValue &dest, const DxbcValue &a, const DxbcVa
 }
 
 // A chain of ors or ands folds every component into the scalar destination.
-void DxbcEmitter::Reduce(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a) {
+void DxbcEmitter::Reduce(uint32_t opcode, const DxbcValue &dest, const DxbcValue &a)
+{
     const DxbcValue *folded = &a;
     for (uint32_t k = 1; k < a.Count; ++k) {
         m_Code.Open(opcode);
@@ -849,7 +910,8 @@ void DxbcEmitter::Reduce(uint32_t opcode, const DxbcValue &dest, const DxbcValue
 }
 
 // One move per part, into its components of the destination.
-void DxbcEmitter::Construct(const CKJitNode &node, const DxbcValue &dest) {
+void DxbcEmitter::Construct(const CKJitNode &node, const DxbcValue &dest)
+{
     uint32_t offset = 0;
     for (uint32_t i = 0; i < node.OperandCount; ++i) {
         const DxbcValue &part = m_Values[(int)node.Operands[i]];
@@ -862,7 +924,8 @@ void DxbcEmitter::Construct(const CKJitNode &node, const DxbcValue &dest) {
     }
 }
 
-void DxbcEmitter::Select(const CKJitNode &node, const DxbcValue &dest) {
+void DxbcEmitter::Select(const CKJitNode &node, const DxbcValue &dest)
+{
     const DxbcValue &condition = m_Values[(int)node.Operands[0]];
     m_Code.Open(DxbcOpMovc);
     Dest(dest);
@@ -872,7 +935,8 @@ void DxbcEmitter::Select(const CKJitNode &node, const DxbcValue &dest) {
     m_Code.Close();
 }
 
-DxbcValue DxbcEmitter::Unmodified(const DxbcValue &value, DxbcScratch &scratch) {
+DxbcValue DxbcEmitter::Unmodified(const DxbcValue &value, DxbcScratch &scratch)
+{
     if (value.Modifier == 0)
         return value;
     const DxbcValue moved = scratch.Take(value.Count);
@@ -883,18 +947,21 @@ DxbcValue DxbcEmitter::Unmodified(const DxbcValue &value, DxbcScratch &scratch) 
 // A slot's texture; its swizzle routes result component first + k to the
 // destination's component k. A scalar result is replicated, as fxc writes it
 // for comparisons.
-void DxbcEmitter::Resource(uint32_t slot, const DxbcValue &dest, uint32_t first) {
+void DxbcEmitter::Resource(uint32_t slot, const DxbcValue &dest, uint32_t first)
+{
     uint32_t swizzle = dest.Count == 1 ? first * 0x55 : DxbcSwizzleIdentity;
     for (uint32_t k = 0; k < dest.Count; ++k) {
         const uint32_t shift = 2 * dest.Lanes[k];
         swizzle = (swizzle & ~(3u << shift)) | (first + k) << shift;
     }
-    m_Code.Token(DxbcOperandResource | DxbcComponents4 | DxbcSelectSwizzle | swizzle << DxbcSelectorShift | DxbcIndex2D);
+    m_Code.Token(DxbcOperandResource | DxbcComponents4 | DxbcSelectSwizzle | swizzle << DxbcSelectorShift |
+                 DxbcIndex2D);
     m_Code.Token(m_ResourceIds[slot]);
     m_Code.Token(slot);
 }
 
-void DxbcEmitter::Sampler(uint32_t slot) {
+void DxbcEmitter::Sampler(uint32_t slot)
+{
     m_Code.Token(DxbcOperandSampler | DxbcIndex2D);
     m_Code.Token(m_SamplerIds[slot]);
     m_Code.Token(slot);
@@ -903,7 +970,8 @@ void DxbcEmitter::Sampler(uint32_t slot) {
 // dest, address, texture[, sampler][, extra operands]: the bias, the LOD,
 // the two derivatives or the reference. Loads and size queries leave the
 // sampler out.
-void DxbcEmitter::Texture(const CKJitNode &node, const DxbcValue &dest) {
+void DxbcEmitter::Texture(const CKJitNode &node, const DxbcValue &dest)
+{
     DxbcScratch scratch(m_Temps, dest);
     DxbcValue operands[3] = {};
     for (uint32_t i = 0; i < node.OperandCount; ++i)
@@ -922,18 +990,36 @@ void DxbcEmitter::Texture(const CKJitNode &node, const DxbcValue &dest) {
         opcode = extra != 0 ? DxbcOpSampleB : DxbcOpSample;
         break;
     }
-    case CKJIT_OP_SAMPLE_LEVEL: opcode = DxbcOpSampleL; extra = 1; break;
-    case CKJIT_OP_SAMPLE_GRAD: opcode = DxbcOpSampleD; extra = 2; break;
-    case CKJIT_OP_CALC_LOD: opcode = DxbcOpLod; first = 1; break; // x is clamped, y is not
-    case CKJIT_OP_SAMPLE_CMP: opcode = DxbcOpSampleC; extra = 1; break;
-    case CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO: opcode = DxbcOpSampleCLz; extra = 1; break;
+    case CKJIT_OP_SAMPLE_LEVEL:
+        opcode = DxbcOpSampleL;
+        extra = 1;
+        break;
+    case CKJIT_OP_SAMPLE_GRAD:
+        opcode = DxbcOpSampleD;
+        extra = 2;
+        break;
+    case CKJIT_OP_CALC_LOD:
+        opcode = DxbcOpLod;
+        first = 1;
+        break; // x is clamped, y is not
+    case CKJIT_OP_SAMPLE_CMP:
+        opcode = DxbcOpSampleC;
+        extra = 1;
+        break;
+    case CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO:
+        opcode = DxbcOpSampleCLz;
+        extra = 1;
+        break;
     case CKJIT_OP_LOAD:
         // The mip is the address's w, after the texel.
         opcode = DxbcOpLd;
         reads = address.Count == 3 ? DxbcReads{{0, 1, -1, 2}} : Leading(4);
         sampled = false;
         break;
-    case CKJIT_OP_SIZE: opcode = DxbcOpResinfo | DxbcResinfoUint; sampled = false; break;
+    case CKJIT_OP_SIZE:
+        opcode = DxbcOpResinfo | DxbcResinfoUint;
+        sampled = false;
+        break;
     default: // LEVELS: the mip count is the w of every mip's extent
         opcode = DxbcOpResinfo | DxbcResinfoUint;
         address = Immediate(1, 0);
@@ -960,7 +1046,8 @@ void DxbcEmitter::Texture(const CKJitNode &node, const DxbcValue &dest) {
 // constant the trips. Moves before the loop start the carried values and
 // moves ending each iteration take the nexts, which the RESULTs directly
 // after the ENDLOOP name.
-bool DxbcEmitter::Control(uint32_t index) {
+bool DxbcEmitter::Control(uint32_t index)
+{
     const CKJitNode &node = m_Shader.Nodes[(int)index];
     switch (node.Op) {
     case CKJIT_OP_IF: {
@@ -1064,20 +1151,23 @@ bool DxbcEmitter::Control(uint32_t index) {
 
 // Whether a RESULT's next reads a carried value of its loop that the moves
 // ending an iteration overwrite first: one before its own carried value.
-bool DxbcEmitter::Clobbered(uint32_t result) const {
+bool DxbcEmitter::Clobbered(uint32_t result) const
+{
     const CKJitNode &binding = m_Shader.Nodes[(int)result];
     const uint32_t root = m_Roots[(int)binding.Operands[1]];
     if (root == NoRoot || root >= binding.Operands[0])
         return false;
     const CKJitNode &value = m_Shader.Nodes[(int)root];
-    return value.Op == CKJIT_OP_CARRY && value.Operands[1] == m_Shader.Nodes[(int)binding.Operands[0]].Operands[1];
+    return value.Op == CKJIT_OP_CARRY &&
+           value.Operands[1] == m_Shader.Nodes[(int)binding.Operands[0]].Operands[1];
 }
 
 // Moves the results of the arm a marker ends into the PHIs after the ENDIF.
 // Their registers are taken at the ELSE, while every then result and every
 // else result from before the region is live and before the else arm computes
 // the others, so no move overwrites another's source.
-void DxbcEmitter::Join(uint32_t marker, uint32_t arm) {
+void DxbcEmitter::Join(uint32_t marker, uint32_t arm)
+{
     const uint32_t endif = arm == 0 ? m_LastUse[(int)marker] : marker;
     const uint32_t count = (uint32_t)m_Shader.Nodes.Size();
     uint32_t end = endif + 1;
@@ -1093,7 +1183,8 @@ void DxbcEmitter::Join(uint32_t marker, uint32_t arm) {
     }
 }
 
-void DxbcEmitter::Translate(uint32_t index) {
+void DxbcEmitter::Translate(uint32_t index)
+{
     const CKJitNode &node = m_Shader.Nodes[(int)index];
     if (Control(index))
         return;
@@ -1109,10 +1200,18 @@ void DxbcEmitter::Translate(uint32_t index) {
     const DxbcValue &a = m_Values[(int)node.Operands[0]];
     const DxbcValue &b = m_Values[(int)node.Operands[node.OperandCount > 1 ? 1 : 0]];
     switch (node.Op) {
-    case CKJIT_OP_CONSTRUCT: Construct(node, dest); break;
-    case CKJIT_OP_ADD: Binary(DxbcOpAdd, dest, a, b); break;
-    case CKJIT_OP_SUB: Binary(DxbcOpAdd, dest, a, Negated(b)); break;
-    case CKJIT_OP_MUL: Binary(DxbcOpMul, dest, a, b); break;
+    case CKJIT_OP_CONSTRUCT:
+        Construct(node, dest);
+        break;
+    case CKJIT_OP_ADD:
+        Binary(DxbcOpAdd, dest, a, b);
+        break;
+    case CKJIT_OP_SUB:
+        Binary(DxbcOpAdd, dest, a, Negated(b));
+        break;
+    case CKJIT_OP_MUL:
+        Binary(DxbcOpMul, dest, a, b);
+        break;
     case CKJIT_OP_MAD:
         m_Code.Open(DxbcOpMad);
         Dest(dest);
@@ -1136,33 +1235,87 @@ void DxbcEmitter::Translate(uint32_t index) {
         m_Temps.Release(delta.Index, LaneMask(delta));
         break;
     }
-    case CKJIT_OP_DIV: Binary(DxbcOpDiv, dest, a, b); break;
-    case CKJIT_OP_MIN: Binary(DxbcOpMin, dest, a, b); break;
-    case CKJIT_OP_MAX: Binary(DxbcOpMax, dest, a, b); break;
-    case CKJIT_OP_SATURATE: Unary(DxbcOpMov | DxbcSaturate, dest, a); break;
-    case CKJIT_OP_FLOOR: Unary(DxbcOpRoundNi, dest, a); break;
-    case CKJIT_OP_CEIL: Unary(DxbcOpRoundPi, dest, a); break;
-    case CKJIT_OP_ROUND_EVEN: Unary(DxbcOpRoundNe, dest, a); break;
-    case CKJIT_OP_EXP2: Unary(DxbcOpExp, dest, a); break;
-    case CKJIT_OP_LOG2: Unary(DxbcOpLog, dest, a); break;
-    case CKJIT_OP_SQRT: Unary(DxbcOpSqrt, dest, a); break;
-    case CKJIT_OP_RSQRT: Unary(DxbcOpRsq, dest, a); break;
-    case CKJIT_OP_DOT: Dot(dest, a, b); break;
-    case CKJIT_OP_DDX: Unary(DxbcOpDerivRtxCoarse, dest, a); break;
-    case CKJIT_OP_DDY: Unary(DxbcOpDerivRtyCoarse, dest, a); break;
-    case CKJIT_OP_LT: Binary(DxbcOpLt, dest, a, b); break;
-    case CKJIT_OP_LE: Binary(DxbcOpGe, dest, b, a); break;
-    case CKJIT_OP_EQ: Binary(DxbcOpEq, dest, a, b); break;
-    case CKJIT_OP_NE: Binary(DxbcOpNe, dest, a, b); break;
-    case CKJIT_OP_FTOI: Unary(DxbcOpFtoi, dest, a); break;
-    case CKJIT_OP_ITOF: Unary(DxbcOpItof, dest, a); break;
-    case CKJIT_OP_IADD: Binary(DxbcOpIadd, dest, a, b); break;
-    case CKJIT_OP_ISUB: Binary(DxbcOpIadd, dest, a, IntNegated(b)); break;
-    case CKJIT_OP_IMUL: Paired(DxbcOpImul, dest, a, b); break;
-    case CKJIT_OP_IMIN: Binary(DxbcOpImin, dest, a, b); break;
-    case CKJIT_OP_IMAX: Binary(DxbcOpImax, dest, a, b); break;
-    case CKJIT_OP_IMOD: Modulo(dest, a, b); break;
-    case CKJIT_OP_IAND: Binary(DxbcOpAnd, dest, a, b); break;
+    case CKJIT_OP_DIV:
+        Binary(DxbcOpDiv, dest, a, b);
+        break;
+    case CKJIT_OP_MIN:
+        Binary(DxbcOpMin, dest, a, b);
+        break;
+    case CKJIT_OP_MAX:
+        Binary(DxbcOpMax, dest, a, b);
+        break;
+    case CKJIT_OP_SATURATE:
+        Unary(DxbcOpMov | DxbcSaturate, dest, a);
+        break;
+    case CKJIT_OP_FLOOR:
+        Unary(DxbcOpRoundNi, dest, a);
+        break;
+    case CKJIT_OP_CEIL:
+        Unary(DxbcOpRoundPi, dest, a);
+        break;
+    case CKJIT_OP_ROUND_EVEN:
+        Unary(DxbcOpRoundNe, dest, a);
+        break;
+    case CKJIT_OP_EXP2:
+        Unary(DxbcOpExp, dest, a);
+        break;
+    case CKJIT_OP_LOG2:
+        Unary(DxbcOpLog, dest, a);
+        break;
+    case CKJIT_OP_SQRT:
+        Unary(DxbcOpSqrt, dest, a);
+        break;
+    case CKJIT_OP_RSQRT:
+        Unary(DxbcOpRsq, dest, a);
+        break;
+    case CKJIT_OP_DOT:
+        Dot(dest, a, b);
+        break;
+    case CKJIT_OP_DDX:
+        Unary(DxbcOpDerivRtxCoarse, dest, a);
+        break;
+    case CKJIT_OP_DDY:
+        Unary(DxbcOpDerivRtyCoarse, dest, a);
+        break;
+    case CKJIT_OP_LT:
+        Binary(DxbcOpLt, dest, a, b);
+        break;
+    case CKJIT_OP_LE:
+        Binary(DxbcOpGe, dest, b, a);
+        break;
+    case CKJIT_OP_EQ:
+        Binary(DxbcOpEq, dest, a, b);
+        break;
+    case CKJIT_OP_NE:
+        Binary(DxbcOpNe, dest, a, b);
+        break;
+    case CKJIT_OP_FTOI:
+        Unary(DxbcOpFtoi, dest, a);
+        break;
+    case CKJIT_OP_ITOF:
+        Unary(DxbcOpItof, dest, a);
+        break;
+    case CKJIT_OP_IADD:
+        Binary(DxbcOpIadd, dest, a, b);
+        break;
+    case CKJIT_OP_ISUB:
+        Binary(DxbcOpIadd, dest, a, IntNegated(b));
+        break;
+    case CKJIT_OP_IMUL:
+        Paired(DxbcOpImul, dest, a, b);
+        break;
+    case CKJIT_OP_IMIN:
+        Binary(DxbcOpImin, dest, a, b);
+        break;
+    case CKJIT_OP_IMAX:
+        Binary(DxbcOpImax, dest, a, b);
+        break;
+    case CKJIT_OP_IMOD:
+        Modulo(dest, a, b);
+        break;
+    case CKJIT_OP_IAND:
+        Binary(DxbcOpAnd, dest, a, b);
+        break;
     case CKJIT_OP_ISHR: {
         // The hardware shifts by the low five bits; constant counts are
         // stored that way, as FXC folds them.
@@ -1174,16 +1327,36 @@ void DxbcEmitter::Translate(uint32_t index) {
         Binary(DxbcOpIshr, dest, a, count);
         break;
     }
-    case CKJIT_OP_ILT: Binary(DxbcOpIlt, dest, a, b); break;
-    case CKJIT_OP_ILE: Binary(DxbcOpIge, dest, b, a); break;
-    case CKJIT_OP_IEQ: Binary(DxbcOpIeq, dest, a, b); break;
-    case CKJIT_OP_INE: Binary(DxbcOpIne, dest, a, b); break;
-    case CKJIT_OP_AND: Binary(DxbcOpAnd, dest, a, b); break;
-    case CKJIT_OP_OR: Binary(DxbcOpOr, dest, a, b); break;
-    case CKJIT_OP_NOT: Unary(DxbcOpNot, dest, a); break;
-    case CKJIT_OP_ANY: Reduce(DxbcOpOr, dest, a); break;
-    case CKJIT_OP_ALL: Reduce(DxbcOpAnd, dest, a); break;
-    case CKJIT_OP_SELECT: Select(node, dest); break;
+    case CKJIT_OP_ILT:
+        Binary(DxbcOpIlt, dest, a, b);
+        break;
+    case CKJIT_OP_ILE:
+        Binary(DxbcOpIge, dest, b, a);
+        break;
+    case CKJIT_OP_IEQ:
+        Binary(DxbcOpIeq, dest, a, b);
+        break;
+    case CKJIT_OP_INE:
+        Binary(DxbcOpIne, dest, a, b);
+        break;
+    case CKJIT_OP_AND:
+        Binary(DxbcOpAnd, dest, a, b);
+        break;
+    case CKJIT_OP_OR:
+        Binary(DxbcOpOr, dest, a, b);
+        break;
+    case CKJIT_OP_NOT:
+        Unary(DxbcOpNot, dest, a);
+        break;
+    case CKJIT_OP_ANY:
+        Reduce(DxbcOpOr, dest, a);
+        break;
+    case CKJIT_OP_ALL:
+        Reduce(DxbcOpAnd, dest, a);
+        break;
+    case CKJIT_OP_SELECT:
+        Select(node, dest);
+        break;
     case CKJIT_OP_SAMPLE:
     case CKJIT_OP_SAMPLE_LEVEL:
     case CKJIT_OP_SAMPLE_GRAD:
@@ -1192,8 +1365,11 @@ void DxbcEmitter::Translate(uint32_t index) {
     case CKJIT_OP_SAMPLE_CMP_LEVEL_ZERO:
     case CKJIT_OP_LOAD:
     case CKJIT_OP_SIZE:
-    case CKJIT_OP_LEVELS: Texture(node, dest); break;
-    default: break; // leaves and views are handled above
+    case CKJIT_OP_LEVELS:
+        Texture(node, dest);
+        break;
+    default:
+        break; // leaves and views are handled above
     }
 
     for (uint32_t operand = 0; operand < node.OperandCount; ++operand) {
@@ -1205,30 +1381,34 @@ void DxbcEmitter::Translate(uint32_t index) {
         Release(index);
 }
 
-void DxbcEmitter::Declare(DxbcStream &out) const {
-    const uint32_t range = DxbcComponents4 | DxbcSelectSwizzle | DxbcSwizzleIdentity << DxbcSelectorShift | DxbcIndex3D;
+void DxbcEmitter::Declare(DxbcStream &out) const
+{
+    const uint32_t range =
+        DxbcComponents4 | DxbcSelectSwizzle | DxbcSwizzleIdentity << DxbcSelectorShift | DxbcIndex3D;
     out.Instruction(DxbcOpDclGlobalFlags | DxbcRefactoringAllowed, {});
     for (uint32_t buffer = 0; buffer < m_Shader.UniformBufferCount; ++buffer) {
         if ((m_ReadUniformBuffers >> buffer & 1u) != 0) {
             const uint32_t binding = m_Layout.UniformBinding + buffer;
-            out.Instruction(DxbcOpDclConstantBuffer, {DxbcOperandConstantBuffer | range, m_UniformIds[buffer], binding,
-                                                      binding, m_Shader.UniformVec4Counts[buffer], m_Layout.UniformSpace});
+            out.Instruction(DxbcOpDclConstantBuffer,
+                            {DxbcOperandConstantBuffer | range, m_UniformIds[buffer], binding, binding,
+                             m_Shader.UniformVec4Counts[buffer], m_Layout.UniformSpace});
         }
     }
     for (uint32_t slot = 0; slot < CKJIT_MAX_SAMPLERS; ++slot) {
         if ((m_SampledSlots >> slot & 1u) != 0) {
-            const uint32_t mode = m_SamplerDims[slot] == CKJIT_SAMPLER_2D_COMPARE ? DxbcSamplerComparison : 0u;
-            out.Instruction(DxbcOpDclSampler | mode,
-                            {DxbcOperandSampler | range, m_SamplerIds[slot], slot, slot, m_Layout.SamplerSpace});
+            const uint32_t mode =
+                m_SamplerDims[slot] == CKJIT_SAMPLER_2D_COMPARE ? DxbcSamplerComparison : 0u;
+            out.Instruction(DxbcOpDclSampler | mode, {DxbcOperandSampler | range, m_SamplerIds[slot], slot,
+                                                      slot, m_Layout.SamplerSpace});
         }
     }
-    static const uint32_t kDimensions[] = {DxbcResourceTexture2D, DxbcResourceTextureCube, DxbcResourceTexture3D,
-                                           DxbcResourceTexture2D};
+    static const uint32_t kDimensions[] = {DxbcResourceTexture2D, DxbcResourceTextureCube,
+                                           DxbcResourceTexture3D, DxbcResourceTexture2D};
     for (uint32_t slot = 0; slot < CKJIT_MAX_SAMPLERS; ++slot) {
         if (m_SamplerDims[slot] != 0xff) {
             out.Instruction(DxbcOpDclResource | kDimensions[m_SamplerDims[slot]],
-                            {DxbcOperandResource | range, m_ResourceIds[slot], slot, slot, DxbcReturnTypeFloat,
-                             m_Layout.SamplerSpace});
+                            {DxbcOperandResource | range, m_ResourceIds[slot], slot, slot,
+                             DxbcReturnTypeFloat, m_Layout.SamplerSpace});
         }
     }
 
@@ -1256,16 +1436,19 @@ void DxbcEmitter::Declare(DxbcStream &out) const {
     }
     const uint32_t outputOperand = DxbcOperandOutput | DxbcComponents4 | DxbcSelectMask | DxbcIndex1D;
     if (m_Vertex) {
-        out.Instruction(DxbcOpDclOutputSiv, {outputOperand | 0xfu << DxbcSelectorShift, 0, DxbcNamePosition});
+        out.Instruction(DxbcOpDclOutputSiv,
+                        {outputOperand | 0xfu << DxbcSelectorShift, 0, DxbcNamePosition});
         for (int i = 0; i < m_Vertex->Outputs.Size(); ++i) {
             const CKJitVertexOutput &output = m_Vertex->Outputs[i];
             const uint32_t mask = (1u << CKJitComponentCount(m_Shader.Node(output.Value).Type)) - 1u;
-            out.Instruction(DxbcOpDclOutput, {outputOperand | mask << DxbcSelectorShift, output.Location + 1});
+            out.Instruction(DxbcOpDclOutput,
+                            {outputOperand | mask << DxbcSelectorShift, output.Location + 1});
         }
         for (int i = 0; i < m_Vertex->ClipDistances.Size(); i += 4) {
-            const uint32_t width = m_Vertex->ClipDistances.Size() - i < 4 ? m_Vertex->ClipDistances.Size() - i : 4;
+            const uint32_t width =
+                m_Vertex->ClipDistances.Size() - i < 4 ? m_Vertex->ClipDistances.Size() - i : 4;
             out.Instruction(DxbcOpDclOutputSiv, {outputOperand | ((1u << width) - 1u) << DxbcSelectorShift,
-                                               m_ClipRegister + i / 4, DxbcNameClipDistance});
+                                                 m_ClipRegister + i / 4, DxbcNameClipDistance});
         }
     } else {
         out.Instruction(DxbcOpDclOutput, {outputOperand | 0xfu << DxbcSelectorShift, 0});
@@ -1274,7 +1457,8 @@ void DxbcEmitter::Declare(DxbcStream &out) const {
         out.Instruction(DxbcOpDclTemps, {m_Temps.Count()});
 }
 
-void DxbcEmitter::Signatures(XArray<uint32_t> &input, XArray<uint32_t> &output) const {
+void DxbcEmitter::Signatures(XArray<uint32_t> &input, XArray<uint32_t> &output) const
+{
     XArray<DxbcSignatureElement> elements;
     for (uint32_t reg = 0; reg < DxbcMaxInputRegisters; ++reg) {
         if (m_InputByRegister[reg] < 0)
@@ -1288,7 +1472,8 @@ void DxbcEmitter::Signatures(XArray<uint32_t> &input, XArray<uint32_t> &output) 
             reg,
             (1u << source.Components) - 1u,
             m_InputReads[reg],
-            source.Scalar == CKJIT_INPUT_UINT ? (uint32_t)DxbcComponentUint32 : (uint32_t)DxbcComponentFloat32,
+            source.Scalar == CKJIT_INPUT_UINT ? (uint32_t)DxbcComponentUint32
+                                              : (uint32_t)DxbcComponentFloat32,
         };
         elements.PushBack(element);
     }
@@ -1313,7 +1498,8 @@ void DxbcEmitter::Signatures(XArray<uint32_t> &input, XArray<uint32_t> &output) 
     }
     if (m_Vertex) {
         for (int i = 0; i < m_Vertex->ClipDistances.Size(); i += 4) {
-            const uint32_t width = m_Vertex->ClipDistances.Size() - i < 4 ? m_Vertex->ClipDistances.Size() - i : 4;
+            const uint32_t width =
+                m_Vertex->ClipDistances.Size() - i < 4 ? m_Vertex->ClipDistances.Size() - i : 4;
             elements.PushBack({"SV_ClipDistance", uint32_t(i / 4), DxbcNameClipDistance,
                                m_ClipRegister + i / 4, (1u << width) - 1u, 0});
         }
@@ -1321,7 +1507,8 @@ void DxbcEmitter::Signatures(XArray<uint32_t> &input, XArray<uint32_t> &output) 
     AppendSignature(output, elements);
 }
 
-void DxbcEmitter::WriteOutput(CKJitValue value, uint32_t reg, uint32_t lane) {
+void DxbcEmitter::WriteOutput(CKJitValue value, uint32_t reg, uint32_t lane)
+{
     DxbcValue output = {};
     output.File = DxbcOperandOutput;
     output.Index = reg;
@@ -1331,7 +1518,8 @@ void DxbcEmitter::WriteOutput(CKJitValue value, uint32_t reg, uint32_t lane) {
     Unary(DxbcOpMov, output, m_Values[(int)value.Id]);
 }
 
-bool DxbcEmitter::Emit(XArray<uint32_t> &words) {
+bool DxbcEmitter::Emit(XArray<uint32_t> &words)
+{
     if (!MapInputs())
         return false;
     Analyze();
@@ -1393,21 +1581,26 @@ bool DxbcEmitter::Emit(XArray<uint32_t> &words) {
 
 } // namespace
 
-bool CKJitEmitDxbc(const CKJitFragmentShader &shader, const CKJitResourceLayout &layout, XArray<uint32_t> &words) {
+bool CKJitEmitDxbc(const CKJitFragmentShader &shader, const CKJitResourceLayout &layout,
+                   XArray<uint32_t> &words)
+{
     if (!CKJitVerify(shader))
         return false;
     DxbcEmitter emitter(shader, layout, shader.Color, shader.Discard);
     return emitter.Emit(words);
 }
 
-bool CKJitEmitDxbc(const CKJitVertexShader &shader, const CKJitResourceLayout &layout, XArray<uint32_t> &words) {
+bool CKJitEmitDxbc(const CKJitVertexShader &shader, const CKJitResourceLayout &layout,
+                   XArray<uint32_t> &words)
+{
     if (!CKJitVerify(shader))
         return false;
     DxbcEmitter emitter(shader, layout, shader.Position, CKJitValue(), &shader);
     return emitter.Emit(words);
 }
 
-void CKJitDxbcDigest(const uint32_t *words, uint32_t count, uint32_t digest[4]) {
+void CKJitDxbcDigest(const uint32_t *words, uint32_t count, uint32_t digest[4])
+{
     uint32_t state[4] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u};
     const uint32_t *data = count > 5 ? words + 5 : words;
     const uint32_t length = count > 5 ? count - 5 : 0;

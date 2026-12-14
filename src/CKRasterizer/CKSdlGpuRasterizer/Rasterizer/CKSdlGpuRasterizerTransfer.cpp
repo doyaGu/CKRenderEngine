@@ -3,7 +3,6 @@
 
 // CKSdlGpuRasterizerContext texture and backbuffer memory transfers.
 
-
 #include <string.h>
 
 namespace {
@@ -20,17 +19,22 @@ struct TextureCopyScratch {
     CKDWORD Target = 0;
 
     explicit TextureCopyScratch(CKSdlGpuRasterizerContext *context) : Context(context) {}
+
     ~TextureCopyScratch()
     {
-        if (Target) Context->DestroyObject(Target, CKRST_OBJ_RENDERTARGET);
-        if (Output) Context->DestroyObject(Output, CKRST_OBJ_TEXTURE);
-        if (Source) Context->DestroyObject(Source, CKRST_OBJ_TEXTURE);
+        if (Target)
+            Context->DestroyObject(Target, CKRST_OBJ_RENDERTARGET);
+        if (Output)
+            Context->DestroyObject(Output, CKRST_OBJ_TEXTURE);
+        if (Source)
+            Context->DestroyObject(Source, CKRST_OBJ_TEXTURE);
     }
+
     TextureCopyScratch(const TextureCopyScratch &) = delete;
     TextureCopyScratch &operator=(const TextureCopyScratch &) = delete;
 
-    CKBOOL Create(const VxImageDescEx &sourceFormat, const VxImageDescEx &outputFormat,
-                  int sourceWidth, int sourceHeight, int outputWidth, int outputHeight)
+    CKBOOL Create(const VxImageDescEx &sourceFormat, const VxImageDescEx &outputFormat, int sourceWidth,
+                  int sourceHeight, int outputWidth, int outputHeight)
     {
         CKTextureDesc desc;
         desc.Format = sourceFormat;
@@ -40,14 +44,17 @@ struct TextureCopyScratch {
         desc.Format.BytesPerLine = 0;
         desc.Depth = desc.MipMapCount = 1;
         desc.Flags = CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_BLIT_DST;
-        if (Context->CreateTexture(&desc, NULL, &Source) != CK_OK) return FALSE;
+        if (Context->CreateTexture(&desc, NULL, &Source) != CK_OK)
+            return FALSE;
         desc.Format = outputFormat;
         desc.Format.Image = NULL;
         desc.Format.Width = outputWidth;
         desc.Format.Height = outputHeight;
         desc.Format.BytesPerLine = 0;
-        desc.Flags = CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_RENDERTARGET;
-        if (Context->CreateTexture(&desc, NULL, &Output) != CK_OK) return FALSE;
+        desc.Flags =
+            CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_RENDERTARGET;
+        if (Context->CreateTexture(&desc, NULL, &Output) != CK_OK)
+            return FALSE;
         CKRenderTargetDesc target;
         target.ColorTexture = Output;
         return Context->CreateRenderTarget(&target, &Target) == CK_OK;
@@ -60,7 +67,8 @@ struct TextureCopyScratch {
 // Texture copy
 // ===========================================================================
 
-CKBOOL CKSdlGpuRasterizerContext::CopyToTexture(CKDWORD Texture, const VxRect *Src, const VxRect *Dst, CKRST_CUBEFACE Face)
+CKBOOL CKSdlGpuRasterizerContext::CopyToTexture(CKDWORD Texture, const VxRect *Src, const VxRect *Dst,
+                                                CKRST_CUBEFACE Face)
 {
     if (!m_Created || m_ShuttingDown)
         return FALSE;
@@ -98,15 +106,14 @@ CKBOOL CKSdlGpuRasterizerContext::CopyToTexture(CKDWORD Texture, const VxRect *S
         dstRect.right = (int)Dst->right;
         dstRect.bottom = (int)Dst->bottom;
     }
-    if (!ValidateRect(&dstRect, (CKDWORD)texture->Format.Width,
-                      (CKDWORD)texture->Format.Height)) {
+    if (!ValidateRect(&dstRect, (CKDWORD)texture->Format.Width, (CKDWORD)texture->Format.Height)) {
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
 
     if (m_FrameState.Open) {
-        const CKDWORD source = m_TargetState.IsActive()
-            ? m_TargetState.Texture : m_Present.NativeTarget().ColorTexture;
+        const CKDWORD source =
+            m_TargetState.IsActive() ? m_TargetState.Texture : m_Present.NativeTarget().ColorTexture;
         if (!source || source == Texture) {
             Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
             return FALSE;
@@ -118,26 +125,23 @@ CKBOOL CKSdlGpuRasterizerContext::CopyToTexture(CKDWORD Texture, const VxRect *S
             const int sw = srcRect.right - srcRect.left, sh = srcRect.bottom - srcRect.top;
             const int dw = dstRect.right - dstRect.left, dh = dstRect.bottom - dstRect.top;
             if (sw == dw && sh == dh) {
-                copied = Blit(Texture, 0, Face, dstRect.left, dstRect.top,
-                                         source, 0,
-                                         m_TargetState.IsActive() ? m_TargetState.Face : 0,
-                                         &srcRect) == CK_OK;
+                copied = Blit(Texture, 0, Face, dstRect.left, dstRect.top, source, 0,
+                              m_TargetState.IsActive() ? m_TargetState.Face : 0, &srcRect) == CK_OK;
             } else {
                 VxImageDescEx sourceFormat;
                 if (m_TargetState.IsActive())
-                    sourceFormat =
-                        m_PublicResources.FindTexture(m_TargetState.Texture)->Format;
-                else VxPixelFormat2ImageDesc(_32_ARGB8888, sourceFormat);
+                    sourceFormat = m_PublicResources.FindTexture(m_TargetState.Texture)->Format;
+                else
+                    VxPixelFormat2ImageDesc(_32_ARGB8888, sourceFormat);
                 TextureCopyScratch scratch(this);
                 const CKRECT outputRect = {0, 0, dw, dh};
                 copied = scratch.Create(sourceFormat, texture->Format, sw, sh, dw, dh) &&
-                    Blit(scratch.Source, 0, 0, 0, 0, source, 0,
-                                    m_TargetState.IsActive() ? m_TargetState.Face : 0,
-                                    &srcRect) == CK_OK &&
-                    OpenPass(scratch.Target, outputRect, 0, 0, 1, 0, "copy-scale") &&
-                    m_Present.SubmitCopy(scratch.Source, sw, sh) == CK_OK &&
-                    Blit(Texture, 0, Face, dstRect.left, dstRect.top,
-                                    scratch.Output, 0, 0, &outputRect) == CK_OK;
+                         Blit(scratch.Source, 0, 0, 0, 0, source, 0,
+                              m_TargetState.IsActive() ? m_TargetState.Face : 0, &srcRect) == CK_OK &&
+                         OpenPass(scratch.Target, outputRect, 0, 0, 1, 0, "copy-scale") &&
+                         m_Present.SubmitCopy(scratch.Source, sw, sh) == CK_OK &&
+                         Blit(Texture, 0, Face, dstRect.left, dstRect.top, scratch.Output, 0, 0,
+                              &outputRect) == CK_OK;
             }
         }
         const CKBOOL resumed = OpenPass(resumeTarget, resumeRect, 0, 0, 1, 0, "copy-resume");
@@ -165,7 +169,8 @@ CKBOOL CKSdlGpuRasterizerContext::CopyToTexture(CKDWORD Texture, const VxRect *S
 // Backbuffer upload
 // ===========================================================================
 
-int CKSdlGpuRasterizerContext::CopyFromMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer, const VxImageDescEx &Image)
+int CKSdlGpuRasterizerContext::CopyFromMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer,
+                                                    const VxImageDescEx &Image)
 {
     if (!CheckDeviceForDraw())
         return 0;
@@ -173,7 +178,8 @@ int CKSdlGpuRasterizerContext::CopyFromMemoryBuffer(const CKRECT *Rect, VXBUFFER
         Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return 0;
     }
-    if (!PrepareFrameTarget()) return FALSE;
+    if (!PrepareFrameTarget())
+        return FALSE;
     const CKRECT target = LogicalTargetRect();
     CKFFMemoryBufferCopy copy;
     if (!copy.Prepare(Rect, target, Image)) {
@@ -213,8 +219,7 @@ int CKSdlGpuRasterizerContext::CopyFromMemoryBuffer(const CKRECT *Rect, VXBUFFER
 
     CKFFStateGuard guard(m_FFP);
     copy.PrepareDraw(m_FFP, m_CopyTexture);
-    CKBOOL drawn = m_FFP.PreparePrimitive(
-        VX_TRIANGLEFAN, NULL, 4, copy.GetDrawData());
+    CKBOOL drawn = m_FFP.PreparePrimitive(VX_TRIANGLEFAN, NULL, 4, copy.GetDrawData());
     if (drawn)
         drawn = SubmitPreparedDraw();
     guard.Restore();

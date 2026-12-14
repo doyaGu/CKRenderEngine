@@ -12,7 +12,8 @@
 #include <Windows.h>
 #endif
 
-static void CKDebugLoggerWriteDebugger(const char *msg) {
+static void CKDebugLoggerWriteDebugger(const char *msg)
+{
 #ifdef _WIN32
     OutputDebugStringA(msg);
     OutputDebugStringA("\n");
@@ -21,26 +22,28 @@ static void CKDebugLoggerWriteDebugger(const char *msg) {
 #endif
 }
 
-CKDebugLogger &CKDebugLogger::Instance() {
+CKDebugLogger &CKDebugLogger::Instance()
+{
     if (const auto *context = CKRenderCurrentDiagnostics())
         return *context->Logger(context->Owner);
     static CKDebugLogger instance;
     return instance;
 }
 
-bool CKDebugLogger::OutputEnabled() {
+bool CKDebugLogger::OutputEnabled()
+{
     if (const auto *context = CKRenderCurrentDiagnostics())
         return context->OutputEnabled(context->Owner);
     return Instance().IsOutputEnabled();
 }
 
-CKDebugLogger::CKDebugLogger() : CKDebugLogger(true) {}
+CKDebugLogger::CKDebugLogger() : CKDebugLogger(true)
+{}
 
 CKDebugLogger::CKDebugLogger(bool legacy)
-    : m_OutputEnabled(CKRenderDebugSettings().GetBool("Output", false)),
-      m_DebuggerEnabled(true),
-      m_FileEnabled(true),
-      m_File(nullptr), m_Append(!legacy) {
+    : m_OutputEnabled(CKRenderDebugSettings().GetBool("Output", false)), m_DebuggerEnabled(true),
+      m_FileEnabled(true), m_File(nullptr), m_Append(!legacy)
+{
     m_LogFilePath = CKRenderUserFile((const void *)&CKDebugLogger::Instance, "CK2_3D_Debug.log");
     if (m_LogFilePath.Length() == 0)
         m_LogFilePath = "CK2_3D_Debug.log";
@@ -50,7 +53,8 @@ CKDebugLogger::CKDebugLogger(bool legacy)
         m_LogFilePath = configPath;
 }
 
-CKDebugLogger::~CKDebugLogger() {
+CKDebugLogger::~CKDebugLogger()
+{
     VxMutexLock lock(m_Mutex);
     if (m_File) {
         fflush(m_File);
@@ -59,7 +63,8 @@ CKDebugLogger::~CKDebugLogger() {
     }
 }
 
-void CKDebugLogger::EnableOutput(bool enable) {
+void CKDebugLogger::EnableOutput(bool enable)
+{
     VxMutexLock lock(m_Mutex);
     m_OutputEnabled = enable;
     if (!m_OutputEnabled && m_File) {
@@ -68,12 +73,14 @@ void CKDebugLogger::EnableOutput(bool enable) {
     }
 }
 
-void CKDebugLogger::EnableDebuggerOutput(bool enable) {
+void CKDebugLogger::EnableDebuggerOutput(bool enable)
+{
     VxMutexLock lock(m_Mutex);
     m_DebuggerEnabled = enable;
 }
 
-void CKDebugLogger::EnableFileOutput(bool enable) {
+void CKDebugLogger::EnableFileOutput(bool enable)
+{
     VxMutexLock lock(m_Mutex);
     m_FileEnabled = enable;
     if (!m_FileEnabled && m_File) {
@@ -82,7 +89,8 @@ void CKDebugLogger::EnableFileOutput(bool enable) {
     }
 }
 
-void CKDebugLogger::SetLogFilePath(const char *path) {
+void CKDebugLogger::SetLogFilePath(const char *path)
+{
     if (!path || !*path) {
         return;
     }
@@ -95,7 +103,8 @@ void CKDebugLogger::SetLogFilePath(const char *path) {
     }
 }
 
-void CKDebugLogger::Log(const char *msg) {
+void CKDebugLogger::Log(const char *msg)
+{
     if (!msg) {
         return;
     }
@@ -119,7 +128,8 @@ void CKDebugLogger::Log(const char *msg) {
     }
 }
 
-void CKDebugLogger::Logf(const char *fmt, ...) {
+void CKDebugLogger::Logf(const char *fmt, ...)
+{
     if (!fmt) {
         return;
     }
@@ -133,13 +143,15 @@ void CKDebugLogger::Logf(const char *fmt, ...) {
     Log(buffer);
 }
 
-void CKDebugLogger::LogTagged(const char *tag, const char *msg) {
+void CKDebugLogger::LogTagged(const char *tag, const char *msg)
+{
     const char *safeTag = (tag && *tag) ? tag : "General";
     const char *safeMsg = msg ? msg : "";
     Logf("[CK2_3D] [%s] %s", safeTag, safeMsg);
 }
 
-void CKDebugLogger::LogTaggedf(const char *tag, const char *fmt, ...) {
+void CKDebugLogger::LogTaggedf(const char *tag, const char *fmt, ...)
+{
     if (!fmt) {
         return;
     }
@@ -155,14 +167,16 @@ void CKDebugLogger::LogTaggedf(const char *tag, const char *fmt, ...) {
     Logf("[CK2_3D] [%s] %s", safeTag, messageBuffer);
 }
 
-void CKDebugLogger::Flush() {
+void CKDebugLogger::Flush()
+{
     VxMutexLock lock(m_Mutex);
     if (m_File) {
         fflush(m_File);
     }
 }
 
-void CKDebugLogger::OpenFileIfNeeded() {
+void CKDebugLogger::OpenFileIfNeeded()
+{
     if (m_File || !m_FileEnabled) {
         return;
     }
@@ -170,14 +184,18 @@ void CKDebugLogger::OpenFileIfNeeded() {
     m_File = fopen(m_LogFilePath.CStr(), m_Append ? "a" : "w");
 }
 
-void CKDebugLogger::WriteTagged(const char *tag, const char *message) {
+void CKDebugLogger::WriteTagged(const char *tag, const char *message)
+{
     if (const auto *context = CKRenderCurrentDiagnostics())
         context->Write(context->Owner, tag, message, false);
-    else Instance().LogTagged(tag, message);
+    else
+        Instance().LogTagged(tag, message);
 }
 
-void CKDebugLogger::WriteTaggedf(const char *tag, const char *format, ...) {
-    if (!format) return;
+void CKDebugLogger::WriteTaggedf(const char *tag, const char *format, ...)
+{
+    if (!format)
+        return;
     char message[1024];
     va_list args;
     va_start(args, format);
@@ -186,9 +204,15 @@ void CKDebugLogger::WriteTaggedf(const char *tag, const char *format, ...) {
     WriteTagged(tag, message);
 }
 
-void CKDebugLogger::WriteFileLine(const char *message) {
-    if (!message) return;
+void CKDebugLogger::WriteFileLine(const char *message)
+{
+    if (!message)
+        return;
     VxMutexLock lock(m_Mutex);
-    if (!m_File) m_File = fopen(m_LogFilePath.CStr(), "a");
-    if (m_File) { fprintf(m_File, "%s\n", message); fflush(m_File); }
+    if (!m_File)
+        m_File = fopen(m_LogFilePath.CStr(), "a");
+    if (m_File) {
+        fprintf(m_File, "%s\n", message);
+        fflush(m_File);
+    }
 }

@@ -9,10 +9,8 @@ float CKFFComputeDepthKey(const CKFFStateStore &state, const CKDrawStateCache &d
 {
     (void)drawState;
 
-    return state.World[3][0] * state.View[0][2] +
-           state.World[3][1] * state.View[1][2] +
-           state.World[3][2] * state.View[2][2] +
-           state.View[3][2];
+    return state.World[3][0] * state.View[0][2] + state.World[3][1] * state.View[1][2] +
+           state.World[3][2] * state.View[2][2] + state.View[3][2];
 }
 
 CKDWORD CKFFEncodeDepthKey(float depth)
@@ -39,9 +37,7 @@ CKDWORD CKFFHashBytes(const void *data, CKDWORD size, CKDWORD hash)
 
 CKDWORD CKFFStaticTextureFlags(CKDWORD flags)
 {
-    return flags & (CKRST_TEXTURE_CUBEMAP |
-                    CKRST_TEXTURE_VOLUMEMAP |
-                    CKRST_TEXTURE_DEPTHSTENCIL);
+    return flags & (CKRST_TEXTURE_CUBEMAP | CKRST_TEXTURE_VOLUMEMAP | CKRST_TEXTURE_DEPTHSTENCIL);
 }
 
 CKDWORD CKFFHashTextureBindingSet(CKDWORD activeTextureCount, const CKFFTextureBinding *textures)
@@ -54,27 +50,23 @@ CKDWORD CKFFHashTextureBindingSet(CKDWORD activeTextureCount, const CKFFTextureB
         hash = CKFFHashBytes(&binding.Texture, sizeof(binding.Texture), hash);
         hash = CKFFHashBytes(&binding.TextureFlags, sizeof(binding.TextureFlags), hash);
         hash = CKFFHashBytes(&binding.Sampler, sizeof(binding.Sampler), hash);
-        hash = CKFFHashBytes(&binding.ShaderState.Bits,
-                             sizeof(binding.ShaderState.Bits), hash);
+        hash = CKFFHashBytes(&binding.ShaderState.Bits, sizeof(binding.ShaderState.Bits), hash);
     }
     return hash;
 }
 
-CKBOOL CKFFRequiresShaderSampling(
-    const CKFFTextureBindingSet &textures)
+CKBOOL CKFFRequiresShaderSampling(const CKFFTextureBindingSet &textures)
 {
     const CKDWORD manualSamplingMask =
-        CKFF_SAMPLER_SHADER_REQUIRES_EXPLICIT_GRADIENT |
-        CKFF_SAMPLER_SHADER_MANUAL_LOD |
-        CKFF_SAMPLER_SHADER_MANUAL_ANISOTROPY |
-        CKFF_SAMPLER_SHADER_MANUAL_BORDER |
+        CKFF_SAMPLER_SHADER_REQUIRES_EXPLICIT_GRADIENT | CKFF_SAMPLER_SHADER_MANUAL_LOD |
+        CKFF_SAMPLER_SHADER_MANUAL_ANISOTROPY | CKFF_SAMPLER_SHADER_MANUAL_BORDER |
         CKFF_SAMPLER_SHADER_MANUAL_DEPTH_COMPARE;
     const CKDWORD bindingCount = textures.ActiveTextureCount < CKFF_MAX_TEXTURE_STAGES
-        ? textures.ActiveTextureCount : CKFF_MAX_TEXTURE_STAGES;
+                                     ? textures.ActiveTextureCount
+                                     : CKFF_MAX_TEXTURE_STAGES;
     for (CKDWORD stage = 0; stage < bindingCount; ++stage) {
         const CKFFTextureBinding &binding = textures.Bindings[stage];
-        if (binding.Texture != 0 &&
-            (binding.ShaderState.Bits & manualSamplingMask) != 0)
+        if (binding.Texture != 0 && (binding.ShaderState.Bits & manualSamplingMask) != 0)
             return TRUE;
     }
     return FALSE;

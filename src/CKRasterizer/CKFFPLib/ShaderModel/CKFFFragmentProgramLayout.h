@@ -16,6 +16,7 @@
 #undef CKFF_FRAGMENT_PROGRAM_GLOBAL_FIELD
 
 enum CKFFFragmentProgramStageField {
+
 #define CKFF_FRAGMENT_PROGRAM_CONST(NAME, value)
 #define CKFF_FRAGMENT_PROGRAM_STAGE_FIELD(NAME, lane, offset, bits) CKFF_FRAGMENT_PROGRAM_STAGE_##NAME,
 #define CKFF_FRAGMENT_PROGRAM_GLOBAL_FIELD(NAME, lane, offset, bits)
@@ -27,6 +28,7 @@ enum CKFFFragmentProgramStageField {
 };
 
 enum CKFFFragmentProgramGlobalField {
+
 #define CKFF_FRAGMENT_PROGRAM_CONST(NAME, value)
 #define CKFF_FRAGMENT_PROGRAM_STAGE_FIELD(NAME, lane, offset, bits)
 #define CKFF_FRAGMENT_PROGRAM_GLOBAL_FIELD(NAME, lane, offset, bits) CKFF_FRAGMENT_PROGRAM_##NAME,
@@ -48,7 +50,9 @@ struct CKFFFragmentProgramFieldDesc {
     CKFFFragmentProgramBitfield Layout; // stage fields: Lane relative to the stage base
 };
 
-inline const CKFFFragmentProgramFieldDesc &CKFFFragmentProgramStageFieldDesc(CKFFFragmentProgramStageField field) {
+inline const CKFFFragmentProgramFieldDesc &CKFFFragmentProgramStageFieldDesc(
+    CKFFFragmentProgramStageField field)
+{
     static const CKFFFragmentProgramFieldDesc table[CKFF_FRAGMENT_PROGRAM_STAGE_FIELD_COUNT] = {
 #define CKFF_FRAGMENT_PROGRAM_CONST(NAME, value)
 #define CKFF_FRAGMENT_PROGRAM_STAGE_FIELD(NAME, lane, offset, bits) {#NAME, {lane, offset, bits}},
@@ -61,7 +65,9 @@ inline const CKFFFragmentProgramFieldDesc &CKFFFragmentProgramStageFieldDesc(CKF
     return table[field];
 }
 
-inline const CKFFFragmentProgramFieldDesc &CKFFFragmentProgramGlobalFieldDesc(CKFFFragmentProgramGlobalField field) {
+inline const CKFFFragmentProgramFieldDesc &CKFFFragmentProgramGlobalFieldDesc(
+    CKFFFragmentProgramGlobalField field)
+{
     static const CKFFFragmentProgramFieldDesc table[CKFF_FRAGMENT_PROGRAM_GLOBAL_FIELD_COUNT] = {
 #define CKFF_FRAGMENT_PROGRAM_CONST(NAME, value)
 #define CKFF_FRAGMENT_PROGRAM_STAGE_FIELD(NAME, lane, offset, bits)
@@ -75,19 +81,25 @@ inline const CKFFFragmentProgramFieldDesc &CKFFFragmentProgramGlobalFieldDesc(CK
 }
 
 // Absolute lane of a stage field.
-inline CKFFFragmentProgramBitfield CKFFFragmentProgramStageFieldLayout(CKDWORD stage, CKFFFragmentProgramStageField field) {
+inline CKFFFragmentProgramBitfield CKFFFragmentProgramStageFieldLayout(CKDWORD stage,
+                                                                       CKFFFragmentProgramStageField field)
+{
     CKFFFragmentProgramBitfield layout = CKFFFragmentProgramStageFieldDesc(field).Layout;
     layout.Lane += CKFF_FRAGMENT_PROGRAM_STAGE_LANE_BASE + stage * CKFF_FRAGMENT_PROGRAM_STAGE_LANE_STRIDE;
     return layout;
 }
 
-inline CKFFFragmentProgramBitfield CKFFFragmentProgramGlobalFieldLayout(CKFFFragmentProgramGlobalField field) {
+inline CKFFFragmentProgramBitfield CKFFFragmentProgramGlobalFieldLayout(
+    CKFFFragmentProgramGlobalField field)
+{
     return CKFFFragmentProgramGlobalFieldDesc(field).Layout;
 }
 
 static_assert(CKFF_FRAGMENT_PROGRAM_LANE_COUNT == CKFF_FRAGMENT_PROGRAM_VEC4_COUNT * 4,
               "fragment program lanes must fill whole vec4 uniforms");
-static_assert(CKFF_FRAGMENT_PROGRAM_STAGE_LANE_BASE + CKFF_FRAGMENT_PROGRAM_STAGE_COUNT * CKFF_FRAGMENT_PROGRAM_STAGE_LANE_STRIDE <= CKFF_FRAGMENT_PROGRAM_GLOBAL_LANE_BASE,
+static_assert(CKFF_FRAGMENT_PROGRAM_STAGE_LANE_BASE +
+                      CKFF_FRAGMENT_PROGRAM_STAGE_COUNT * CKFF_FRAGMENT_PROGRAM_STAGE_LANE_STRIDE <=
+                  CKFF_FRAGMENT_PROGRAM_GLOBAL_LANE_BASE,
               "stage lanes must end before the global lanes");
 static_assert(CKFF_FRAGMENT_PROGRAM_LANE_BITS == 24, "lanes travel as exact fp32 integers below 2^24");
 
