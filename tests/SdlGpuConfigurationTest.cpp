@@ -1,11 +1,12 @@
+#include "XBuffer.h"
+#include "XText.h"
 #include <gtest/gtest.h>
 #include "CKSdlGpuConfiguration.h"
 #include "CKSdlGpuFFJitManifest.h"
 #include "CKRenderDiagnosticsContext.h"
 #include "CKRenderSettings.h"
 #include <SDL3/SDL.h>
-#include <string>
-#include <vector>
+
 
 namespace {
 const char *const Variables[] = {
@@ -18,36 +19,36 @@ struct Settings {
     CKRenderSettingsState State;
     CKRenderDiagnosticsContext Owner;
     void Parse(const char *entries) {
-        const std::string text = std::string("<CK2_3D>\n<SdlGpu>\n") + entries + "\n</SdlGpu>\n</CK2_3D>\n";
+        const XText text = XText("<CK2_3D>\n<SdlGpu>\n") + entries + "\n</SdlGpu>\n</CK2_3D>\n";
         int line = 0;
         XString error;
-        ASSERT_TRUE(State.Configuration.BuildFromMemory(text.c_str(), line, error)) << error.CStr();
+        ASSERT_TRUE(State.Configuration.BuildFromMemory(text.CStr(), line, error)) << error.CStr();
         Owner.Configure(&State);
     }
 };
 
 class SdlGpuConfigurationTest : public ::testing::Test {
-    struct Saved { const char *Name; bool Present; std::string Value; };
-    std::vector<Saved> Previous;
+    struct Saved { const char *Name; bool Present; XText Value; };
+    XBuffer<Saved> Previous;
 protected:
     void SetUp() override {
         CKRenderSettingsClearOverridesForTests();
         for (const char *name : Variables) {
             const char *value = SDL_getenv(name);
-            Previous.push_back({name, value != nullptr, value ? value : ""});
+            Previous.PushBack({name, value != nullptr, value ? value : ""});
             ASSERT_TRUE(SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), name));
         }
     }
     void TearDown() override {
         for (const auto &saved : Previous) {
-            if (saved.Present) SDL_SetEnvironmentVariable(SDL_GetEnvironment(), saved.Name, saved.Value.c_str(), true);
+            if (saved.Present) SDL_SetEnvironmentVariable(SDL_GetEnvironment(), saved.Name, saved.Value.CStr(), true);
             else SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), saved.Name);
         }
         CKRenderSettingsClearOverridesForTests();
     }
     void Env(const char *suffix, const char *value) {
-        const std::string name = std::string("CKRE_SDL_GPU_") + suffix;
-        ASSERT_TRUE(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), name.c_str(), value, true));
+        const XText name = XText("CKRE_SDL_GPU_") + suffix;
+        ASSERT_TRUE(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), name.CStr(), value, true));
     }
 };
 

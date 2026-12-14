@@ -148,7 +148,7 @@ void DrawVertexBuffer(CKVertexBuffer *buffer, RCKRenderContext &context,
 
 VxVector ReadPackedPosition(const FFPRecordingBackend &backend, CKDWORD vertexIndex, CKDWORD nativeStride) {
     VxVector position;
-    const CKBYTE *source = backend.LastBufferUpdateData.data() + vertexIndex * nativeStride;
+    const CKBYTE *source = backend.LastBufferUpdateData.Data() + vertexIndex * nativeStride;
     memcpy(&position, source, sizeof(position));
     return position;
 }
@@ -933,7 +933,7 @@ void RenderTargetPreservesCameraAspectRatio() {
               "render targets must preserve the requested camera ratio like the original engine");
     TestCheck(world.renderContext->Clear(CK_RENDER_CLEARBACK, 0) == CK_OK,
               "engine clear with a letterboxed target");
-    const FFPPassClearRecord &clear = world.rasterizer->PassClears.back();
+    const FFPPassClearRecord &clear = world.rasterizer->PassClears.Back();
     TestCheck(clear.Rect.left == 0 && clear.Rect.top == 0 &&
                   clear.Rect.right == 256 && clear.Rect.bottom == 256,
               "engine Clear must clear the full target, independently of the camera viewport");
@@ -1000,7 +1000,7 @@ void SpriteUsesOraclePointSampling() {
     TestCheck(world.translated.Context->BeginScene(), "begin sprite scene");
     TestCheck(sprite.Draw(world.renderContext) == CK_OK, "draw sprite");
     TestCheck(world.rasterizer->Log.DrawCount == 1, "sprite reaches the backend");
-    TestCheck(!world.rasterizer->Log.TextureBindings.empty(), "sprite binds its texture");
+    TestCheck(!world.rasterizer->Log.TextureBindings.IsEmpty(), "sprite binds its texture");
     const CKSamplerDesc &sampler = world.rasterizer->Log.LastTextureSampler;
     TestCheck(sampler.MinFilter == CKRST_FILTER_NEAREST && sampler.MagFilter == CKRST_FILTER_NEAREST,
               "sprite uses the point min/mag filters recorded on CKDX8Rasterizer");

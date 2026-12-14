@@ -1,7 +1,6 @@
+#include "XText.h"
 #include "ImageIO.h"
-
 #include <string.h>
-
 #include "VxMath.h"
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -47,7 +46,7 @@ uint8_t Expand(uint32_t value, int bits)
 
 } // namespace
 
-bool ConvertVxImageToRgba(const VxImageDescEx &desc, RgbaImage &out, std::string &error)
+bool ConvertVxImageToRgba(const VxImageDescEx &desc, RgbaImage &out, XText &error)
 {
     if (!desc.Image) {
         error = "image has no pixel data";
@@ -94,32 +93,32 @@ bool ConvertVxImageToRgba(const VxImageDescEx &desc, RgbaImage &out, std::string
     return true;
 }
 
-bool WritePng(const std::string &path, const RgbaImage &image, std::string &error)
+bool WritePng(const XText &path, const RgbaImage &image, XText &error)
 {
     if (!image.Valid()) {
         error = "invalid image";
         return false;
     }
-    if (!stbi_write_png(path.c_str(), image.Width, image.Height, 4,
-                        image.Pixels.data(), image.Width * 4)) {
+    if (!stbi_write_png(path.CStr(), image.Width, image.Height, 4,
+                        image.Pixels.Data(), image.Width * 4)) {
         error = "could not write PNG: " + path;
         return false;
     }
     return true;
 }
 
-bool ReadPng(const std::string &path, RgbaImage &image, std::string &error)
+bool ReadPng(const XText &path, RgbaImage &image, XText &error)
 {
     int w = 0, h = 0, channels = 0;
-    unsigned char *pixels = stbi_load(path.c_str(), &w, &h, &channels, 4);
+    unsigned char *pixels = stbi_load(path.CStr(), &w, &h, &channels, 4);
     if (!pixels) {
         const char *reason = stbi_failure_reason();
-        error = std::string("could not read PNG: ") + (reason ? reason : path.c_str());
+        error = XText("could not read PNG: ") + (reason ? reason : path.CStr());
         return false;
     }
     image.Width = (int)w;
     image.Height = (int)h;
-    image.Pixels.assign(pixels, pixels + (size_t)w * h * 4);
+    image.Pixels.Assign(pixels, pixels + (size_t)w * h * 4);
     stbi_image_free(pixels);
     return true;
 }

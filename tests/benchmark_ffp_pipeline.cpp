@@ -1,3 +1,5 @@
+#include "XBuffer.h"
+#include "XText.h"
 #include "FFPBenchmarkWorkload.h"
 #include "CKBenchmarkBackend.h"
 #include "CKFFDrawTypes.h"
@@ -7,9 +9,7 @@
 #include "CKRecordingRasterizer.h"
 #include "FFPRecordingContext.h"
 #include "CKFFTestPipeline.h"
-
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -19,8 +19,7 @@
 #include <iostream>
 #include <memory>
 #include <numeric>
-#include <string>
-#include <vector>
+
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -66,7 +65,7 @@ public:
 };
 
 struct BenchmarkCase {
-    std::string Name;
+    XText Name;
     std::shared_ptr<BenchmarkTask> Task;
     uint64_t DrawsPerIteration = 1;
     uint64_t BytesPerIteration = 0;
@@ -79,7 +78,7 @@ struct BenchmarkCase {
 };
 
 struct CaseResult {
-    std::string Name;
+    XText Name;
     uint64_t Iterations = 0;
     uint64_t DrawsPerSample = 0;
     uint64_t BytesPerSample = 0;
@@ -108,13 +107,13 @@ TimedObservation TimeCase(const BenchmarkCase &test, uint64_t iterations)
             std::chrono::duration<double, std::nano>(end - begin).count()};
 }
 
-double Quantile(const std::vector<double> &sorted, double quantile)
+double Quantile(const XBuffer<double> &sorted, double quantile)
 {
-    if (sorted.empty())
+    if (sorted.IsEmpty())
         return 0.0;
-    const double position = quantile * static_cast<double>(sorted.size() - 1);
+    const double position = quantile * static_cast<double>(sorted.Size() - 1);
     const size_t lower = static_cast<size_t>(position);
-    const size_t upper = (std::min)(lower + 1, sorted.size() - 1);
+    const size_t upper = (std::min)(lower + 1, sorted.Size() - 1);
     const double fraction = position - static_cast<double>(lower);
     return sorted[lower] + (sorted[upper] - sorted[lower]) * fraction;
 }
@@ -128,7 +127,7 @@ uint64_t RoundUp(uint64_t value, uint64_t quantum)
 
 bool ValidateObservation(const BenchmarkCase &test, uint64_t iterations,
                          const Observation &observation,
-                         std::string &error)
+                         XText &error)
 {
     if (!observation.Ok) {
         error = "workload returned failure";
@@ -138,14 +137,14 @@ bool ValidateObservation(const BenchmarkCase &test, uint64_t iterations,
     const uint64_t expectedBytes = iterations * test.BytesPerIteration;
     if (observation.Draws != expectedDraws) {
         error = "draw count mismatch: expected " +
-                std::to_string(expectedDraws) + ", got " +
-                std::to_string(observation.Draws);
+                XNumberText(expectedDraws) + ", got " +
+                XNumberText(observation.Draws);
         return false;
     }
     if (observation.Bytes != expectedBytes) {
         error = "byte count mismatch: expected " +
-                std::to_string(expectedBytes) + ", got " +
-                std::to_string(observation.Bytes);
+                XNumberText(expectedBytes) + ", got " +
+                XNumberText(observation.Bytes);
         return false;
     }
     if (observation.Checksum == 0) {
@@ -157,7 +156,7 @@ bool ValidateObservation(const BenchmarkCase &test, uint64_t iterations,
 
 bool MeasureCase(const BenchmarkCase &test, int sampleCount,
                  double sampleMilliseconds, double warmupMilliseconds,
-                 CaseResult &result, std::string &error)
+                 CaseResult &result, XText &error)
 {
     const auto warmupStart = Clock::now();
     uint64_t warmupIterations = test.IterationQuantum;
@@ -186,10 +185,10 @@ bool MeasureCase(const BenchmarkCase &test, int sampleCount,
                                         scale * 1.05))),
         test.IterationQuantum);
 
-    std::vector<double> nsPerDraw;
-    nsPerDraw.reserve(static_cast<size_t>(sampleCount));
+    XBuffer<double> nsPerDraw;
+    nsPerDraw.Reserve(static_cast<size_t>(sampleCount));
     uint64_t checksum = 0;
-    while (nsPerDraw.size() < static_cast<size_t>(sampleCount)) {
+    while (nsPerDraw.Size() < static_cast<size_t>(sampleCount)) {
         const TimedObservation timed = TimeCase(test, iterations);
         if (!ValidateObservation(test, iterations, timed.Value, error))
             return false;
@@ -198,26 +197,26 @@ bool MeasureCase(const BenchmarkCase &test, int sampleCount,
             iterations = RoundUp(static_cast<uint64_t>(std::ceil(
                 static_cast<double>(iterations) * retryScale * 1.02)),
                 test.IterationQuantum);
-            nsPerDraw.clear();
+            nsPerDraw.Clear();
             checksum = 0;
             continue;
         }
-        if (nsPerDraw.empty())
+        if (nsPerDraw.IsEmpty())
             checksum = timed.Value.Checksum;
         else if (checksum != timed.Value.Checksum) {
             error = "checksum changed between samples";
             return false;
         }
-        nsPerDraw.push_back(timed.ElapsedNs /
+        nsPerDraw.PushBack(timed.ElapsedNs /
                             static_cast<double>(timed.Value.Draws));
     }
 
     std::sort(nsPerDraw.begin(), nsPerDraw.end());
     const double median = Quantile(nsPerDraw, 0.5);
-    std::vector<double> deviations;
-    deviations.reserve(nsPerDraw.size());
+    XBuffer<double> deviations;
+    deviations.Reserve(nsPerDraw.Size());
     for (double sample : nsPerDraw)
-        deviations.push_back(std::abs(sample - median));
+        deviations.PushBack(std::abs(sample - median));
     std::sort(deviations.begin(), deviations.end());
     const double mad = Quantile(deviations, 0.5);
 
@@ -259,7 +258,7 @@ struct CoreFixture {
     const CKFFBenchmark::Workload &Workload;
     CKBenchmarkBackend Backend;
     CKFFTestPipeline Pipeline;
-    std::array<CKDWORD, 4> Textures{{101, 102, 103, 104}};
+    XFixedArray<CKDWORD, 4> Textures{{101, 102, 103, 104}};
     CKDWORD FormatFlags = 0;
     CKDWORD VertexLayout = 0;
     bool Valid = false;
@@ -405,9 +404,9 @@ struct ComponentFixture {
     CKBenchmarkBackend Backend;
     CKFFTestShaderCache ShaderCache;
     CKFFDrawProbes Probes;
-    std::array<CKFFStateStore, 8> States;
-    std::array<CKFFShaderKey, 8> Keys;
-    std::array<CKFFProgramContext, 8> Contexts;
+    XFixedArray<CKFFStateStore, 8> States;
+    XFixedArray<CKFFShaderKey, 8> Keys;
+    XFixedArray<CKFFProgramContext, 8> Contexts;
     CKFFStateStore UniformState;
     CKFFConstantSet ObjectConstants;
     CKFFConstantSet StaticConstants;
@@ -434,7 +433,7 @@ struct ComponentFixture {
         if (!Valid)
             return;
         ShaderTargetFlags = ShaderCache.GetTargetFlags();
-        for (CKDWORD i = 0; i < States.size(); ++i) {
+        for (CKDWORD i = 0; i < States.Size(); ++i) {
             ConfigureState(States[i], Workload, i, 1);
             CKFFPreparedState prepared;
             CKFFStateResolver::BuildPreparedState(
@@ -794,20 +793,20 @@ public:
         dimensions[0] = m_General ? 3 : 2;
         for (uint64_t i = 0; i < count; ++i) {
             CKTransientGeometry::InterleaveVertices(
-                m_Output.data(), CKFFBenchmark::PackedVertexStride,
+                m_Output.Data(), CKFFBenchmark::PackedVertexStride,
                 CKFFBenchmark::VerticesPerDraw, m_FormatFlags,
                 &data, dimensions);
         }
         const uint64_t hash = MixBytes(1469598103934665603ull,
-                                       m_Output.data(), m_Output.size());
-        return {true, count, count * m_Output.size(), hash};
+                                       m_Output.Data(), m_Output.Size());
+        return {true, count, count * m_Output.Size(), hash};
     }
 
 private:
     const CKFFBenchmark::Workload &m_Workload;
     CKDWORD m_FormatFlags;
     bool m_General;
-    std::array<CKBYTE, CKFFBenchmark::VerticesPerDraw *
+    XFixedArray<CKBYTE, CKFFBenchmark::VerticesPerDraw *
                        CKFFBenchmark::PackedVertexStride> m_Output = {};
 };
 
@@ -848,85 +847,85 @@ private:
     bool m_Valid = false;
 };
 
-std::vector<BenchmarkCase> BuildCases(const CKFFBenchmark::Workload &workload)
+XBuffer<BenchmarkCase> BuildCases(const CKFFBenchmark::Workload &workload)
 {
-    std::vector<BenchmarkCase> cases;
-    cases.push_back({"core_vb_steady_44",
+    XBuffer<BenchmarkCase> cases;
+    cases.PushBack({"core_vb_steady_44",
         std::make_shared<CoreBenchmarkTask>(
             workload, CoreCaseKind::VertexBufferSteady),
         CKFFBenchmark::DrawsPerFrame, 0, 1});
-    cases.push_back({"core_vb_material8_44",
+    cases.PushBack({"core_vb_material8_44",
         std::make_shared<CoreBenchmarkTask>(
             workload, CoreCaseKind::VertexBufferMaterial8),
         CKFFBenchmark::DrawsPerFrame, 0, 1});
-    cases.push_back({"core_vb_cpu_indices_44",
+    cases.PushBack({"core_vb_cpu_indices_44",
         std::make_shared<CoreBenchmarkTask>(
             workload, CoreCaseKind::VertexBufferCpuIndices),
         CKFFBenchmark::DrawsPerFrame,
         CKFFBenchmark::CpuIndexBytesPerFrame, 1});
-    cases.push_back({"core_transient_common_44",
+    cases.PushBack({"core_transient_common_44",
         std::make_shared<CoreBenchmarkTask>(
             workload, CoreCaseKind::TransientCommon),
         CKFFBenchmark::DrawsPerFrame,
         CKFFBenchmark::TransientBytesPerFrame, 1});
-    cases.push_back({"core_transient_general_44",
+    cases.PushBack({"core_transient_general_44",
         std::make_shared<CoreBenchmarkTask>(
             workload, CoreCaseKind::TransientGeneral),
         CKFFBenchmark::DrawsPerFrame,
         CKFFBenchmark::TransientBytesPerFrame, 1});
-    cases.push_back({"translated_vbib_material8_44",
+    cases.PushBack({"translated_vbib_material8_44",
         std::make_shared<TranslatedBenchmarkTask>(workload),
         CKFFBenchmark::DrawsPerFrame, 0, 1});
 
     const CKDWORD formatFlags = CKFFVertexLayout::DPFlagsToFormatFlags(
         CKFFBenchmark::VertexFormat, true, true);
     auto components = std::make_shared<ComponentFixture>(workload);
-    cases.push_back({"prepared_state_steady",
+    cases.PushBack({"prepared_state_steady",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::PreparedSteady, formatFlags), 1, 0, 8});
-    cases.push_back({"prepared_state_material8",
+    cases.PushBack({"prepared_state_material8",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::PreparedMaterial8, formatFlags), 1, 0, 8});
-    cases.push_back({"shader_lookup_hit",
+    cases.PushBack({"shader_lookup_hit",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::ShaderHit, formatFlags), 1, 0, 8});
-    cases.push_back({"shader_lookup_material8",
+    cases.PushBack({"shader_lookup_material8",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::ShaderMaterial8, formatFlags), 1, 0, 8});
-    cases.push_back({"uniform_object_change",
+    cases.PushBack({"uniform_object_change",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::UniformObject, formatFlags), 1, 0, 8});
-    cases.push_back({"uniform_static_change",
+    cases.PushBack({"uniform_static_change",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::UniformStatic, formatFlags), 1, 0, 8});
-    cases.push_back({"uniform_full_change",
+    cases.PushBack({"uniform_full_change",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::UniformFull, formatFlags), 1, 0, 8});
-    cases.push_back({"texture_binding_1",
+    cases.PushBack({"texture_binding_1",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::TextureBinding1, formatFlags), 1, 0, 8});
-    cases.push_back({"texture_binding_4",
+    cases.PushBack({"texture_binding_4",
         std::make_shared<ComponentBenchmarkTask>(components,
             ComponentCaseKind::TextureBinding4, formatFlags), 1, 0, 8});
 
-    cases.push_back({"draw_state_cache_hit",
+    cases.PushBack({"draw_state_cache_hit",
         std::make_shared<DrawStateBenchmarkTask>(false), 1, 0, 8});
-    cases.push_back({"draw_state_rebuild",
+    cases.PushBack({"draw_state_rebuild",
         std::make_shared<DrawStateBenchmarkTask>(true), 1, 0, 8});
-    cases.push_back({"interleave_common",
+    cases.PushBack({"interleave_common",
         std::make_shared<InterleaveBenchmarkTask>(workload, formatFlags, false),
         1, CKFFBenchmark::VerticesPerDraw * CKFFBenchmark::PackedVertexStride, 8});
-    cases.push_back({"interleave_general",
+    cases.PushBack({"interleave_general",
         std::make_shared<InterleaveBenchmarkTask>(workload, formatFlags, true),
         1, CKFFBenchmark::VerticesPerDraw * CKFFBenchmark::PackedVertexStride, 8});
-    cases.push_back({"sink_draw_44", std::make_shared<SinkBenchmarkTask>(),
+    cases.PushBack({"sink_draw_44", std::make_shared<SinkBenchmarkTask>(),
                      CKFFBenchmark::DrawsPerFrame, 0, 1});
     return cases;
 }
 
 struct Options {
-    std::string CaseName = "all";
-    std::string Format = "text";
+    XText CaseName = "all";
+    XText Format = "text";
     int Samples = 11;
     double SampleMilliseconds = 250.0;
     double WarmupMilliseconds = 500.0;
@@ -935,27 +934,27 @@ struct Options {
     bool List = false;
 };
 
-bool ParseInteger(const std::string &text, int &value)
+bool ParseInteger(const XText &text, int &value)
 {
     char *end = nullptr;
-    const long parsed = std::strtol(text.c_str(), &end, 10);
+    const long parsed = std::strtol(text.CStr(), &end, 10);
     if (!end || *end != '\0')
         return false;
     value = static_cast<int>(parsed);
     return true;
 }
 
-bool ParseDouble(const std::string &text, double &value)
+bool ParseDouble(const XText &text, double &value)
 {
     char *end = nullptr;
-    value = std::strtod(text.c_str(), &end);
+    value = std::strtod(text.CStr(), &end);
     return end && *end == '\0';
 }
 
-bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
+bool ParseOptions(int argc, char **argv, Options &options, XText &error)
 {
     for (int i = 1; i < argc; ++i) {
-        std::string argument = argv[i];
+        XText argument = argv[i];
         if (argument == "--help" || argument == "-h") {
             options.Help = true;
             continue;
@@ -964,12 +963,12 @@ bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
             options.List = true;
             continue;
         }
-        const size_t equal = argument.find('=');
-        std::string name = equal == std::string::npos
-            ? argument : argument.substr(0, equal);
-        std::string value;
-        if (equal != std::string::npos) {
-            value = argument.substr(equal + 1);
+        const size_t equal = argument.Find('=');
+        XText name = equal == XText::NPos
+            ? argument : argument.Substring(0, equal);
+        XText value;
+        if (equal != XText::NPos) {
+            value = argument.Substring(equal + 1);
         } else {
             if (i + 1 >= argc) {
                 error = "missing value for " + name;
@@ -1019,7 +1018,7 @@ bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
     return true;
 }
 
-bool PinCpu(int cpu, std::string &error)
+bool PinCpu(int cpu, XText &error)
 {
     if (cpu < 0)
         return true;
@@ -1055,7 +1054,7 @@ void PrintHelp()
         << "  --list              list case names\n";
 }
 
-void PrintText(const Options &options, const std::vector<CaseResult> &results)
+void PrintText(const Options &options, const XBuffer<CaseResult> &results)
 {
     std::cout << "CKFFPLib 44-draw CPU benchmark\n"
               << "Release, diagnostics=off, profiling=off, frame-cost=off"
@@ -1097,7 +1096,7 @@ void PrintText(const Options &options, const std::vector<CaseResult> &results)
     std::cout << "\nSynthetic CPU cost only; not Level 1 or displayed FPS.\n";
 }
 
-void PrintJson(const Options &options, const std::vector<CaseResult> &results)
+void PrintJson(const Options &options, const XBuffer<CaseResult> &results)
 {
     std::cout << "{\n  \"schema\": 1,\n"
               << "  \"drawsPerFrame\": " << CKFFBenchmark::DrawsPerFrame << ",\n"
@@ -1106,7 +1105,7 @@ void PrintJson(const Options &options, const std::vector<CaseResult> &results)
               << "  \"cpu\": " << options.Cpu << ",\n"
               << "  \"syntheticOnly\": true,\n"
               << "  \"cases\": [\n";
-    for (size_t i = 0; i < results.size(); ++i) {
+    for (size_t i = 0; i < results.Size(); ++i) {
         const CaseResult &result = results[i];
         const uint64_t bytesPerFrame = result.DrawsPerIteration > 0
             ? result.BytesPerIteration * CKFFBenchmark::DrawsPerFrame /
@@ -1126,7 +1125,7 @@ void PrintJson(const Options &options, const std::vector<CaseResult> &results)
                   << ", \"checksum\": \"0x" << std::hex << result.Checksum
                   << std::dec << "\", \"unstable\": "
                   << (result.Unstable ? "true" : "false") << "}"
-                  << (i + 1 == results.size() ? "\n" : ",\n");
+                  << (i + 1 == results.Size() ? "\n" : ",\n");
     }
     std::cout << "  ]\n}\n";
 }
@@ -1149,7 +1148,7 @@ bool IsReleaseUninstrumented()
 int main(int argc, char **argv)
 {
     Options options;
-    std::string error;
+    XText error;
     if (!ParseOptions(argc, argv, options, error)) {
         std::cerr << "ffp_pipeline_benchmark: " << error << '\n';
         PrintHelp();
@@ -1161,7 +1160,7 @@ int main(int argc, char **argv)
     }
 
     const CKFFBenchmark::Workload workload;
-    std::vector<BenchmarkCase> cases = BuildCases(workload);
+    XBuffer<BenchmarkCase> cases = BuildCases(workload);
     if (options.List) {
         for (const BenchmarkCase &test : cases)
             std::cout << test.Name << '\n';
@@ -1178,7 +1177,7 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    std::vector<CaseResult> results;
+    XBuffer<CaseResult> results;
     for (const BenchmarkCase &test : cases) {
         if (options.CaseName != "all" && options.CaseName != test.Name)
             continue;
@@ -1189,9 +1188,9 @@ int main(int argc, char **argv)
                       << ": " << error << '\n';
             return 4;
         }
-        results.push_back(result);
+        results.PushBack(result);
     }
-    if (results.empty()) {
+    if (results.IsEmpty()) {
         std::cerr << "ffp_pipeline_benchmark: unknown case: "
                   << options.CaseName << '\n';
         return 2;

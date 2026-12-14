@@ -1,3 +1,4 @@
+#include "XText.h"
 #include <gtest/gtest.h>
 #include <cmath>
 #include <cstring>
@@ -73,14 +74,14 @@ protected:
         EXPECT_FLOAT_EQ(expected.z, actual.z); EXPECT_FLOAT_EQ(expected.w, actual.w);
     }
     template<class T> static void Layout(const char *name, const T &value, size_t size, size_t alignment) {
-        RecordProperty((std::string(name) + "_size").c_str(), static_cast<int>(sizeof(T)));
-        RecordProperty((std::string(name) + "_alignment").c_str(), static_cast<int>(alignof(T)));
+        RecordProperty((XText(name) + "_size").CStr(), static_cast<int>(sizeof(T)));
+        RecordProperty((XText(name) + "_alignment").CStr(), static_cast<int>(alignof(T)));
         EXPECT_EQ(size, sizeof(value)); EXPECT_EQ(alignment, alignof(T));
     }
     template<class T, class F> static void Field(const char *name, const T &owner, const F &field, size_t offset) {
         const size_t actual = reinterpret_cast<const char *>(&field) - reinterpret_cast<const char *>(&owner);
-        RecordProperty((std::string(name) + "_offset").c_str(), static_cast<int>(actual));
-        RecordProperty((std::string(name) + "_size").c_str(), static_cast<int>(sizeof(field)));
+        RecordProperty((XText(name) + "_offset").CStr(), static_cast<int>(actual));
+        RecordProperty((XText(name) + "_size").CStr(), static_cast<int>(sizeof(field)));
         EXPECT_EQ(offset, actual);
     }
     static void AddAutoKey(CKAnimController &controller, float time, float value, int index) {

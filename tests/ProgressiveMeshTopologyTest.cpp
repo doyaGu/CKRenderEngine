@@ -1,10 +1,9 @@
+#include "XSortedArray.h"
 #include <gtest/gtest.h>
 #include "CKRenderEngineTypes.h"
-
 #include <cmath>
 #include <initializer_list>
 #include <memory>
-#include <set>
 
 namespace {
 void ExpectVector(const VxVector &value, float x, float y, float z) {
@@ -15,18 +14,18 @@ void ExpectVector(const VxVector &value, float x, float y, float z) {
 
 void ExpectGraph(const PMVertexEx &vertex, std::initializer_list<PMVertexEx *> neighbors,
                  std::initializer_list<PMFace *> faces) {
-    const std::set<PMVertexEx *> expectedNeighbors(neighbors);
-    const std::set<PMFace *> expectedFaces(faces);
-    std::set<PMVertexEx *> actualNeighbors;
-    std::set<PMFace *> actualFaces;
+    const XSortedSet<PMVertexEx *> expectedNeighbors(neighbors);
+    const XSortedSet<PMFace *> expectedFaces(faces);
+    XSortedSet<PMVertexEx *> actualNeighbors;
+    XSortedSet<PMFace *> actualFaces;
     for (int i = 0; i < vertex.neighbors.Size(); ++i)
-        actualNeighbors.insert(vertex.neighbors[i]);
+        actualNeighbors.Insert(vertex.neighbors[i]);
     for (int i = 0; i < vertex.faces.Size(); ++i)
-        actualFaces.insert(vertex.faces[i]);
+        actualFaces.Insert(vertex.faces[i]);
     EXPECT_EQ(expectedNeighbors, actualNeighbors);
     EXPECT_EQ(expectedFaces, actualFaces);
-    EXPECT_EQ(static_cast<int>(expectedNeighbors.size()), vertex.neighbors.Size());
-    EXPECT_EQ(static_cast<int>(expectedFaces.size()), vertex.faces.Size());
+    EXPECT_EQ(static_cast<int>(expectedNeighbors.Size()), vertex.neighbors.Size());
+    EXPECT_EQ(static_cast<int>(expectedFaces.Size()), vertex.faces.Size());
 }
 
 TEST(ProgressiveMeshTopologyTest, VertexInitializationAndNeighborIdentityOperationsRemainIndependent) {

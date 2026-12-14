@@ -4,6 +4,7 @@
 // Test-owned CKRasterizerContext used by white-box and fault-injection tests.
 // It is not linked into a production rasterizer or installed.
 
+#include "XBuffer.h"
 #include "CKRecordingBackend.h"
 #include "CKFFBufferData.h"
 #include "CKFFBufferUseTracker.h"
@@ -13,8 +14,6 @@
 #include "CKRasterizer.h"
 #include "CKFixedFunctionPipeline.h"
 #include "FFPRecordingPresentStage.h"
-
-#include <vector>
 
 class FFPRecordingContext;
 
@@ -147,7 +146,7 @@ private:
         CKDWORD Pitch;
         VX_PIXELFORMAT Format;
         CKBOOL YFlip;
-        std::vector<CKBYTE> Data;
+        XBuffer<CKBYTE> Data;
         CKRecordingReadbackTicket Ticket;
 
         PendingReadback()
@@ -199,7 +198,7 @@ private:
                               const CKWORD *Indices = NULL);
 
     // Readback helpers
-    CKBOOL BuildReadbackImage(const PendingReadback &Readback, VxImageDescEx &Desc, std::vector<CKBYTE> &Pixels) const;
+    CKBOOL BuildReadbackImage(const PendingReadback &Readback, VxImageDescEx &Desc, XBuffer<CKBYTE> &Pixels) const;
     // The swapchain is never read. Capture the current scene/overlay or bound
     // 2D target at the call position; backend tickets retain their own storage.
     CKBOOL CanReadNativeTarget();
@@ -243,7 +242,7 @@ private:
     CKDWORD m_CopyHeight;
 
     // Readback
-    std::vector<PendingReadback *> m_Readbacks;
+    XBuffer<PendingReadback *> m_Readbacks;
 
     // Stats
     CKDWORD m_FrameDrawCalls;

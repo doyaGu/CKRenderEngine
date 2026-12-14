@@ -9,11 +9,11 @@
 // Submit(), and readbacks deliver a zero image. Shader blobs are nominal;
 // program interfaces follow the same validation rules as native backends.
 
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include "CKRasterizerContextData.h"
-
 #include <memory>
-#include <unordered_map>
-#include <vector>
+
 
 struct CKRecordingReadback {
     XArray<CKBYTE> Data;
@@ -142,15 +142,15 @@ public:
     virtual const CKRecordingStats &GetStats() const { return m_Stats; }
 
     // --- Records (this frame; cleared by Present)
-    const std::vector<CKRecordingPass> &GetPasses() const { return m_Passes; }
-    const std::vector<CKRecordingDraw> &GetDraws() const { return m_Draws; }
-    CKDWORD GetCurrentPass() const { return m_Passes.empty() ? 0 : (CKDWORD)m_Passes.size() - 1; }
+    const XBuffer<CKRecordingPass> &GetPasses() const { return m_Passes; }
+    const XBuffer<CKRecordingDraw> &GetDraws() const { return m_Draws; }
+    CKDWORD GetCurrentPass() const { return m_Passes.IsEmpty() ? 0 : (CKDWORD)m_Passes.Size() - 1; }
     CKBOOL IsPassOpen() const { return m_PassOpen; }
     CKDWORD GetFrameNumber() const { return m_FrameNumber; }
     const CKFFPipelineState &GetPipelineState() const { return m_State; }
     CKDWORD GetBoundTexture(CKDWORD Slot) const { return Slot < CKFF_TEXTURE_SLOT_COUNT ? m_Textures[Slot] : 0; }
-    const std::vector<CKBYTE> &GetConstants(CKDWORD Slot) const {
-        static const std::vector<CKBYTE> empty;
+    const XBuffer<CKBYTE> &GetConstants(CKDWORD Slot) const {
+        static const XBuffer<CKBYTE> empty;
         return Slot < CKFF_CONSTANT_SLOT_COUNT ? m_Constants[Slot] : empty;
     }
     const CKRecordingObject *FindObject(CKDWORD Handle) const;
@@ -164,7 +164,7 @@ protected:
     CKRecordingObject *FindObject(CKDWORD Handle);
 
     CKRasterizerDeviceCaps m_Conventions;
-    std::vector<CKRecordingReadbackTicket> m_Readbacks;
+    XBuffer<CKRecordingReadbackTicket> m_Readbacks;
     CKRasterizerDeviceCaps m_Caps;
     CKRecordingStats m_Stats;
     CKBOOL m_Initialized;
@@ -176,20 +176,20 @@ protected:
     CKQWORD m_LastSubmitId;
     CKQWORD m_CompletedSubmitId;
     CKDWORD m_NextHandle;
-    std::unordered_map<CKDWORD, CKRecordingObject> m_Objects;
+    XSortedMap<CKDWORD, CKRecordingObject> m_Objects;
 
     // Frame
     CKBOOL m_PassOpen;
-    std::vector<CKRecordingPass> m_Passes;
-    std::vector<CKRecordingDraw> m_Draws;
+    XBuffer<CKRecordingPass> m_Passes;
+    XBuffer<CKRecordingDraw> m_Draws;
     CKDWORD m_FrameBlits, m_FrameTextureUploads, m_FrameBufferUploads;
     CKFFPipelineState m_State;
     CKDWORD m_Textures[CKFF_TEXTURE_SLOT_COUNT];
     CKSamplerDesc m_Samplers[CKFF_TEXTURE_SLOT_COUNT];
-    std::vector<CKBYTE> m_Constants[CKFF_CONSTANT_SLOT_COUNT];
+    XBuffer<CKBYTE> m_Constants[CKFF_CONSTANT_SLOT_COUNT];
     XString m_Marker;
-    std::vector<std::vector<CKBYTE> > m_TransientVertices;
-    std::vector<std::vector<CKBYTE> > m_TransientIndices;
+    XBuffer<XBuffer<CKBYTE> > m_TransientVertices;
+    XBuffer<XBuffer<CKBYTE> > m_TransientIndices;
 };
 
 #endif // CKRECORDINGBACKEND_H

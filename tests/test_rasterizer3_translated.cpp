@@ -433,8 +433,8 @@ void TestBuffers()
     TestCheck(f.Context->UnlockIndexBuffer(writeOnlyIB),
               "unlock write-only IB subrange");
     CKWORD uploadedIndices[2] = {};
-    if (f.Backend->LastBufferUpdateData.size() == sizeof(uploadedIndices))
-        memcpy(uploadedIndices, f.Backend->LastBufferUpdateData.data(),
+    if (f.Backend->LastBufferUpdateData.Size() == sizeof(uploadedIndices))
+        memcpy(uploadedIndices, f.Backend->LastBufferUpdateData.Data(),
                sizeof(uploadedIndices));
     TestCheck(f.Backend->LastBufferUpdateKind == CKRST_BUFFER_INDEX &&
                   f.Backend->LastUpdatedBuffer == writeOnlyIB &&
@@ -443,7 +443,7 @@ void TestBuffers()
                   f.Backend->LastBufferUpdateOffset == 3 * sizeof(CKWORD) &&
                   f.Backend->LastBufferUpdateSize == 2 * sizeof(CKWORD),
               "write-only IB forwards NOOVERWRITE and uploads only the locked range");
-    TestCheck(f.Backend->LastBufferUpdateData.size() == 2 * sizeof(CKWORD) &&
+    TestCheck(f.Backend->LastBufferUpdateData.Size() == 2 * sizeof(CKWORD) &&
                   uploadedIndices[0] == 5 && uploadedIndices[1] == 7,
               "write-only IB upload starts at returned lock memory");
     TestCheck(f.Context->LockIndexBuffer(
@@ -466,11 +466,11 @@ void TestBufferHazards()
     const CKDWORD ib = MakeIndexBuffer(f, 6);
 
     TestCheck(f.Context->BeginScene(), "begin buffer-hazard scene");
-    const size_t firstDraw = f.Backend->GetDraws().size();
+    const size_t firstDraw = f.Backend->GetDraws().Size();
     TestCheck(f.Context->DrawPrimitiveVBIB(
                   VX_TRIANGLELIST, vb, ib, 0, 4, 0, 6),
               "draw initial buffers");
-    TestCheck(f.Backend->GetDraws().size() == firstDraw + 1,
+    TestCheck(f.Backend->GetDraws().Size() == firstDraw + 1,
               "initial draw recorded");
 
     CKBYTE *tail = static_cast<CKBYTE *>(
@@ -515,7 +515,7 @@ void TestBufferHazards()
     TestCheck(f.Context->DrawPrimitiveVBIB(
                   VX_TRIANGLELIST, vb, ib, 0, 4, 0, 6),
               "draw replaced vertex buffer");
-    TestCheck(f.Backend->GetDraws().size() == firstDraw + 2,
+    TestCheck(f.Backend->GetDraws().Size() == firstDraw + 2,
               "draw after replacement recorded");
     TestCheck(f.Context->EndScene() && f.Context->BackToFront(FALSE),
               "finish buffer-version frame");
@@ -534,10 +534,10 @@ void TestFrameFlowAndDraws()
     Fixture f;
     const CKDWORD vb = MakeVertexBuffer(f, 4);
     const CKDWORD ib = MakeIndexBuffer(f, 6);
-    f.Backend->PassClears.clear();
+    f.Backend->PassClears.Clear();
 
     TestCheck(f.Context->Clear(CKRST_CTXCLEAR_COLOR | CKRST_CTXCLEAR_DEPTH, 0xFF204060, 1.0f, 0, 0, NULL), "Clear");
-    TestCheck(f.Backend->PassClears.size() == 1 && f.Backend->PassClears[0].Color == 0xFF204060, "backend clear recorded");
+    TestCheck(f.Backend->PassClears.Size() == 1 && f.Backend->PassClears[0].Color == 0xFF204060, "backend clear recorded");
     TestCheck(f.Context->BeginScene(), "BeginScene");
     TestCheck(!f.Context->BeginScene(), "nested BeginScene rejected");
     TestCheck(Diag(f.Context, CKRST_DIAG_REJECT_SCENE_STATE) == 1, "REJECT_SCENE_STATE counted");
@@ -560,7 +560,7 @@ void TestFrameFlowAndDraws()
     // Every pass configures its clear (scene passes with flags 0); the
     // stencil clear must be there with its own flags and value.
     bool stencilClearRecorded = false;
-    for (size_t i = 0; i < f.Backend->PassClears.size(); ++i) {
+    for (size_t i = 0; i < f.Backend->PassClears.Size(); ++i) {
         if (f.Backend->PassClears[i].Flags == CKRST_CTXCLEAR_STENCIL && f.Backend->PassClears[i].Stencil == 0x7)
             stencilClearRecorded = true;
     }
@@ -571,16 +571,16 @@ void TestFrameFlowAndDraws()
     TestCheck(f.Backend->Log.DrawPasses[drawsBefore + 1] > firstPass, "later draw lands on a later pass");
 
     CKWORD cpuIndices[6] = {0, 1, 2, 2, 1, 3};
-    const size_t liveObjectsBeforeCpuIndices = f.Backend->LiveHandles.size();
+    const size_t liveObjectsBeforeCpuIndices = f.Backend->LiveHandles.Size();
     const CKDWORD transientIndicesBefore = f.Backend->TransientIndexAllocations;
     TestCheck(f.Context->DrawPrimitiveVB(VX_TRIANGLELIST, vb, 0, 4, cpuIndices, 6), "DrawPrimitiveVB with indices");
     TestCheck(f.Backend->Log.DrawCount == drawsBefore + 3, "third backend draw");
-    TestCheck(f.Backend->LiveHandles.size() == liveObjectsBeforeCpuIndices,
+    TestCheck(f.Backend->LiveHandles.Size() == liveObjectsBeforeCpuIndices,
               "CPU indices do not create a persistent index buffer");
     TestCheck(f.Backend->TransientIndexAllocations == transientIndicesBefore + 1,
               "CPU indices use the transient index storage");
-    TestCheck(f.Backend->Log.LastIndexBytes.size() == sizeof(cpuIndices) &&
-                  memcmp(f.Backend->Log.LastIndexBytes.data(), cpuIndices,
+    TestCheck(f.Backend->Log.LastIndexBytes.Size() == sizeof(cpuIndices) &&
+                  memcmp(f.Backend->Log.LastIndexBytes.Data(), cpuIndices,
                          sizeof(cpuIndices)) == 0,
               "transient indices preserve the caller data");
 
@@ -691,9 +691,9 @@ void TestRenderScaleCoordinates()
     // The fixture window is 64x64: the scene target is 32x32.
     CKRECT clearRect = {8, 8, 40, 24};
     TestCheck(f.Context->Clear(CKRST_CTXCLEAR_COLOR, 0, 1.0f, 0, 1, &clearRect), "clear rect");
-    TestCheck(!f.Backend->PassClears.empty(), "clear recorded");
-    if (!f.Backend->PassClears.empty()) {
-        const CKRECT &r = f.Backend->PassClears.back().Rect;
+    TestCheck(!f.Backend->PassClears.IsEmpty(), "clear recorded");
+    if (!f.Backend->PassClears.IsEmpty()) {
+        const CKRECT &r = f.Backend->PassClears.Back().Rect;
         TestCheck(r.left == 4 && r.top == 4 && r.right == 20 && r.bottom == 12,
                   "clear rectangles are scaled to the scene target");
     }

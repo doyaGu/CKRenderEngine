@@ -1,3 +1,5 @@
+#include "XBuffer.h"
+#include "XText.h"
 #include "CKSdlGpuRasterizerContext.h"
 #include "CKSdlGpuInternal.h"
 #include "CKSdlGpuShaders.h"
@@ -6,11 +8,8 @@
 #include "CKVertexLayoutCache.h"
 #include "support/CKFFTestPipeline.h"
 #include "FFPBenchmarkWorkload.h"
-
 #include <SDL3/SDL.h>
-
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -19,8 +18,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
-#include <string>
-#include <vector>
+
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -65,8 +63,8 @@ enum class CaseKind {
 };
 
 struct Options {
-    std::string CaseName = "all";
-    std::string Format = "text";
+    XText CaseName = "all";
+    XText Format = "text";
     int Samples = 11;
     double SampleMilliseconds = 250.0;
     double WarmupMilliseconds = 500.0;
@@ -76,7 +74,7 @@ struct Options {
 };
 
 struct Sample {
-    std::array<uint64_t, StageCount> Ticks{};
+    XFixedArray<uint64_t, StageCount> Ticks{};
     uint64_t Frames = 0;
     uint64_t Checksum = 1469598103934665603ull;
 };
@@ -89,8 +87,8 @@ struct StageResult {
 };
 
 struct CaseResult {
-    std::string Name;
-    std::array<StageResult, StageCount> Stages;
+    XText Name;
+    XFixedArray<StageResult, StageCount> Stages;
     StageResult ProductionTotal;
     uint64_t FramesPerSample = 0;
     uint64_t PixelChecksum = 0;
@@ -126,7 +124,7 @@ uint64_t Mix(uint64_t hash, uint64_t value)
     return hash;
 }
 
-uint64_t HashBytes(const std::vector<CKBYTE> &bytes)
+uint64_t HashBytes(const XBuffer<CKBYTE> &bytes)
 {
     uint64_t hash = 1469598103934665603ull;
     for (CKBYTE value : bytes)
@@ -134,28 +132,28 @@ uint64_t HashBytes(const std::vector<CKBYTE> &bytes)
     return hash;
 }
 
-double Quantile(const std::vector<double> &sorted, double quantile)
+double Quantile(const XBuffer<double> &sorted, double quantile)
 {
-    if (sorted.empty())
+    if (sorted.IsEmpty())
         return 0.0;
-    const double position = quantile * static_cast<double>(sorted.size() - 1);
+    const double position = quantile * static_cast<double>(sorted.Size() - 1);
     const size_t lower = static_cast<size_t>(position);
-    const size_t upper = (std::min)(lower + 1, sorted.size() - 1);
+    const size_t upper = (std::min)(lower + 1, sorted.Size() - 1);
     const double fraction = position - static_cast<double>(lower);
     return sorted[lower] + (sorted[upper] - sorted[lower]) * fraction;
 }
 
-StageResult Summarize(std::vector<double> values)
+StageResult Summarize(XBuffer<double> values)
 {
     StageResult result;
     std::sort(values.begin(), values.end());
     result.MedianUs = Quantile(values, 0.5);
     result.P10Us = Quantile(values, 0.1);
     result.P90Us = Quantile(values, 0.9);
-    std::vector<double> deviations;
-    deviations.reserve(values.size());
+    XBuffer<double> deviations;
+    deviations.Reserve(values.Size());
     for (double value : values)
-        deviations.push_back(std::abs(value - result.MedianUs));
+        deviations.PushBack(std::abs(value - result.MedianUs));
     std::sort(deviations.begin(), deviations.end());
     const double mad = Quantile(deviations, 0.5);
     result.MadPercent = result.MedianUs > 0.0
@@ -163,10 +161,10 @@ StageResult Summarize(std::vector<double> values)
     return result;
 }
 
-bool ParseInteger(const std::string &text, int &value)
+bool ParseInteger(const XText &text, int &value)
 {
     char *end = nullptr;
-    const long parsed = std::strtol(text.c_str(), &end, 10);
+    const long parsed = std::strtol(text.CStr(), &end, 10);
     if (!end || *end != '\0' || parsed < (std::numeric_limits<int>::min)() ||
         parsed > (std::numeric_limits<int>::max)())
         return false;
@@ -174,17 +172,17 @@ bool ParseInteger(const std::string &text, int &value)
     return true;
 }
 
-bool ParseDouble(const std::string &text, double &value)
+bool ParseDouble(const XText &text, double &value)
 {
     char *end = nullptr;
-    value = std::strtod(text.c_str(), &end);
+    value = std::strtod(text.CStr(), &end);
     return end && *end == '\0' && std::isfinite(value);
 }
 
-bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
+bool ParseOptions(int argc, char **argv, Options &options, XText &error)
 {
     for (int i = 1; i < argc; ++i) {
-        const std::string argument = argv[i];
+        const XText argument = argv[i];
         if (argument == "--visible") {
             options.Visible = true;
             continue;
@@ -193,12 +191,12 @@ bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
             options.Help = true;
             continue;
         }
-        const size_t equal = argument.find('=');
-        const std::string name = equal == std::string::npos
-            ? argument : argument.substr(0, equal);
-        std::string value;
-        if (equal != std::string::npos) {
-            value = argument.substr(equal + 1);
+        const size_t equal = argument.Find('=');
+        const XText name = equal == XText::NPos
+            ? argument : argument.Substring(0, equal);
+        XText value;
+        if (equal != XText::NPos) {
+            value = argument.Substring(equal + 1);
         } else {
             if (i + 1 >= argc) {
                 error = "missing value for " + name;
@@ -250,7 +248,7 @@ bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
     return true;
 }
 
-bool PinCpu(int cpu, std::string &error)
+bool PinCpu(int cpu, XText &error)
 {
     if (cpu < 0)
         return true;
@@ -294,7 +292,7 @@ public:
         Shutdown();
     }
 
-    bool Init(std::string &error)
+    bool Init(XText &error)
     {
         CKRasterizerInitParameters init;
         init.Window = m_Window;
@@ -346,10 +344,10 @@ public:
     }
 
     bool ValidateRenderedOutput(CaseKind kind, uint64_t &checksum,
-                                std::string &error)
+                                XText &error)
     {
-        std::vector<CKBYTE> first;
-        std::vector<CKBYTE> second;
+        XBuffer<CKBYTE> first;
+        XBuffer<CKBYTE> second;
         if (!CaptureRenderedFrame(kind, first, error) ||
             !CaptureRenderedFrame(kind, second, error))
             return false;
@@ -357,13 +355,13 @@ public:
             error = "two deterministic GPU readbacks differ";
             return false;
         }
-        if (first.size() != size_t(kWidth) * kHeight * 4u) {
+        if (first.Size() != size_t(kWidth) * kHeight * 4u) {
             error = "unexpected readback byte count";
             return false;
         }
         const CKDWORD firstPixel = ReadPixel(first, 0);
         bool changed = false;
-        for (size_t offset = 4; offset < first.size(); offset += 4) {
+        for (size_t offset = 4; offset < first.Size(); offset += 4) {
             if (ReadPixel(first, offset) != firstPixel) {
                 changed = true;
                 break;
@@ -378,7 +376,7 @@ public:
     }
 
     bool RunSample(CaseKind kind, uint64_t frames, Sample &sample,
-                   std::string &error)
+                   XText &error)
     {
         sample = Sample();
         for (uint64_t frame = 0; frame < frames; ++frame) {
@@ -396,10 +394,10 @@ public:
     }
 
 private:
-    static CKDWORD ReadPixel(const std::vector<CKBYTE> &bytes, size_t offset)
+    static CKDWORD ReadPixel(const XBuffer<CKBYTE> &bytes, size_t offset)
     {
         CKDWORD pixel = 0;
-        std::memcpy(&pixel, bytes.data() + offset, sizeof(pixel));
+        std::memcpy(&pixel, bytes.Data() + offset, sizeof(pixel));
         return pixel;
     }
 
@@ -414,16 +412,16 @@ private:
         desc.Depth = 1;
         desc.Flags = CKRST_TEXTURE_VALID | CKRST_TEXTURE_RGB |
                      CKRST_TEXTURE_ALPHA;
-        std::array<CKDWORD, 16> pixels;
-        for (size_t texture = 0; texture < m_Textures.size(); ++texture) {
-            for (size_t pixel = 0; pixel < pixels.size(); ++pixel) {
+        XFixedArray<CKDWORD, 16> pixels;
+        for (size_t texture = 0; texture < m_Textures.Size(); ++texture) {
+            for (size_t pixel = 0; pixel < pixels.Size(); ++pixel) {
                 const CKDWORD red = CKDWORD((pixel * 37u + texture * 53u) & 255u);
                 const CKDWORD green = CKDWORD((pixel * 19u + texture * 71u) & 255u);
                 const CKDWORD blue = CKDWORD((pixel * 11u + texture * 29u) & 255u);
                 pixels[pixel] = 0xff000000u | (red << 16) | (green << 8) | blue;
             }
             VxImageDescEx image = desc.Format;
-            image.Image = reinterpret_cast<CKBYTE *>(pixels.data());
+            image.Image = reinterpret_cast<CKBYTE *>(pixels.Data());
             if (m_Backend.CreateTexture(&desc, &image, &m_Textures[texture]) != CK_OK)
                 return false;
         }
@@ -438,31 +436,31 @@ private:
         if (!m_FormatFlags || !m_VertexLayout)
             return false;
 
-        std::array<CKBYTE, CKFFBenchmark::VerticesPerDraw *
+        XFixedArray<CKBYTE, CKFFBenchmark::VerticesPerDraw *
                            CKFFBenchmark::PackedVertexStride> vertices{};
         VxDrawPrimitiveData data = m_Workload.PrimitiveData(false);
         CKBYTE texcoordCounts[CKRST_MAX_STAGES]{};
         texcoordCounts[0] = 2;
         CKTransientGeometry::InterleaveVertices(
-            vertices.data(), CKFFBenchmark::PackedVertexStride,
+            vertices.Data(), CKFFBenchmark::PackedVertexStride,
             CKFFBenchmark::VerticesPerDraw, m_FormatFlags, &data,
             texcoordCounts);
 
         CKBufferDesc vertexDesc;
         vertexDesc.Kind = CKRST_BUFFER_VERTEX;
-        vertexDesc.Size = static_cast<CKDWORD>(vertices.size());
+        vertexDesc.Size = static_cast<CKDWORD>(vertices.Size());
         vertexDesc.Stride = CKFFBenchmark::PackedVertexStride;
         vertexDesc.Layout = m_VertexLayout;
-        vertexDesc.InitialData = vertices.data();
+        vertexDesc.InitialData = vertices.Data();
         if (m_Backend.CreateBuffer(&vertexDesc, &m_VertexBuffer) != CK_OK)
             return false;
 
         CKBufferDesc indexDesc;
         indexDesc.Kind = CKRST_BUFFER_INDEX;
         indexDesc.Size = static_cast<CKDWORD>(
-            m_Workload.Indices.size() * sizeof(CKWORD));
+            m_Workload.Indices.Size() * sizeof(CKWORD));
         indexDesc.Index32 = FALSE;
-        indexDesc.InitialData = m_Workload.Indices.data();
+        indexDesc.InitialData = m_Workload.Indices.Data();
         return m_Backend.CreateBuffer(&indexDesc, &m_IndexBuffer) == CK_OK;
     }
 
@@ -493,8 +491,8 @@ private:
         return m_Workload.RunCoreTransientFrame(m_Pipeline, false);
     }
 
-    bool CaptureRenderedFrame(CaseKind kind, std::vector<CKBYTE> &output,
-                              std::string &error)
+    bool CaptureRenderedFrame(CaseKind kind, XBuffer<CKBYTE> &output,
+                              XText &error)
     {
         if (!BeginBenchmarkPass() ||
             !RecordDraws(kind) ||
@@ -526,11 +524,11 @@ private:
         }
         m_LastSubmission = number;
         const XArray<CKBYTE> &data = m_Backend.GetReadbackData(ticket);
-        output.assign(data.Begin(), data.End());
+        output.Assign(data.Begin(), data.End());
         return true;
     }
 
-    bool RunPresentOnlyFrame(Sample &sample, std::string &error)
+    bool RunPresentOnlyFrame(Sample &sample, XText &error)
     {
         const uint64_t start = Counter();
         const uint64_t afterBegin = start;
@@ -558,7 +556,7 @@ private:
         return true;
     }
 
-    bool RunDrawFrame(Sample &sample, CaseKind kind, std::string &error)
+    bool RunDrawFrame(Sample &sample, CaseKind kind, XText &error)
     {
         const uint64_t start = Counter();
         if (!BeginBenchmarkPass()) {
@@ -606,7 +604,7 @@ private:
     }
 
     bool ValidateFrame(CKDWORD number, CKDWORD draws, CKDWORD passes,
-                       CKDWORD blits, std::string &error)
+                       CKDWORD blits, XText &error)
     {
         const CKSdlGpuSubmissionStats &stats = m_Backend.GetSubmissionStats();
         if (number != m_LastSubmission + 1 || stats.Frames != number ||
@@ -639,7 +637,7 @@ private:
         ++sample.Frames;
     }
 
-    static bool PumpEvents(std::string &error)
+    static bool PumpEvents(XText &error)
     {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -677,7 +675,7 @@ private:
     CKSdlGpuPresentStage m_Present;
     CKFFShaderSet m_Shaders;
     CKFFBenchmark::Workload m_Workload;
-    std::array<CKDWORD, 4> m_Textures{};
+    XFixedArray<CKDWORD, 4> m_Textures{};
     CKDWORD m_FormatFlags = 0;
     CKDWORD m_VertexLayout = 0;
     CKDWORD m_VertexBuffer = 0;
@@ -695,7 +693,7 @@ uint64_t ProductionTicks(const Sample &sample)
 }
 
 bool MeasureCase(SDL_Window *window, CaseKind kind, const Options &options,
-                 CaseResult &result, std::string &error)
+                 CaseResult &result, XText &error)
 {
     BenchmarkFixture fixture(window);
     if (!fixture.Init(error))
@@ -725,8 +723,8 @@ bool MeasureCase(SDL_Window *window, CaseKind kind, const Options &options,
     uint64_t framesPerSample = (std::max<uint64_t>)(
         1, static_cast<uint64_t>(std::ceil(targetTicks / ticksPerFrame * 1.03)));
 
-    std::array<std::vector<double>, StageCount> stageValues;
-    std::vector<double> totalValues;
+    XFixedArray<XBuffer<double>, StageCount> stageValues;
+    XBuffer<double> totalValues;
     uint64_t expectedChecksum = 0;
     int sampleIndex = 0;
     while (sampleIndex < options.Samples) {
@@ -744,9 +742,9 @@ bool MeasureCase(SDL_Window *window, CaseKind kind, const Options &options,
                 framesPerSample + 1,
                 static_cast<uint64_t>(std::ceil(
                     static_cast<double>(framesPerSample) * scale * 1.03)));
-            for (std::vector<double> &values : stageValues)
-                values.clear();
-            totalValues.clear();
+            for (XBuffer<double> &values : stageValues)
+                values.Clear();
+            totalValues.Clear();
             expectedChecksum = 0;
             sampleIndex = 0;
             continue;
@@ -762,11 +760,11 @@ bool MeasureCase(SDL_Window *window, CaseKind kind, const Options &options,
             const double us = static_cast<double>(sample.Ticks[stage]) *
                               1000000.0 / frequency /
                               static_cast<double>(sample.Frames);
-            stageValues[stage].push_back(us);
+            stageValues[stage].PushBack(us);
             if (stage < StageCollectProbe)
                 totalUs += us;
         }
-        totalValues.push_back(totalUs);
+        totalValues.PushBack(totalUs);
         ++sampleIndex;
     }
 
@@ -794,7 +792,7 @@ bool MeasureCase(SDL_Window *window, CaseKind kind, const Options &options,
     return true;
 }
 
-void PrintText(const Options &options, const std::vector<CaseResult> &results)
+void PrintText(const Options &options, const XBuffer<CaseResult> &results)
 {
     std::cout << "SDL_gpu production-path CPU benchmark\n"
               << "Release, diagnostics=off, profiling=off, frame-cost=off"
@@ -833,12 +831,12 @@ void PrintText(const Options &options, const std::vector<CaseResult> &results)
     }
 }
 
-void PrintJson(const Options &options, const std::vector<CaseResult> &results)
+void PrintJson(const Options &options, const XBuffer<CaseResult> &results)
 {
     std::cout << "{\"benchmark\":\"sdl_gpu_pipeline\",\"samples\":"
               << options.Samples << ",\"sample_ms\":"
               << options.SampleMilliseconds << ",\"cases\":[";
-    for (size_t index = 0; index < results.size(); ++index) {
+    for (size_t index = 0; index < results.Size(); ++index) {
         if (index)
             std::cout << ',';
         const CaseResult &result = results[index];
@@ -866,7 +864,7 @@ void PrintJson(const Options &options, const std::vector<CaseResult> &results)
     std::cout << "]}\n";
 }
 
-bool BenchmarkBuildIsValid(std::string &error)
+bool BenchmarkBuildIsValid(XText &error)
 {
 #if !defined(CKRE_BENCHMARK_RELEASE) || !CKRE_BENCHMARK_RELEASE
     error = "formal timing requires a Release build";
@@ -886,9 +884,9 @@ bool BenchmarkBuildIsValid(std::string &error)
 int main(int argc, char **argv)
 {
     Options options;
-    std::string error;
+    XText error;
     if (!ParseOptions(argc, argv, options, error)) {
-        std::fprintf(stderr, "%s\n", error.c_str());
+        std::fprintf(stderr, "%s\n", error.CStr());
         return 2;
     }
     if (options.Help) {
@@ -900,7 +898,7 @@ int main(int argc, char **argv)
         return 2;
     }
     if (!BenchmarkBuildIsValid(error) || !PinCpu(options.Cpu, error)) {
-        std::fprintf(stderr, "%s\n", error.c_str());
+        std::fprintf(stderr, "%s\n", error.CStr());
         return 2;
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -920,60 +918,60 @@ int main(int argc, char **argv)
     SDL_RaiseWindow(window);
     SDL_SyncWindow(window);
 
-    std::vector<CaseResult> results;
+    XBuffer<CaseResult> results;
     if (options.CaseName == "all" || options.CaseName == "present_only") {
         CaseResult result;
         if (!MeasureCase(window, CaseKind::PresentOnly, options, result, error)) {
-            std::fprintf(stderr, "present_only: %s\n", error.c_str());
+            std::fprintf(stderr, "present_only: %s\n", error.CStr());
             SDL_DestroyWindow(window);
             SDL_Quit();
             return 4;
         }
-        results.push_back(result);
+        results.PushBack(result);
     }
     if (options.CaseName == "all" || options.CaseName == "transient_44") {
         CaseResult result;
         if (!MeasureCase(window, CaseKind::Transient44, options, result, error)) {
-            std::fprintf(stderr, "transient_44: %s\n", error.c_str());
+            std::fprintf(stderr, "transient_44: %s\n", error.CStr());
             SDL_DestroyWindow(window);
             SDL_Quit();
             return 4;
         }
-        results.push_back(result);
+        results.PushBack(result);
     }
     if (options.CaseName == "all" ||
         options.CaseName == "transient_material8_44") {
         CaseResult result;
         if (!MeasureCase(window, CaseKind::TransientMaterial8,
                          options, result, error)) {
-            std::fprintf(stderr, "transient_material8_44: %s\n", error.c_str());
+            std::fprintf(stderr, "transient_material8_44: %s\n", error.CStr());
             SDL_DestroyWindow(window);
             SDL_Quit();
             return 4;
         }
-        results.push_back(result);
+        results.PushBack(result);
     }
     if (options.CaseName == "all" || options.CaseName == "vb_steady_44") {
         CaseResult result;
         if (!MeasureCase(window, CaseKind::VertexBufferSteady,
                          options, result, error)) {
-            std::fprintf(stderr, "vb_steady_44: %s\n", error.c_str());
+            std::fprintf(stderr, "vb_steady_44: %s\n", error.CStr());
             SDL_DestroyWindow(window);
             SDL_Quit();
             return 4;
         }
-        results.push_back(result);
+        results.PushBack(result);
     }
     if (options.CaseName == "all" || options.CaseName == "vb_material8_44") {
         CaseResult result;
         if (!MeasureCase(window, CaseKind::VertexBufferMaterial8,
                          options, result, error)) {
-            std::fprintf(stderr, "vb_material8_44: %s\n", error.c_str());
+            std::fprintf(stderr, "vb_material8_44: %s\n", error.CStr());
             SDL_DestroyWindow(window);
             SDL_Quit();
             return 4;
         }
-        results.push_back(result);
+        results.PushBack(result);
     }
 
     if (options.Format == "json")

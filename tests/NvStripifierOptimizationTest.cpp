@@ -1,11 +1,10 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include <gtest/gtest.h>
 #include "XArray.h"
 #include "CKTypes.h"
 #include "VertexCache.h"
 #include "NvStripifier.h"
-
-#include <array>
-#include <map>
 
 namespace {
 // Explicit template instantiation permits taking private member addresses.
@@ -26,8 +25,8 @@ NV_HELPER(CalcNumHitsStrip, float, (VertexCache *, NvStripInfo *));
 NV_HELPER(UpdateCacheFace, void, (VertexCache *, NvFaceInfo *));
 NV_HELPER(UpdateCacheStrip, void, (VertexCache *, NvStripInfo *));
 #undef NV_HELPER
-typedef std::array<int, 3> Triangle;
-typedef std::map<Triangle, int> TriangleCounts;
+typedef XFixedArray<int, 3> Triangle;
+typedef XSortedMap<Triangle, int> TriangleCounts;
 
 Triangle Canonical(int a, int b, int c) {
     const Triangle rotations[3] = {{{a, b, c}}, {{b, c, a}}, {{c, a, b}}};

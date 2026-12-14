@@ -1,5 +1,5 @@
+#include "XText.h"
 #include <gtest/gtest.h>
-#include <string>
 #include "CKAll.h"
 #include "RCKCurve.h"
 #include "RCKCurvePoint.h"
@@ -86,8 +86,8 @@ TEST_F(CurveMeshTest, CreateLineMeshUsesCurveNameAndRegistersGeneratedResource) 
 }
 TEST_F(CurveMeshTest, UnnamedAndLongNamedMeshesUseSafeCompleteNames) {
     MeshCurve unnamed(Context); ASSERT_EQ(CK_OK, unnamed.CreateLineMesh()); EXPECT_STREQ("LineMesh", unnamed.GetCurrentMesh()->GetName());
-    std::string name(400, 'c'); MeshCurve named(Context, const_cast<CKSTRING>(name.c_str()));
-    ASSERT_EQ(CK_OK, named.CreateLineMesh()); EXPECT_STREQ((name + "LineMesh").c_str(), named.GetCurrentMesh()->GetName());
+    XText name(400, 'c'); MeshCurve named(Context, const_cast<CKSTRING>(name.CStr()));
+    ASSERT_EQ(CK_OK, named.CreateLineMesh()); EXPECT_STREQ((name + "LineMesh").CStr(), named.GetCurrentMesh()->GetName());
 }
 TEST_F(CurveMeshTest, GeneratedMeshMatchesDynamicStatusOfItsCurve) {
     MeshCurve ordinary(Context), dynamic(Context); dynamic.ModifyObjectFlags(CK_OBJECT_DYNAMIC, 0);

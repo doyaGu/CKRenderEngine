@@ -1,3 +1,5 @@
+#include "XBuffer.h"
+#include "XText.h"
 #include "ImageIO.h"
 #include "SpriteTextFixture.h"
 #include <cstdio>
@@ -5,11 +7,11 @@
 #include <fstream>
 #include <iostream>
 
-static int CheckSpritesTextReference(const std::string &frames)
+static int CheckSpritesTextReference(const XText &frames)
 {
     using namespace SpriteTextFixture;
     RgbaImage dx8;
-    std::string error;
+    XText error;
     if (!ReadPng(frames + "/oracle/sprites_text.png", dx8, error) ||
         dx8.Width != 640 || dx8.Height != 480 || !CaptionFits(dx8)) {
         std::cerr << "Missing, empty or clipped DX8 caption: " << error << '\n';
@@ -17,16 +19,16 @@ static int CheckSpritesTextReference(const std::string &frames)
     }
     // The DX8 sprite uses a transparent black color key and point sampling.
     // Verify that the input is a glyph layer paired with this exact capture.
-    std::ifstream input(frames + "/../inputs/sprites_text.bgra", std::ios::binary);
-    std::vector<uint8_t> pixels(SurfaceBytes);
-    if (!input.read(reinterpret_cast<char *>(pixels.data()), SurfaceBytes) || input.peek() != EOF) {
+    std::ifstream input((frames + "/../inputs/sprites_text.bgra").CStr(), std::ios::binary);
+    XBuffer<uint8_t> pixels(SurfaceBytes);
+    if (!input.read(reinterpret_cast<char *>(pixels.Data()), SurfaceBytes) || input.peek() != EOF) {
         std::cerr << "Expected a 400x48 BGRA sprite text surface\n";
         return 1;
     }
     const int top = dx8.Height - BottomOffset;
     for (int y = 0; y < Height; ++y) {
         for (int x = 0; x < Width; ++x) {
-            const auto *bgra = pixels.data() + y * RowBytes + x * 4;
+            const auto *bgra = pixels.Data() + y * RowBytes + x * 4;
             const auto *rgb = dx8.Row(top + y) + (Left + x) * 4;
             const bool ink = bgra[3] == 255 && bgra[2] == rgb[0] && bgra[1] == rgb[1] && bgra[0] == rgb[2];
             const bool clear = !(bgra[0] | bgra[1] | bgra[2] | bgra[3]) &&
@@ -70,14 +72,14 @@ static int CheckSpritesTextReference(const std::string &frames)
 
 int main(int argc, char **argv)
 {
-    if (argc == 3 && std::string(argv[1]) == "--sprites-text")
+    if (argc == 3 && XText(argv[1]) == "--sprites-text")
         return CheckSpritesTextReference(argv[2]);
     const char *path = "scene_capture_image_roundtrip.png";
     RgbaImage original, decoded;
     original.Allocate(7, 5);
-    for (size_t i = 0; i < original.Pixels.size(); ++i)
+    for (size_t i = 0; i < original.Pixels.Size(); ++i)
         original.Pixels[i] = static_cast<uint8_t>((i * 37) & 255);
-    std::string error;
+    XText error;
     const bool roundtrip = WritePng(path, original, error) && ReadPng(path, decoded, error) &&
         original.Width == decoded.Width && original.Height == decoded.Height && original.Pixels == decoded.Pixels;
     std::remove(path);

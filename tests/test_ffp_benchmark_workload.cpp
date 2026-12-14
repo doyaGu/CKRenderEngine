@@ -1,13 +1,11 @@
+#include "XBuffer.h"
 #include "FFPBenchmarkWorkload.h"
 #include "FFPRecordingHarness.h"
 #include "CKFFTestPipeline.h"
 #include "TestTriangleMultiset.h"
-
-#include <array>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
-#include <vector>
 
 namespace {
 
@@ -27,9 +25,9 @@ uint64_t MixBytes(uint64_t hash, const void *data, size_t size)
 }
 
 CKDWORD TextureOrdinal(CKDWORD handle,
-                       const std::array<CKDWORD, 4> &textures)
+                       const XFixedArray<CKDWORD, 4> &textures)
 {
-    for (CKDWORD i = 0; i < textures.size(); ++i) {
+    for (CKDWORD i = 0; i < textures.Size(); ++i) {
         if (textures[i] == handle)
             return i + 1;
     }
@@ -53,11 +51,11 @@ CKSamplerDesc ExpectedSampler(const CKFFBenchmark::MaterialProfile &profile)
 }
 
 using DrawFingerprint =
-    std::array<uint64_t, 11 + CKFF_CONSTANT_SLOT_COUNT>;
+    XFixedArray<uint64_t, 11 + CKFF_CONSTANT_SLOT_COUNT>;
 
 DrawFingerprint NormalizedDrawFingerprint(
     const FFPRecordingBackend &backend,
-    const std::array<CKDWORD, 4> &textures)
+    const XFixedArray<CKDWORD, 4> &textures)
 {
     const FFPBackendLog &log = backend.Log;
     DrawFingerprint fingerprint{};
@@ -77,14 +75,14 @@ DrawFingerprint NormalizedDrawFingerprint(
     fingerprint[10] = log.LastProgram != 0;
     for (CKDWORD block = 0; block < CKFF_CONSTANT_SLOT_COUNT; ++block) {
         const CKDWORD uniform = backend.GetBlockUniformForTests(block);
-        const auto found = log.FloatUniforms.find(uniform);
+        const auto found = log.FloatUniforms.Find(uniform);
         if (found == log.FloatUniforms.end()) {
             continue;
         }
-        uint64_t hash = Mix(1469598103934665603ull, found->second.size());
+        uint64_t hash = Mix(1469598103934665603ull, found->second.Size());
         fingerprint[11 + block] = MixBytes(
-            hash, found->second.data(),
-            found->second.size() * sizeof(float));
+            hash, found->second.Data(),
+            found->second.Size() * sizeof(float));
     }
     return fingerprint;
 }
@@ -93,7 +91,7 @@ struct RecordingCoreFixture {
     FFPRecordingDriver Driver;
     FFPRecordingBackend Backend;
     CKFFTestPipeline Pipeline;
-    std::array<CKDWORD, 4> Textures{{101, 102, 103, 104}};
+    XFixedArray<CKDWORD, 4> Textures{{101, 102, 103, 104}};
     CKDWORD FormatFlags = 0;
     CKDWORD VertexLayout = 0;
 
@@ -116,12 +114,12 @@ struct RecordingCoreFixture {
 
 struct FingerprintObserver {
     const FFPRecordingBackend &Backend;
-    const std::array<CKDWORD, 4> &Textures;
-    std::vector<DrawFingerprint> &Digests;
+    const XFixedArray<CKDWORD, 4> &Textures;
+    XBuffer<DrawFingerprint> &Digests;
 
     void operator()(CKDWORD) const
     {
-        Digests.push_back(NormalizedDrawFingerprint(Backend, Textures));
+        Digests.PushBack(NormalizedDrawFingerprint(Backend, Textures));
     }
 };
 
@@ -149,7 +147,7 @@ void CoreVertexBufferWorkloadsSubmitExactly44Draws()
               "material-cycle 44-draw workload must complete");
     TestCheck(cycling.Backend.Log.DrawCount == CKFFBenchmark::DrawsPerFrame &&
                   cycling.Backend.Log.DiscardCount == 0 &&
-                  cycling.Backend.Log.TextureBindings.size() == CKFFBenchmark::DrawsPerFrame,
+                  cycling.Backend.Log.TextureBindings.Size() == CKFFBenchmark::DrawsPerFrame,
               "material-cycle workload must bind one texture for every draw");
     for (CKDWORD draw = 0; draw < CKFFBenchmark::DrawsPerFrame; ++draw) {
         const CKSamplerDesc expected = ExpectedSampler(
@@ -176,9 +174,9 @@ void TransientWorkloadsKeepTheirShapeAndPacking()
                   common.Backend.Log.DiscardCount == 0 &&
                   common.Backend.TransientVertexAllocations == CKFFBenchmark::DrawsPerFrame &&
                   common.Backend.TransientIndexAllocations == CKFFBenchmark::DrawsPerFrame &&
-                  common.Backend.Log.LastVertexBytes.size() ==
+                  common.Backend.Log.LastVertexBytes.Size() ==
                       CKFFBenchmark::VerticesPerDraw * CKFFBenchmark::PackedVertexStride &&
-                  common.Backend.Log.LastIndexBytes.size() ==
+                  common.Backend.Log.LastIndexBytes.Size() ==
                       CKFFBenchmark::IndicesPerDraw * sizeof(CKWORD),
               "common transient workload must retain the 45,936-byte frame shape");
 
@@ -191,16 +189,16 @@ void TransientWorkloadsKeepTheirShapeAndPacking()
                   general.Backend.Log.DiscardCount == 0 &&
                   general.Backend.TransientVertexAllocations == CKFFBenchmark::DrawsPerFrame &&
                   general.Backend.TransientIndexAllocations == CKFFBenchmark::DrawsPerFrame &&
-                  general.Backend.Log.LastVertexBytes.size() ==
+                  general.Backend.Log.LastVertexBytes.Size() ==
                       CKFFBenchmark::VerticesPerDraw * CKFFBenchmark::PackedVertexStride &&
                   general.Backend.Log.LastIndexBytes == common.Backend.Log.LastIndexBytes,
               "general transient workload must keep identical draw and index shape");
 
     float commonZ = -1.0f;
     float generalZ = -1.0f;
-    std::memcpy(&commonZ, common.Backend.Log.LastVertexBytes.data() + 32,
+    std::memcpy(&commonZ, common.Backend.Log.LastVertexBytes.Data() + 32,
                 sizeof(commonZ));
-    std::memcpy(&generalZ, general.Backend.Log.LastVertexBytes.data() + 32,
+    std::memcpy(&generalZ, general.Backend.Log.LastVertexBytes.Data() + 32,
                 sizeof(generalZ));
     TestCheck(commonZ == 0.0f && generalZ == workload.Texcoords3[0][2],
               "UV2 and UV3 cases must exercise common and general interleave semantics");
@@ -212,8 +210,8 @@ void DirectAndTranslatedMaterialFramesAreEquivalent()
 
     RecordingCoreFixture direct;
     workload.ConfigureCore(direct.Pipeline, direct.Textures);
-    std::vector<DrawFingerprint> directDigests;
-    directDigests.reserve(CKFFBenchmark::DrawsPerFrame);
+    XBuffer<DrawFingerprint> directDigests;
+    directDigests.Reserve(CKFFBenchmark::DrawsPerFrame);
     const FingerprintObserver recordDirect{
         direct.Backend, direct.Textures, directDigests};
     TestCheck(workload.RunCoreVertexBufferFrame(
@@ -228,17 +226,17 @@ void DirectAndTranslatedMaterialFramesAreEquivalent()
     TestCheck(workload.CreatePublicResources(*world.Context, resources),
               "recording benchmark workload resources");
     workload.ConfigurePublic(*world.Context, resources);
-    std::vector<DrawFingerprint> translatedDigests;
-    translatedDigests.reserve(CKFFBenchmark::DrawsPerFrame);
+    XBuffer<DrawFingerprint> translatedDigests;
+    translatedDigests.Reserve(CKFFBenchmark::DrawsPerFrame);
     const FingerprintObserver recordTranslated{
         *world.Backend, resources.Textures, translatedDigests};
     TestCheck(workload.RunTranslatedVertexBufferFrame(
                   *world.Context, resources, recordTranslated),
               "recording material frame must complete");
 
-    if (directDigests.size() == translatedDigests.size()) {
-        for (size_t draw = 0; draw < directDigests.size(); ++draw) {
-            for (size_t field = 0; field < directDigests[draw].size(); ++field) {
+    if (directDigests.Size() == translatedDigests.Size()) {
+        for (size_t draw = 0; draw < directDigests.Size(); ++draw) {
+            for (size_t field = 0; field < directDigests[draw].Size(); ++field) {
                 if (directDigests[draw][field] !=
                     translatedDigests[draw][field]) {
                     std::cout << "draw " << draw << ", normalized field "
@@ -250,8 +248,8 @@ void DirectAndTranslatedMaterialFramesAreEquivalent()
             }
         }
     }
-    TestCheck(directDigests.size() == CKFFBenchmark::DrawsPerFrame &&
-                  translatedDigests.size() == CKFFBenchmark::DrawsPerFrame &&
+    TestCheck(directDigests.Size() == CKFFBenchmark::DrawsPerFrame &&
+                  translatedDigests.Size() == CKFFBenchmark::DrawsPerFrame &&
                   directDigests == translatedDigests,
               "direct and public recording paths must emit equivalent normalized draws");
     // FFPRecordingBackend has no native PresentTexture implementation, so

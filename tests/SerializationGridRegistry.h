@@ -1,8 +1,9 @@
 #pragma once
 
-#include <string>
-#include <vector>
 
+
+#include "XBuffer.h"
+#include "XText.h"
 #include "CKContext.h"
 #include "CKGridManager.h"
 
@@ -18,13 +19,13 @@ public:
         context->RegisterNewManager(this);
     }
     int GetTypeFromName(CKSTRING name) override {
-        for (size_t i = 1; i < types.size(); ++i)
+        for (size_t i = 1; i < types.Size(); ++i)
             if (types[i].name == (name ? name : "")) return static_cast<int>(i);
         return 0;
     }
-    CKSTRING GetTypeName(int type) override { return types.at(type).name.data(); }
+    CKSTRING GetTypeName(int type) override { return types.At(type).name.Data(); }
     CKERROR SetTypeName(int type, CKSTRING name) override {
-        types.at(type).name = name ? name : "";
+        types.At(type).name = name ? name : "";
         return CK_OK;
     }
     int RegisterType(CKSTRING name) override {
@@ -32,15 +33,15 @@ public:
         if (existing) return existing;
         Type type;
         type.name = name ? name : "";
-        types.push_back(type);
-        return static_cast<int>(types.size() - 1);
+        types.PushBack(type);
+        return static_cast<int>(types.Size() - 1);
     }
     int UnRegisterType(CKSTRING) override { return 0; }
-    CKERROR SetAssociatedParam(int type, CKGUID guid) override { types.at(type).parameter = guid; return CK_OK; }
-    CKGUID GetAssociatedParam(int type) override { return types.at(type).parameter; }
-    CKERROR SetAssociatedColor(int type, VxColor *value) override { types.at(type).color = *value; return CK_OK; }
-    CKERROR GetAssociatedColor(int type, VxColor *value) override { *value = types.at(type).color; return CK_OK; }
-    int GetLayerTypeCount() override { return static_cast<int>(types.size()); }
+    CKERROR SetAssociatedParam(int type, CKGUID guid) override { types.At(type).parameter = guid; return CK_OK; }
+    CKGUID GetAssociatedParam(int type) override { return types.At(type).parameter; }
+    CKERROR SetAssociatedColor(int type, VxColor *value) override { types.At(type).color = *value; return CK_OK; }
+    CKERROR GetAssociatedColor(int type, VxColor *value) override { *value = types.At(type).color; return CK_OK; }
+    int GetLayerTypeCount() override { return static_cast<int>(types.Size()); }
     int GetClassificationFromName(CKSTRING) override { return 0; }
     CKSTRING GetClassificationName(int) override { return nullptr; }
     int RegisterClassification(CKSTRING) override { return 0; }
@@ -58,8 +59,8 @@ public:
     CKERROR PostClearAll() override { return CK_OK; }
     CKERROR PostLoad() override { return CK_OK; }
     CKERROR PreSave() override {
-        remap.assign(types.size(), 0);
-        m_Remap = remap.data();
+        remap.Assign(types.Size(), 0);
+        m_Remap = remap.Data();
         m_RemapCount = 1;
         return CK_OK;
     }
@@ -73,11 +74,11 @@ public:
 
 private:
     struct Type {
-        std::string name;
+        XText name;
         CKGUID parameter = CKGUID(0, 0);
         VxColor color = VxColor(0.0f, 0.0f, 0.0f, 0.0f);
     };
-    std::vector<Type> types;
-    std::vector<int> remap;
+    XBuffer<Type> types;
+    XBuffer<int> remap;
     XObjectPointerArray grids;
 };

@@ -1,8 +1,7 @@
+#include "XBuffer.h"
 #include "SceneUtil.h"
-
 #include <math.h>
 #include <string.h>
-#include <vector>
 
 namespace {
 
@@ -15,25 +14,25 @@ T *CreateCK(SceneContext &sc, CK_CLASSID cid, const char *name)
 }
 
 struct MeshBuilder {
-    std::vector<VxVector> Positions;
-    std::vector<VxVector> Normals;
-    std::vector<float> U, V;
-    std::vector<int> Faces;
+    XBuffer<VxVector> Positions;
+    XBuffer<VxVector> Normals;
+    XBuffer<float> U, V;
+    XBuffer<int> Faces;
 
     int AddVertex(const VxVector &p, const VxVector &n, float u, float v)
     {
-        Positions.push_back(p);
-        Normals.push_back(n);
-        U.push_back(u);
-        V.push_back(v);
-        return (int)Positions.size() - 1;
+        Positions.PushBack(p);
+        Normals.PushBack(n);
+        U.PushBack(u);
+        V.PushBack(v);
+        return (int)Positions.Size() - 1;
     }
 
     void AddFace(int a, int b, int c)
     {
-        Faces.push_back(a);
-        Faces.push_back(b);
-        Faces.push_back(c);
+        Faces.PushBack(a);
+        Faces.PushBack(b);
+        Faces.PushBack(c);
     }
 
     CKMesh *Commit(SceneContext &sc, const char *name, CKMaterial *mat)
@@ -41,8 +40,8 @@ struct MeshBuilder {
         CKMesh *mesh = CreateCK<CKMesh>(sc, CKCID_MESH, name);
         if (!mesh)
             return NULL;
-        const int vertexCount = (int)Positions.size();
-        const int faceCount = (int)Faces.size() / 3;
+        const int vertexCount = (int)Positions.Size();
+        const int faceCount = (int)Faces.Size() / 3;
         mesh->SetVertexCount(vertexCount);
         mesh->SetFaceCount(faceCount);
         for (int i = 0; i < vertexCount; ++i) {

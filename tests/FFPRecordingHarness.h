@@ -6,6 +6,8 @@
 // (passes, draws with their state / textures / constants, presents, resource
 // traffic) and a few failure knobs.
 
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include "CKRecordingRasterizer.h"
 #include "CKFixedFunctionPipeline.h"
 #include "CKFFShaderInterface.h"
@@ -16,9 +18,7 @@
 #endif
 
 #include <string.h>
-#include <unordered_set>
-#include <unordered_map>
-#include <vector>
+
 
 struct FFPTextureBinding {
     CKDWORD Stage;        // backend slot
@@ -79,8 +79,8 @@ struct FFPBackendLog {
     CKDWORD VertexBufferSetCount = 0;
     CKDWORD IndexBufferSetCount = 0;
     CKDWORD DrawPasses[32] = {};
-    std::vector<FFPDrawRecord> Draws;
-    std::vector<CKDWORD> PassOrder;
+    XBuffer<FFPDrawRecord> Draws;
+    XBuffer<CKDWORD> PassOrder;
     XString LastMarker;
     CKDWORD VertexBufferOrder[32] = {};
     CKDWORD IndexBufferOrder[32] = {};
@@ -89,11 +89,11 @@ struct FFPBackendLog {
     CKERROR UniformError = CK_OK;
     CKERROR DrawError = CK_OK;
     CKDWORD DrawErrorAt = 0;          // 0 = every draw, otherwise one-based draw number
-    std::vector<FFPTextureBinding> TextureBindings;
-    std::vector<CKBYTE> LastVertexBytes;   // transient geometry of the last draw
-    std::vector<CKBYTE> LastIndexBytes;
-    std::unordered_map<CKDWORD, std::vector<float> > FloatUniforms;   // pseudo block uniform -> floats of the last push
-    std::unordered_map<CKDWORD, CKDWORD> UniformCounts;               // pseudo block uniform -> element count
+    XBuffer<FFPTextureBinding> TextureBindings;
+    XBuffer<CKBYTE> LastVertexBytes;   // transient geometry of the last draw
+    XBuffer<CKBYTE> LastIndexBytes;
+    XSortedMap<CKDWORD, XBuffer<float> > FloatUniforms;   // pseudo block uniform -> floats of the last push
+    XSortedMap<CKDWORD, CKDWORD> UniformCounts;               // pseudo block uniform -> element count
 };
 
 class FFPRecordingBackend;
@@ -214,7 +214,7 @@ public:
     CKBufferKind LastBufferUpdateKind = CKRST_BUFFER_VERTEX;
     CKBufferUpdateMode LastBufferUpdateMode = CKRST_BUFFER_UPDATE_PRESERVE;
     CKBOOL LastBufferRenamed = FALSE;
-    std::vector<CKBYTE> LastBufferUpdateData;
+    XBuffer<CKBYTE> LastBufferUpdateData;
     CKDWORD LastDeletedObject = 0;
     CKDWORD LastDeletedObjectType = 0;
     CKTextureDesc LastTextureDesc = {};
@@ -225,19 +225,19 @@ public:
     CKDWORD LastVertexShaderCodeSize = 0;
     const void *LastPixelShaderCode = nullptr;
     CKDWORD LastPixelShaderCodeSize = 0;
-    std::vector<CKVertexElementDesc> LastVertexLayoutElements;
-    std::vector<FFPPassClearRecord> PassClears;
-    std::unordered_map<CKDWORD, FFPPassState> PassStates;   // pass index -> its rect and target
-    std::unordered_map<CKDWORD, CKDWORD> FrameBufferColorTexture;   // render target -> colour texture
-    std::vector<CKPresentSync> Frames;
-    std::unordered_set<CKDWORD> LiveHandles;   // every allocated, not yet destroyed handle
+    XBuffer<CKVertexElementDesc> LastVertexLayoutElements;
+    XBuffer<FFPPassClearRecord> PassClears;
+    XSortedMap<CKDWORD, FFPPassState> PassStates;   // pass index -> its rect and target
+    XSortedMap<CKDWORD, CKDWORD> FrameBufferColorTexture;   // render target -> colour texture
+    XBuffer<CKPresentSync> Frames;
+    XSortedSet<CKDWORD> LiveHandles;   // every allocated, not yet destroyed handle
 
     // Colour texture (0 = swap chain) a pass draws into.
     CKDWORD PassTarget(CKDWORD pass) const {
-        std::unordered_map<CKDWORD, FFPPassState>::const_iterator it = PassStates.find(pass);
+        XSortedMap<CKDWORD, FFPPassState>::ConstIterator it = PassStates.Find(pass);
         if (it == PassStates.end() || it->second.FrameBuffer == 0)
             return 0;
-        std::unordered_map<CKDWORD, CKDWORD>::const_iterator fb = FrameBufferColorTexture.find(it->second.FrameBuffer);
+        XSortedMap<CKDWORD, CKDWORD>::ConstIterator fb = FrameBufferColorTexture.Find(it->second.FrameBuffer);
         return fb == FrameBufferColorTexture.end() ? 0 : fb->second;
     }
 
@@ -285,7 +285,7 @@ public:
         const CKERROR result = CKRecordingBackend::CreateTexture(desc, data, out);
         if (result == CK_OK) {
             LastCreatedTexture = *out;
-            LiveHandles.insert(*out);
+            LiveHandles.Insert(*out);
         }
         return result;
     }
@@ -311,7 +311,7 @@ public:
         }
         const CKERROR result = CKRecordingBackend::CreateDepthTexture(desc, out);
         if (result == CK_OK)
-            LiveHandles.insert(*out);
+            LiveHandles.Insert(*out);
         return result;
     }
     CKERROR CreateRenderTarget(const CKRenderTargetDesc *desc, CKDWORD *out) override {
@@ -321,7 +321,7 @@ public:
         }
         const CKERROR result = CKRecordingBackend::CreateRenderTarget(desc, out);
         if (result == CK_OK) {
-            LiveHandles.insert(*out);
+            LiveHandles.Insert(*out);
             FrameBufferColorTexture[*out] = desc->ColorTexture;
         }
         return result;
@@ -330,7 +330,7 @@ public:
         const CKERROR result = CKRecordingBackend::CreateBuffer(desc, out);
         if (result == CK_OK) {
             ++CreatedBufferCount;
-            LiveHandles.insert(*out);
+            LiveHandles.Insert(*out);
         }
         return result;
     }
@@ -345,19 +345,19 @@ public:
             LastBufferUpdateMode = desc->Mode;
             LastBufferRenamed = desc->Rename;
             const CKBYTE *bytes = static_cast<const CKBYTE *>(desc->Data);
-            LastBufferUpdateData.assign(bytes, bytes + desc->Size);
+            LastBufferUpdateData.Assign(bytes, bytes + desc->Size);
         }
         return error;
     }
     CKERROR CreateVertexLayout(const CKVertexLayoutDesc *desc, CKDWORD *out) override {
-        LastVertexLayoutElements.clear();
+        LastVertexLayoutElements.Clear();
         if (desc) {
             for (CKDWORD i = 0; i < desc->ElementCount; ++i)
-                LastVertexLayoutElements.push_back(desc->Elements[i]);
+                LastVertexLayoutElements.PushBack(desc->Elements[i]);
         }
         const CKERROR result = CKRecordingBackend::CreateVertexLayout(desc, out);
         if (result == CK_OK)
-            LiveHandles.insert(*out);
+            LiveHandles.Insert(*out);
         return result;
     }
     CKERROR CreateShader(const CKShaderDesc *desc, CKDWORD *out) override {
@@ -372,7 +372,7 @@ public:
         }
         const CKERROR result = CKRecordingBackend::CreateShader(desc, out);
         if (result == CK_OK)
-            LiveHandles.insert(*out);
+            LiveHandles.Insert(*out);
         return result;
     }
     CKERROR CreateProgram(const CKFFProgramDesc *desc, CKDWORD *out) override {
@@ -384,7 +384,7 @@ public:
         if (result == CK_OK) {
             ++CreatedProgramCount;
             LastProgramInterface = *desc;
-            LiveHandles.insert(*out);
+            LiveHandles.Insert(*out);
         }
         return result;
     }
@@ -397,7 +397,7 @@ public:
             return CKERR_INVALIDOPERATION;
         const CKERROR result = CKRecordingBackend::DestroyObject(object, type);
         if (result == CK_OK)
-            LiveHandles.erase(object);
+            LiveHandles.Erase(object);
         return result;
     }
     CKERROR BeginPass(const CKRenderPassDesc *desc) override {
@@ -407,10 +407,10 @@ public:
         const CKDWORD pass = GetCurrentPass();
         PassStates[pass].Rect = desc->Rect;
         PassStates[pass].FrameBuffer = desc->RenderTarget;
-        FFPPassClearRecord record = { pass, GetPasses().back().ClearFlags, desc->ClearColor, desc->ClearZ,
+        FFPPassClearRecord record = { pass, GetPasses().Back().ClearFlags, desc->ClearColor, desc->ClearZ,
                                       desc->ClearStencil, desc->Rect };
-        PassClears.push_back(record);
-        Log.PassOrder.push_back(pass);
+        PassClears.PushBack(record);
+        Log.PassOrder.PushBack(pass);
         Log.LastPass = pass;
         ++Log.PassCount;
         return CK_OK;
@@ -442,7 +442,7 @@ public:
         if (result != CK_OK)
             return result;
         ++FrameSerial;
-        Frames.push_back(sync);
+        Frames.PushBack(sync);
         return CK_OK;
     }
     CKERROR ReadTexture(CKDWORD texture, CKDWORD mip, CKReadbackDesc *desc, CKRecordingReadbackTicket *ticket) override {
@@ -499,8 +499,8 @@ inline CKERROR FFPRecordingBackend::Draw(const CKDrawCommand *draw)
                 ? CKFFConstantBlockInfo(static_cast<CKFFConstantBlock>(block)) : CKFFConstantBlockDesc{"", FALSE, 1};
             if (info.Mat4) ++Log.MatrixUniformSetCount;
             auto &values = Log.FloatUniforms[uniform];
-            values.resize(bytes.Size() / sizeof(float));
-            memcpy(values.data(), bytes.Begin(), bytes.Size());
+            values.Resize(bytes.Size() / sizeof(float));
+            memcpy(values.Data(), bytes.Begin(), bytes.Size());
             Log.UniformCounts[uniform] = CKDWORD(info.Mat4 ? bytes.Size() / 64u : bytes.Size() / 16u);
         }
     }
@@ -526,7 +526,7 @@ inline CKERROR FFPRecordingBackend::Draw(const CKDrawCommand *draw)
         binding.Uniform = GetSamplerUniformForTests(slot);
         binding.Texture = texture;
         binding.Sampler = (*draw->Textures)[slot].Sampler;
-        Log.TextureBindings.push_back(binding);
+        Log.TextureBindings.PushBack(binding);
         Log.LastTextureStage = slot;
         Log.LastTextureUniform = binding.Uniform;
         Log.LastTextureHandle = texture;
@@ -550,15 +550,15 @@ inline CKERROR FFPRecordingBackend::Draw(const CKDrawCommand *draw)
         ++Log.DiscardCount;
         return result;
     }
-    Log.LastVertexBytes.clear();
-    Log.LastIndexBytes.clear();
+    Log.LastVertexBytes.Clear();
+    Log.LastIndexBytes.Clear();
     if (draw->TransientVertices && draw->TransientVertices->Data) {
         const CKBYTE *begin = static_cast<const CKBYTE *>(draw->TransientVertices->Data);
-        Log.LastVertexBytes.assign(begin, begin + (size_t)draw->TransientVertices->Count * draw->TransientVertices->Stride);
+        Log.LastVertexBytes.Assign(begin, begin + (size_t)draw->TransientVertices->Count * draw->TransientVertices->Stride);
     }
     if (draw->TransientIndices && draw->TransientIndices->Data) {
         const CKBYTE *begin = static_cast<const CKBYTE *>(draw->TransientIndices->Data);
-        Log.LastIndexBytes.assign(begin, begin + (size_t)draw->TransientIndices->Count * (draw->TransientIndices->Index32 ? 4 : 2));
+        Log.LastIndexBytes.Assign(begin, begin + (size_t)draw->TransientIndices->Count * (draw->TransientIndices->Index32 ? 4 : 2));
     }
     if (Log.DrawCount < 32) {
         Log.DrawPasses[Log.DrawCount] = pass;
@@ -569,11 +569,11 @@ inline CKERROR FFPRecordingBackend::Draw(const CKDrawCommand *draw)
     record.Marker = Log.LastMarker;
     record.Target = PassTarget(pass);
     memset(&record.Rect, 0, sizeof(record.Rect));
-    std::unordered_map<CKDWORD, FFPPassState>::const_iterator it = PassStates.find(pass);
+    XSortedMap<CKDWORD, FFPPassState>::ConstIterator it = PassStates.Find(pass);
     if (it != PassStates.end())
         record.Rect = it->second.Rect;
     Log.LastMarker = "";
-    Log.Draws.push_back(record);
+    Log.Draws.PushBack(record);
     Log.LastProgram = draw->Program;
     ++Log.DrawCount;
     if (Log.DrawError != CK_OK && (Log.DrawErrorAt == 0 || Log.DrawCount == Log.DrawErrorAt)) {

@@ -1,10 +1,9 @@
 #ifndef CKRE_FFP_BENCHMARK_WORKLOAD_H
 #define CKRE_FFP_BENCHMARK_WORKLOAD_H
 
+#include "XBuffer.h"
 #include "CKFixedFunctionPipeline.h"
 #include "CKRasterizer.h"
-
-#include <array>
 #include <cstring>
 
 namespace CKFFBenchmark {
@@ -42,7 +41,7 @@ struct MaterialProfile {
 };
 
 struct PublicResources {
-    std::array<CKDWORD, 4> Textures{};
+    XFixedArray<CKDWORD, 4> Textures{};
     CKDWORD VertexBuffer = 0;
     CKDWORD IndexBuffer = 0;
 };
@@ -87,13 +86,13 @@ public:
         VxDrawPrimitiveData data = {};
         data.VertexCount = static_cast<int>(VerticesPerDraw);
         data.Flags = VertexFormat;
-        data.PositionPtr = const_cast<VxVector *>(Positions.data());
+        data.PositionPtr = const_cast<VxVector *>(Positions.Data());
         data.PositionStride = sizeof(VxVector);
-        data.NormalPtr = const_cast<VxVector *>(Normals.data());
+        data.NormalPtr = const_cast<VxVector *>(Normals.Data());
         data.NormalStride = sizeof(VxVector);
-        data.ColorPtr = const_cast<CKDWORD *>(Diffuse.data());
+        data.ColorPtr = const_cast<CKDWORD *>(Diffuse.Data());
         data.ColorStride = sizeof(CKDWORD);
-        data.SpecularColorPtr = const_cast<CKDWORD *>(Specular.data());
+        data.SpecularColorPtr = const_cast<CKDWORD *>(Specular.Data());
         data.SpecularColorStride = sizeof(CKDWORD);
         data.TexCoordPtr = general
             ? static_cast<void *>(const_cast<float *>(&Texcoords3[0][0]))
@@ -103,7 +102,7 @@ public:
     }
 
     void ConfigureCore(CKFixedFunctionPipeline &pipeline,
-                       const std::array<CKDWORD, 4> &textures) const
+                       const XFixedArray<CKDWORD, 4> &textures) const
     {
         VxMatrix identity;
         identity.SetIdentity();
@@ -140,7 +139,7 @@ public:
     }
 
     void ApplyCoreProfile(CKFixedFunctionPipeline &pipeline,
-                          const std::array<CKDWORD, 4> &textures,
+                          const XFixedArray<CKDWORD, 4> &textures,
                           CKDWORD profileIndex) const
     {
         const MaterialProfile &profile = Profiles[profileIndex & 7u];
@@ -153,7 +152,7 @@ public:
     }
 
     void ApplyPublicProfile(CKRasterizerContext &context,
-                            const std::array<CKDWORD, 4> &textures,
+                            const XFixedArray<CKDWORD, 4> &textures,
                             CKDWORD profileIndex) const
     {
         const MaterialProfile &profile = Profiles[profileIndex & 7u];
@@ -167,7 +166,7 @@ public:
 
     template <typename Pipeline, typename Observer = NoopObserver>
     bool RunCoreVertexBufferFrame(Pipeline &pipeline,
-                                  const std::array<CKDWORD, 4> &textures,
+                                  const XFixedArray<CKDWORD, 4> &textures,
                                   CKDWORD vertexBuffer,
                                   CKDWORD indexBuffer,
                                   CKDWORD vertexLayout,
@@ -191,7 +190,7 @@ public:
 
     template <typename Pipeline>
     bool RunCoreCpuIndexFrame(Pipeline &pipeline,
-                              const std::array<CKDWORD, 4> &textures,
+                              const XFixedArray<CKDWORD, 4> &textures,
                               CKDWORD vertexBuffer,
                               CKDWORD vertexLayout,
                               CKDWORD formatFlags) const
@@ -203,7 +202,7 @@ public:
                     VX_TRIANGLELIST, vertexBuffer, 0, 0,
                     VerticesPerDraw, 0, IndicesPerDraw,
                     VertexFormat, formatFlags, vertexLayout,
-                    Indices.data()))
+                    Indices.Data()))
                 return false;
         }
         return true;
@@ -218,7 +217,7 @@ public:
         for (CKDWORD draw = 0; draw < DrawsPerFrame; ++draw) {
             pipeline.SetTransform(VXMATRIX_WORLD, Worlds[draw]);
             if (!pipeline.DrawPrimitive(
-                    VX_TRIANGLELIST, const_cast<CKWORD *>(Indices.data()),
+                    VX_TRIANGLELIST, const_cast<CKWORD *>(Indices.Data()),
                     static_cast<int>(IndicesPerDraw), &data))
                 return false;
             observer(draw);
@@ -229,7 +228,7 @@ public:
     template <typename Pipeline, typename Observer = NoopObserver>
     bool RunCoreTransientMaterialFrame(Pipeline &pipeline,
                                        bool general,
-                                       const std::array<CKDWORD, 4> &textures,
+                                       const XFixedArray<CKDWORD, 4> &textures,
                                        Observer observer = Observer()) const
     {
         VxDrawPrimitiveData data = PrimitiveData(general);
@@ -237,7 +236,7 @@ public:
             ApplyCoreProfile(pipeline, textures, draw);
             pipeline.SetTransform(VXMATRIX_WORLD, Worlds[draw]);
             if (!pipeline.DrawPrimitive(
-                    VX_TRIANGLELIST, const_cast<CKWORD *>(Indices.data()),
+                    VX_TRIANGLELIST, const_cast<CKWORD *>(Indices.Data()),
                     static_cast<int>(IndicesPerDraw), &data))
                 return false;
             observer(draw);
@@ -296,15 +295,15 @@ public:
                resources.IndexBuffer != 0;
     }
 
-    std::array<VxVector, VerticesPerDraw> Positions{};
-    std::array<VxVector, VerticesPerDraw> Normals{};
+    XFixedArray<VxVector, VerticesPerDraw> Positions{};
+    XFixedArray<VxVector, VerticesPerDraw> Normals{};
     float Texcoords2[VerticesPerDraw][2]{};
     float Texcoords3[VerticesPerDraw][3]{};
-    std::array<CKDWORD, VerticesPerDraw> Diffuse{};
-    std::array<CKDWORD, VerticesPerDraw> Specular{};
-    std::array<CKWORD, IndicesPerDraw> Indices{};
-    std::array<VxMatrix, DrawsPerFrame> Worlds{};
-    std::array<MaterialProfile, 8> Profiles{};
+    XFixedArray<CKDWORD, VerticesPerDraw> Diffuse{};
+    XFixedArray<CKDWORD, VerticesPerDraw> Specular{};
+    XFixedArray<CKWORD, IndicesPerDraw> Indices{};
+    XFixedArray<VxMatrix, DrawsPerFrame> Worlds{};
+    XFixedArray<MaterialProfile, 8> Profiles{};
     CKLightData Light{};
 
 private:
@@ -320,7 +319,7 @@ private:
             VXTEXTURE_ADDRESSCLAMP, VXTEXTURE_ADDRESSMIRROR,
             VXTEXTURE_ADDRESSWRAP, VXTEXTURE_ADDRESSCLAMP,
             VXTEXTURE_ADDRESSWRAP, VXTEXTURE_ADDRESSMIRROR};
-        for (CKDWORD i = 0; i < Profiles.size(); ++i) {
+        for (CKDWORD i = 0; i < Profiles.Size(); ++i) {
             MaterialProfile &profile = Profiles[i];
             std::memset(&profile.RenderState, 0, sizeof(profile.RenderState));
             const float r = 0.25f + static_cast<float>(i & 3u) * 0.15f;

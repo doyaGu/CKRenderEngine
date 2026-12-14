@@ -1,5 +1,6 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include "CKRecordingBackend.h"
-
 #include <stdio.h>
 #include <string.h>
 
@@ -76,19 +77,19 @@ CKERROR CKRecordingBackend::Init(const CKRasterizerInitParameters *Desc)
 void CKRecordingBackend::Shutdown()
 {
     for (auto &ticket : m_Readbacks) ticket->Error = CKERR_INVALIDOPERATION;
-    m_Readbacks.clear();
+    m_Readbacks.Clear();
     if (!m_Initialized)
         return;
     m_ShuttingDown = TRUE;
     m_Initialized = FALSE;
     m_PassOpen = FALSE;
-    m_Passes.clear();
-    m_Draws.clear();
-    m_Objects.clear();
-    m_TransientVertices.clear();
-    m_TransientIndices.clear();
+    m_Passes.Clear();
+    m_Draws.Clear();
+    m_Objects.Clear();
+    m_TransientVertices.Clear();
+    m_TransientIndices.Clear();
     for (auto &constants : m_Constants)
-        constants.clear();
+        constants.Clear();
     memset(m_Textures, 0, sizeof(m_Textures));
     memset(m_Samplers, 0, sizeof(m_Samplers));
 }
@@ -131,20 +132,20 @@ CKDWORD CKRecordingBackend::AllocateHandle(const CKRecordingObject &Object)
 
 CKRecordingObject *CKRecordingBackend::FindObject(CKDWORD Handle)
 {
-    std::unordered_map<CKDWORD, CKRecordingObject>::iterator it = m_Objects.find(Handle);
+    XSortedMap<CKDWORD, CKRecordingObject>::Iterator it = m_Objects.Find(Handle);
     return it == m_Objects.end() ? NULL : &it->second;
 }
 
 const CKRecordingObject *CKRecordingBackend::FindObject(CKDWORD Handle) const
 {
-    std::unordered_map<CKDWORD, CKRecordingObject>::const_iterator it = m_Objects.find(Handle);
+    XSortedMap<CKDWORD, CKRecordingObject>::ConstIterator it = m_Objects.Find(Handle);
     return it == m_Objects.end() ? NULL : &it->second;
 }
 
 int CKRecordingBackend::GetObjectCount(CKDWORD TypeMask) const
 {
     int count = 0;
-    for (std::unordered_map<CKDWORD, CKRecordingObject>::const_iterator it = m_Objects.begin(); it != m_Objects.end(); ++it)
+    for (XSortedMap<CKDWORD, CKRecordingObject>::ConstIterator it = m_Objects.begin(); it != m_Objects.end(); ++it)
         if (it->second.Type & TypeMask)
             ++count;
     return count;
@@ -352,10 +353,10 @@ CKERROR CKRecordingBackend::DestroyObject(CKDWORD Object, CKDWORD Type)
 {
     if (!m_Initialized)
         return CKERR_INVALIDOPERATION;
-    std::unordered_map<CKDWORD, CKRecordingObject>::iterator it = m_Objects.find(Object);
+    XSortedMap<CKDWORD, CKRecordingObject>::Iterator it = m_Objects.Find(Object);
     if (it == m_Objects.end() || (it->second.Type & Type) == 0)
         return CKERR_INVALIDPARAMETER;
-    m_Objects.erase(it);
+    m_Objects.Erase(it);
     return CK_OK;
 }
 
@@ -366,8 +367,8 @@ CKERROR CKRecordingBackend::SetObjectName(CKDWORD Object, CKDWORD Type,
         return CKERR_INVALIDOPERATION;
     if (!Name)
         return CKERR_INVALIDPARAMETER;
-    std::unordered_map<CKDWORD, CKRecordingObject>::iterator it =
-        m_Objects.find(Object);
+    XSortedMap<CKDWORD, CKRecordingObject>::Iterator it =
+        m_Objects.Find(Object);
     if (it == m_Objects.end() || (it->second.Type & Type) == 0)
         return CKERR_INVALIDPARAMETER;
     it->second.Name = Name;
@@ -400,9 +401,9 @@ CKERROR CKRecordingBackend::BeginPass(const CKRenderPassDesc *Desc)
     pass.ClearZ = Desc->ClearZ;
     pass.ClearStencil = Desc->ClearStencil;
     pass.Name = Desc->Name ? Desc->Name : "";
-    if (m_Passes.size() >= m_Caps.MaxPasses)
+    if (m_Passes.Size() >= m_Caps.MaxPasses)
         pass.ClearFlags = 0;   // out of passes: the draws join the last one, its clear is dropped
-    m_Passes.push_back(pass);
+    m_Passes.PushBack(pass);
     m_PassOpen = TRUE;
     return CK_OK;
 }
@@ -415,12 +416,12 @@ CKBOOL CKRecordingBackend::AllocTransientVertices(CKDWORD Count, CKDWORD Layout,
     const CKRecordingObject *layout = FindObject(Layout);
     if (!layout || layout->Type != CKRST_OBJ_VERTEXLAYOUT || layout->Stride == 0)
         return FALSE;
-    m_TransientVertices.push_back(std::vector<CKBYTE>((size_t)Count * layout->Stride, 0));
-    Out->Data = m_TransientVertices.back().data();
+    m_TransientVertices.PushBack(XBuffer<CKBYTE>((size_t)Count * layout->Stride, 0));
+    Out->Data = m_TransientVertices.Back().Data();
     Out->Count = Count;
     Out->Stride = layout->Stride;
     Out->Layout = Layout;
-    Out->Token = (CKDWORD)m_TransientVertices.size();
+    Out->Token = (CKDWORD)m_TransientVertices.Size();
     return TRUE;
 }
 
@@ -429,11 +430,11 @@ CKBOOL CKRecordingBackend::AllocTransientIndices(CKDWORD Count, CKBOOL Index32, 
     if (!Out || Count == 0 || !m_Initialized)
         return FALSE;
     *Out = CKTransientIndexData();
-    m_TransientIndices.push_back(std::vector<CKBYTE>((size_t)Count * (Index32 ? 4 : 2), 0));
-    Out->Data = m_TransientIndices.back().data();
+    m_TransientIndices.PushBack(XBuffer<CKBYTE>((size_t)Count * (Index32 ? 4 : 2), 0));
+    Out->Data = m_TransientIndices.Back().Data();
     Out->Count = Count;
     Out->Index32 = Index32;
-    Out->Token = (CKDWORD)m_TransientIndices.size();
+    Out->Token = (CKDWORD)m_TransientIndices.Size();
     return TRUE;
 }
 
@@ -449,13 +450,13 @@ CKERROR CKRecordingBackend::Draw(const CKDrawCommand *Draw)
     // Buffer handles are not checked: the pipeline tests draw with bare
     // handles. Transient geometry has to come from this frame.
     if (Draw->TransientVertices) {
-        if (Draw->TransientVertices->Token == 0 || Draw->TransientVertices->Token > m_TransientVertices.size())
+        if (Draw->TransientVertices->Token == 0 || Draw->TransientVertices->Token > m_TransientVertices.Size())
             return CKERR_INVALIDPARAMETER;
     } else if (!Draw->VertexBuffer && program->Program.VertexInputs.Size() != 0) {
         return CKERR_INVALIDPARAMETER;
     }
     if (Draw->TransientIndices &&
-        (Draw->TransientIndices->Token == 0 || Draw->TransientIndices->Token > m_TransientIndices.size()))
+        (Draw->TransientIndices->Token == 0 || Draw->TransientIndices->Token > m_TransientIndices.Size()))
         return CKERR_INVALIDPARAMETER;
     m_State = Draw->Pipeline;
     m_Marker = Draw->Marker ? Draw->Marker : "";
@@ -467,9 +468,9 @@ CKERROR CKRecordingBackend::Draw(const CKDrawCommand *Draw)
     for (CKDWORD slot = 0; slot < CKFF_CONSTANT_SLOT_COUNT; ++slot) {
         if (Draw->Constants) {
             const XArray<CKBYTE> &bytes = (*Draw->Constants)[slot].Bytes;
-            m_Constants[slot].assign(bytes.Begin(), bytes.End());
+            m_Constants[slot].Assign(bytes.Begin(), bytes.End());
         } else {
-            m_Constants[slot].clear();
+            m_Constants[slot].Clear();
         }
     }
     CKRecordingDraw record;
@@ -481,7 +482,7 @@ CKERROR CKRecordingBackend::Draw(const CKDrawCommand *Draw)
     record.State = m_State;
     memcpy(record.Textures, m_Textures, sizeof(record.Textures));
     record.Marker = m_Marker;
-    m_Draws.push_back(record);
+    m_Draws.PushBack(record);
     m_Marker = "";
     return CK_OK;
 }
@@ -524,20 +525,20 @@ CKERROR CKRecordingBackend::Submit(CKPresentSync Mode, CKBOOL PresentWindow,
     ++m_FrameNumber;
     m_CompletedSubmitId = ++m_LastSubmitId;
     for (auto &ticket : m_Readbacks) ticket->Complete = TRUE;
-    m_Readbacks.clear();
+    m_Readbacks.Clear();
     if (FrameNumber)
         *FrameNumber = m_FrameNumber;
     ++m_Stats.Frames;
-    m_Stats.Passes = (CKDWORD)m_Passes.size();
-    m_Stats.Draws = (CKDWORD)m_Draws.size();
+    m_Stats.Passes = (CKDWORD)m_Passes.Size();
+    m_Stats.Draws = (CKDWORD)m_Draws.Size();
     m_Stats.Blits = m_FrameBlits;
     m_Stats.TextureUploads = m_FrameTextureUploads;
     m_Stats.BufferUploads = m_FrameBufferUploads;
     m_FrameBlits = m_FrameTextureUploads = m_FrameBufferUploads = 0;
-    m_Passes.clear();
-    m_Draws.clear();
-    m_TransientVertices.clear();
-    m_TransientIndices.clear();
+    m_Passes.Clear();
+    m_Draws.Clear();
+    m_TransientVertices.Clear();
+    m_TransientIndices.Clear();
     m_PassOpen = FALSE;
     m_Marker = "";
     return CK_OK;
@@ -570,7 +571,7 @@ CKERROR CKRecordingBackend::ReadTexture(CKDWORD Texture, CKDWORD Mip, CKReadback
     pending->Data.Resize((int)Readback->RequiredSize);
     memset(pending->Data.Begin(), 0, Readback->RequiredSize);
     pending->AvailableFrame = m_FrameNumber + 1;
-    m_Readbacks.push_back(pending);
+    m_Readbacks.PushBack(pending);
     *Ticket = pending;
     return CK_OK;
 }

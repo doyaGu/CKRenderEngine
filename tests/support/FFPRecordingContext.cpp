@@ -25,9 +25,9 @@ FFPRecordingContext::~FFPRecordingContext()
 {
     if (m_Created && !m_ShuttingDown)
         BeginShutdown();
-    for (size_t i = 0; i < m_Readbacks.size(); ++i)
+    for (size_t i = 0; i < m_Readbacks.Size(); ++i)
         delete m_Readbacks[i];
-    m_Readbacks.clear();
+    m_Readbacks.Clear();
 }
 
 CKBOOL FFPRecordingContext::Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height, int Bpp,

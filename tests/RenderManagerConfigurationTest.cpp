@@ -1,3 +1,5 @@
+#include "XText.h"
+#include "XPathText.h"
 #include <gtest/gtest.h>
 #include <chrono>
 #include <cstdio>
@@ -137,10 +139,10 @@ TEST_F(RenderManagerConfigurationTest, ExplicitFilesIsolateContextsAndFailedLoad
             std::filesystem::remove(First, error);
             std::filesystem::remove(Second, error);
         }
-    } files{std::filesystem::temp_directory_path() / ("nemo2-context-first-" + std::to_string(nonce) + ".ini"),
-            std::filesystem::temp_directory_path() / ("nemo2-context-second-" + std::to_string(nonce) + ".ini")};
+    } files{std::filesystem::temp_directory_path() / ("nemo2-context-first-" + XNumberText(nonce) + ".ini").CStr(),
+            std::filesystem::temp_directory_path() / ("nemo2-context-second-" + XNumberText(nonce) + ".ini").CStr()};
     for (const auto &entry : {std::make_pair(files.First, 2), std::make_pair(files.Second, 8)}) {
-        FILE *file = fopen(entry.first.string().c_str(), "wb");
+        FILE *file = fopen(XPathText(entry.first).CStr(), "wb");
         ASSERT_NE(nullptr, file);
         fprintf(file, "<CK2_3D>\nAntialias=%d\nRenderScale=0.5\n<SdlGpu>\nDriver=auto\nWorkers=%d\nFFJit=0\n</SdlGpu>\n"
                       "<Debug>\n<FrameLog>\nEnabled=1\n</FrameLog>\n</Debug>\n</CK2_3D>\n", entry.second, entry.second);
@@ -149,8 +151,8 @@ TEST_F(RenderManagerConfigurationTest, ExplicitFilesIsolateContextsAndFailedLoad
     auto *first = new RCKRenderManager(Context);
     ASSERT_EQ(CK_OK, CKCreateContext(&Other, nullptr, 0, 0));
     auto *second = new RCKRenderManager(Other);
-    ASSERT_EQ(CK_OK, CKSetRenderSettingsFile(Context, files.First.string().c_str()));
-    ASSERT_EQ(CK_OK, CKSetRenderSettingsFile(Other, files.Second.string().c_str()));
+    ASSERT_EQ(CK_OK, CKSetRenderSettingsFile(Context, XPathText(files.First).CStr()));
+    ASSERT_EQ(CK_OK, CKSetRenderSettingsFile(Other, XPathText(files.Second).CStr()));
     EXPECT_EQ(2u, Option(first, "Antialias"));
     EXPECT_EQ(8u, Option(second, "Antialias"));
     CKRenderSettingsView firstGpu(CKRenderSettingsSection::SdlGpu, &first->m_Settings->Configuration);
@@ -171,7 +173,7 @@ TEST_F(RenderManagerConfigurationTest, ExplicitFilesIsolateContextsAndFailedLoad
     EXPECT_EQ(CK_OK, CKSetRenderSettingsFile(Other, nullptr));
     EXPECT_EQ(4u, Option(second, "Antialias"));
     EXPECT_EQ(2u, Option(first, "Antialias"));
-    EXPECT_EQ(CKERR_INVALIDPARAMETER, CKSetRenderSettingsFile(nullptr, files.First.string().c_str()));
+    EXPECT_EQ(CKERR_INVALIDPARAMETER, CKSetRenderSettingsFile(nullptr, XPathText(files.First).CStr()));
 }
 
 int main(int argc, char **argv) {
@@ -179,19 +181,19 @@ int main(int argc, char **argv) {
     // through the production parser before any manager is constructed.
     const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
     const std::filesystem::path path = std::filesystem::temp_directory_path() /
-        ("nemo2-render-settings-" + std::to_string(sizeof(void *)) + "-" + std::to_string(nonce) + ".ini");
-    FILE *file = fopen(path.string().c_str(), "wb");
+        ("nemo2-render-settings-" + XNumberText(sizeof(void *)) + "-" + XNumberText(nonce) + ".ini").CStr();
+    FILE *file = fopen(XPathText(path).CStr(), "wb");
     if (!file) return 2;
     fputs("<CK2_3D>\nForceLinearFog=1\nForceSoftware=1\nDisableFilter=1\nAntialias=4\n"
           "DisableMipmap=1\nDisableSpecular=1\nEnableScreenDump=1\nTextureCacheManagement=0\n"
           "TextureVideoFormat=_16_RGB565\nSpriteVideoFormat=_DXT5\n</CK2_3D>\n", file);
     fclose(file);
     const char *existing = std::getenv("CKRE_SETTINGS_FILE");
-    const std::string previous = existing ? existing : "";
+    const XText previous = existing ? existing : "";
 #ifdef _WIN32
-    const int environmentResult = _putenv_s("CKRE_SETTINGS_FILE", path.string().c_str());
+    const int environmentResult = _putenv_s("CKRE_SETTINGS_FILE", XPathText(path).CStr());
 #else
-    const int environmentResult = setenv("CKRE_SETTINGS_FILE", path.string().c_str(), 1);
+    const int environmentResult = setenv("CKRE_SETTINGS_FILE", XPathText(path).CStr(), 1);
 #endif
     if (environmentResult != 0) {
         std::filesystem::remove(path);
@@ -200,9 +202,9 @@ int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
     const int result = RUN_ALL_TESTS();
 #ifdef _WIN32
-    _putenv_s("CKRE_SETTINGS_FILE", previous.c_str());
+    _putenv_s("CKRE_SETTINGS_FILE", previous.CStr());
 #else
-    if (existing) setenv("CKRE_SETTINGS_FILE", previous.c_str(), 1);
+    if (existing) setenv("CKRE_SETTINGS_FILE", previous.CStr(), 1);
     else unsetenv("CKRE_SETTINGS_FILE");
 #endif
     std::filesystem::remove(path);

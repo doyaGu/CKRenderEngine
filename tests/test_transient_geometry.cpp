@@ -1,3 +1,4 @@
+#include "XBuffer.h"
 #include "CKTransientGeometry.h"
 #include "CKRenderEngineTypes.h"
 #include "CKVertexLayoutCache.h"
@@ -6,7 +7,6 @@
 #include "RCKRenderContext.h"
 #include "FFPRecordingHarness.h"
 #include "TestTriangleMultiset.h"
-
 #include <cstring>
 #include <limits>
 
@@ -14,26 +14,26 @@ struct TransientGeometryHarness {
     CKTransientGeometry Geometry;
 
     // Bytes of the last Prepare (empty when it produced no vertices / indices).
-    const std::vector<CKBYTE> &VertexBytes()
+    const XBuffer<CKBYTE> &VertexBytes()
     {
-        m_VertexBytes.clear();
+        m_VertexBytes.Clear();
         const CKBYTE *vertices = Geometry.GetVertices();
         if (vertices)
-            m_VertexBytes.assign(vertices, vertices + Geometry.GetLastVertexBytes());
+            m_VertexBytes.Assign(vertices, vertices + Geometry.GetLastVertexBytes());
         return m_VertexBytes;
     }
-    const std::vector<CKBYTE> &IndexBytes()
+    const XBuffer<CKBYTE> &IndexBytes()
     {
-        m_IndexBytes.clear();
+        m_IndexBytes.Clear();
         const CKBYTE *indices = Geometry.GetIndices();
         if (indices)
-            m_IndexBytes.assign(indices, indices + Geometry.GetLastIndexBytes());
+            m_IndexBytes.Assign(indices, indices + Geometry.GetLastIndexBytes());
         return m_IndexBytes;
     }
 
 private:
-    std::vector<CKBYTE> m_VertexBytes;
-    std::vector<CKBYTE> m_IndexBytes;
+    XBuffer<CKBYTE> m_VertexBytes;
+    XBuffer<CKBYTE> m_IndexBytes;
 };
 
 static void InitQuadData(VxDrawPrimitiveData *data,
@@ -157,12 +157,12 @@ static void QuadUsesGenericFanPath()
               "2D quad should use generic fan conversion");
 #endif
 
-    TestCheck(harness.VertexBytes().size() == 4 * 40,
+    TestCheck(harness.VertexBytes().Size() == 4 * 40,
               "generic path should write four 40-byte vertices");
-    TestCheck(harness.IndexBytes().size() == 6 * sizeof(CKWORD),
+    TestCheck(harness.IndexBytes().Size() == 6 * sizeof(CKWORD),
               "generic path should write six 16-bit indices");
 
-    const CKBYTE *vb = harness.VertexBytes().data();
+    const CKBYTE *vb = harness.VertexBytes().Data();
     for (int i = 0; i < 4; ++i) {
         const CKBYTE *vertex = vb + i * 40;
         TestCheck(ReadFloat(vertex + 0) == positions[i * 4 + 0] &&
@@ -181,7 +181,7 @@ static void QuadUsesGenericFanPath()
                   "generic path specular default must match positionT default");
     }
 
-    const CKWORD *ib = (const CKWORD *)harness.IndexBytes().data();
+    const CKWORD *ib = (const CKWORD *)harness.IndexBytes().Data();
     TestCheck(ib[0] == 0 && ib[1] == 1 && ib[2] == 2 &&
               ib[3] == 0 && ib[4] == 2 && ib[5] == 3,
               "generic path must preserve triangle fan winding");
@@ -366,10 +366,10 @@ static void MultipleTextureStagesApplyIndependentWrapModes()
               "independent stage wrap prepare should succeed");
 
     const CKDWORD stride = 56;
-    TestCheck(harness.VertexBytes().size() == stride * 3,
+    TestCheck(harness.VertexBytes().Size() == stride * 3,
               "independent stage wrap should emit one expanded triangle");
-    if (harness.VertexBytes().size() == stride * 3) {
-        const CKBYTE *vertices = harness.VertexBytes().data();
+    if (harness.VertexBytes().Size() == stride * 3) {
+        const CKBYTE *vertices = harness.VertexBytes().Data();
         TestCheck(ReadFloat(vertices + 16) == 0.2f &&
                   ReadFloat(vertices + stride + 16) == 0.4f &&
                   ReadFloat(vertices + stride * 2 + 16) == 0.6f,
@@ -408,12 +408,12 @@ static void LineWrapHandlesLargeCoordinateSpans()
                                        VXWRAP_U, FALSE, NULL, NULL,
                                        wrapModes) == TRUE,
               "line wrap prepare should succeed");
-    const size_t vertexBytes = harness.VertexBytes().size();
+    const size_t vertexBytes = harness.VertexBytes().Size();
     TestCheck(vertexBytes > 0 && (vertexBytes & 1u) == 0,
               "line wrap must emit one expanded line segment");
     if (vertexBytes > 0 && (vertexBytes & 1u) == 0) {
         const size_t stride = vertexBytes / 2;
-        const CKBYTE *vertices = harness.VertexBytes().data();
+        const CKBYTE *vertices = harness.VertexBytes().Data();
         TestCheck(fabs(ReadFloat(vertices + stride + 16) - 1.1f) < 0.0001f,
                   "line wrap must normalize arbitrary integer coordinate spans");
     }
@@ -422,8 +422,8 @@ static void LineWrapHandlesLargeCoordinateSpans()
 static void WrapPreservesLargeNonIndexedVertexNumbers()
 {
     const int vertexCount = 65538;
-    std::vector<float> positions(vertexCount * 3, 0.0f);
-    std::vector<float> texcoords(vertexCount * 2, 0.0f);
+    XBuffer<float> positions(vertexCount * 3, 0.0f);
+    XBuffer<float> texcoords(vertexCount * 2, 0.0f);
     for (int i = 0; i < 3; ++i) {
         positions[(vertexCount - 3 + i) * 3] = 123.0f + float(i);
         texcoords[(vertexCount - 3 + i) * 2] =
@@ -432,9 +432,9 @@ static void WrapPreservesLargeNonIndexedVertexNumbers()
     VxDrawPrimitiveData data = {};
     data.VertexCount = vertexCount;
     data.Flags = CKRST_DP_CL_V | CKRST_DP_STAGES0;
-    data.PositionPtr = positions.data();
+    data.PositionPtr = positions.Data();
     data.PositionStride = 3 * sizeof(float);
-    data.TexCoordPtr = texcoords.data();
+    data.TexCoordPtr = texcoords.Data();
     data.TexCoordStride = 2 * sizeof(float);
 
     TransientGeometryHarness harness;
@@ -443,11 +443,11 @@ static void WrapPreservesLargeNonIndexedVertexNumbers()
               "wrap prepares more than 65536 non-indexed vertices");
     const CKDWORD stride = CKFFVertexLayout::ComputeStride(
         CKFFVertexLayout::DrawPrimitiveDataToFormatFlags(&data));
-    const std::vector<CKBYTE> &bytes = harness.VertexBytes();
-    TestCheck(bytes.size() == size_t(vertexCount) * stride,
+    const XBuffer<CKBYTE> &bytes = harness.VertexBytes();
+    TestCheck(bytes.Size() == size_t(vertexCount) * stride,
               "large wrapped draw keeps every vertex");
-    if (bytes.size() == size_t(vertexCount) * stride) {
-        const CKBYTE *lastTriangle = bytes.data() + (vertexCount - 3) * stride;
+    if (bytes.Size() == size_t(vertexCount) * stride) {
+        const CKBYTE *lastTriangle = bytes.Data() + (vertexCount - 3) * stride;
         TestCheck(ReadFloat(lastTriangle) == 123.0f &&
                   ReadFloat(lastTriangle + stride) == 124.0f &&
                   ReadFloat(lastTriangle + 2 * stride) == 125.0f,
@@ -681,7 +681,7 @@ static void LargePointSpriteBatchUses32BitIndices()
 {
     TransientGeometryHarness harness;
     const int pointCount = 16385;
-    std::vector<VxVector> positions(pointCount, VxVector(0.0f, 0.0f, 0.0f));
+    XBuffer<VxVector> positions(pointCount, VxVector(0.0f, 0.0f, 0.0f));
     VxDrawPrimitiveData data = {};
     CKFFPointSpriteParams params = {};
     params.Size = 1.0f;
@@ -692,18 +692,18 @@ static void LargePointSpriteBatchUses32BitIndices()
 
     data.VertexCount = pointCount;
     data.Flags = CKRST_DP_TRANSFORM;
-    data.PositionPtr = positions.data();
+    data.PositionPtr = positions.Data();
     data.PositionStride = sizeof(VxVector);
 
     TestCheck(harness.Geometry.Prepare(VX_POINTLIST, NULL, 0, &data,
                                        0, TRUE, &params, NULL) == TRUE,
               "large point sprite batch should prepare with 32-bit indices");
     const size_t expectedIndexBytes = (size_t)pointCount * 6 * sizeof(CKDWORD);
-    TestCheck(harness.IndexBytes().size() == expectedIndexBytes,
+    TestCheck(harness.IndexBytes().Size() == expectedIndexBytes,
               "large point sprite batch must allocate a 32-bit index buffer");
-    if (harness.IndexBytes().size() == expectedIndexBytes) {
+    if (harness.IndexBytes().Size() == expectedIndexBytes) {
         const CKDWORD *indices =
-            (const CKDWORD *)harness.IndexBytes().data();
+            (const CKDWORD *)harness.IndexBytes().Data();
         const CKDWORD lastBase = (CKDWORD)(pointCount - 1) * 4;
         TestCheck(indices[(pointCount - 1) * 6] == lastBase &&
                   indices[(pointCount - 1) * 6 + 5] == lastBase + 3,
@@ -739,8 +739,8 @@ static void IndexedPointSpritesUseSelectedVertices()
     TestCheck(harness.Geometry.Prepare(VX_POINTLIST, indices, 2, &data,
                                        0, TRUE, &params, NULL) == TRUE,
               "indexed point sprites should prepare selected vertices");
-    const CKBYTE *vertices = harness.VertexBytes().data();
-    const size_t stride = harness.VertexBytes().size() / 8;
+    const CKBYTE *vertices = harness.VertexBytes().Data();
+    const size_t stride = harness.VertexBytes().Size() / 8;
     TestCheck(stride > 0 &&
                   fabs(ReadFloat(vertices) - 29.0f) < 0.0001f &&
                   fabs(ReadFloat(vertices + stride * 4) - 0.0f) < 0.0001f,
@@ -777,10 +777,10 @@ static void PointSpritesReplaceEveryDeclaredTexcoord()
                                        0, TRUE, &params, NULL) == TRUE,
               "multistage point sprite should prepare");
     const CKDWORD stride = 52;
-    const CKBYTE *vertices = harness.VertexBytes().data();
-    TestCheck(harness.VertexBytes().size() == stride * 4,
+    const CKBYTE *vertices = harness.VertexBytes().Data();
+    TestCheck(harness.VertexBytes().Size() == stride * 4,
               "multistage point sprite must emit four complete vertices");
-    if (harness.VertexBytes().size() == stride * 4) {
+    if (harness.VertexBytes().Size() == stride * 4) {
         TestCheck(ReadFloat(vertices + 12) == 0.0f &&
                       ReadFloat(vertices + 16) == 0.0f &&
                       ReadFloat(vertices + 28) == 0.0f &&
@@ -810,7 +810,7 @@ static void InvalidTransientIndexIsRejected()
 
     TestCheck(harness.Geometry.Prepare(VX_LINELIST, indices, 2, &data) == FALSE,
               "transient geometry must reject out-of-range indices");
-    TestCheck(harness.VertexBytes().empty(),
+    TestCheck(harness.VertexBytes().IsEmpty(),
               "invalid indices must be rejected before transient allocation");
 }
 
@@ -823,7 +823,7 @@ static void NegativeVertexCountIsRejected()
 
     TestCheck(harness.Geometry.Prepare(VX_TRIANGLELIST, NULL, 0, &data) == FALSE,
               "transient geometry must reject a negative vertex count");
-    TestCheck(harness.VertexBytes().empty() && harness.IndexBytes().empty(),
+    TestCheck(harness.VertexBytes().IsEmpty() && harness.IndexBytes().IsEmpty(),
               "a negative vertex count must be rejected before allocation");
 }
 
@@ -898,12 +898,12 @@ static void SpriteBatchUsesGenericPath()
               "sprite batch triangle list should not convert topology");
 #endif
 
-    TestCheck(harness.VertexBytes().size() == 8 * 36,
+    TestCheck(harness.VertexBytes().Size() == 8 * 36,
               "sprite batch generic path should write eight 36-byte vertices");
-    TestCheck(harness.IndexBytes().size() == 12 * sizeof(CKWORD),
+    TestCheck(harness.IndexBytes().Size() == 12 * sizeof(CKWORD),
               "sprite batch generic path should copy twelve 16-bit indices");
 
-    const CKBYTE *vb = harness.VertexBytes().data();
+    const CKBYTE *vb = harness.VertexBytes().Data();
     for (int i = 0; i < 8; ++i) {
         const CKBYTE *vertex = vb + i * 36;
         TestCheck(ReadFloat(vertex + 0) == vertices[i].V.x &&
@@ -921,7 +921,7 @@ static void SpriteBatchUsesGenericPath()
                   "sprite batch specular color must convert ARGB to ABGR");
     }
 
-    const CKWORD *ib = (const CKWORD *)harness.IndexBytes().data();
+    const CKWORD *ib = (const CKWORD *)harness.IndexBytes().Data();
     for (int i = 0; i < 12; ++i) {
         TestCheck(ib[i] == indices[i],
                   "sprite batch generic path must preserve source indices");
@@ -1019,7 +1019,7 @@ static void TweenPrepareKeepsDedicatedVertexAttributes()
     TestCheck((format & CKFF_VF_TWEENPOSITION) != 0 &&
                   (format & CKFF_VF_TWEENNORMAL) != 0,
               "Tween transient prepare must retain both dedicated attributes");
-    TestCheck(harness.VertexBytes().size() == 72,
+    TestCheck(harness.VertexBytes().Size() == 72,
               "Tween transient prepare must allocate the complete vertex stride");
 }
 
@@ -1120,14 +1120,14 @@ static void CommonInterleaveMatchesGenericPacking()
             CKBYTE componentCounts[CKFF_MAX_TEXTURE_STAGES] = {};
             componentCounts[0] = componentCount;
             componentCounts[1] = 4;
-            std::vector<CKBYTE> fast(stride * data.VertexCount, 0xCD);
-            std::vector<CKBYTE> generic(stride * data.VertexCount, 0xCD);
+            XBuffer<CKBYTE> fast(stride * data.VertexCount, 0xCD);
+            XBuffer<CKBYTE> generic(stride * data.VertexCount, 0xCD);
             CKTransientGeometry::InterleaveVertices(
-                fast.data(), stride, data.VertexCount, layouts[layout], &data,
+                fast.Data(), stride, data.VertexCount, layouts[layout], &data,
                 componentCounts);
             for (int vertex = 0; vertex < data.VertexCount; ++vertex) {
                 CKTransientGeometry::InterleaveVertex(
-                    generic.data(), stride, (CKDWORD)vertex, (CKDWORD)vertex,
+                    generic.Data(), stride, (CKDWORD)vertex, (CKDWORD)vertex,
                     layouts[layout], &data, nullptr, nullptr, componentCounts);
             }
             TestCheck(fast == generic,

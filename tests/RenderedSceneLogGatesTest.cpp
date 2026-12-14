@@ -1,3 +1,4 @@
+#include "XText.h"
 #include "../src/CKRenderContextDiagnostics.h"
 #include <memory>
 #include <gtest/gtest.h>
@@ -6,7 +7,6 @@
 #include "MaterialRenderObserver.h"
 #include <cstdio>
 #include <cstdint>
-#include <string>
 
 #if !CKRE_ENABLE_DEBUG_LOGGER
 #error Both gate variants require the real logger enabled
@@ -82,12 +82,12 @@ protected:
     void Setting(const char *key, bool value) {
         CKRenderSettingsSetOverrideForTests(CKRenderSettingsSection::DebugFrameLog, key, value ? "true" : "false", Manager ? Manager->m_Settings : nullptr);
     }
-    std::string Read() {
+    XText Read() {
         CKDebugLogger::Instance().Flush();
         FILE *file = std::fopen(Path, "rb");
-        if (!file) return std::string();
-        std::string text; char bytes[4096]; size_t count;
-        while ((count = std::fread(bytes, 1, sizeof(bytes), file)) != 0) text.append(bytes, count);
+        if (!file) return XText();
+        XText text; char bytes[4096]; size_t count;
+        while ((count = std::fread(bytes, 1, sizeof(bytes), file)) != 0) text.Append(bytes, count);
         std::fclose(file); return text;
     }
     CKERROR Draw(CKBOOL skip3d) {
@@ -125,17 +125,17 @@ TEST_F(RenderedSceneLogGatesTest, UnrelatedSettingsAndLoggerOutputDoNotReplaceEi
 TEST_F(RenderedSceneLogGatesTest, FrameOutputTracksLiveSettingsAndLoggerWithoutChangingDrawSuccess) {
     const bool enabled[] = {false, true, false};
     for (int i = 0; i < 3; ++i) {
-        Setting("Enabled", enabled[i]); const std::string before = Read();
+        Setting("Enabled", enabled[i]); const XText before = Read();
         ASSERT_EQ(CK_OK, Draw(TRUE));
-        const std::string added = Read().substr(before.size());
+        const XText added = Read().Substring(before.Size());
         const bool expected = CKRE_ENABLE_FRAME_DIAGNOSTICS != 0 && enabled[i];
-        EXPECT_EQ(expected, added.find("[RenderedScene] Draw enter") != std::string::npos);
-        EXPECT_EQ(expected, added.find("[RenderedScene] Draw - calling BeginScene") != std::string::npos);
-        EXPECT_EQ(std::string::npos, added.find("Attached camera #"));
-        if (!expected) EXPECT_TRUE(added.empty());
+        EXPECT_EQ(expected, added.Find("[RenderedScene] Draw enter") != XText::NPos);
+        EXPECT_EQ(expected, added.Find("[RenderedScene] Draw - calling BeginScene") != XText::NPos);
+        EXPECT_EQ(XText::NPos, added.Find("Attached camera #"));
+        if (!expected) EXPECT_TRUE(added.IsEmpty());
     }
     Setting("Enabled", true); CKDebugLogger::Instance().EnableOutput(false);
-    const std::string beforeMuted = Read();
+    const XText beforeMuted = Read();
     ASSERT_EQ(CK_OK, Draw(TRUE)); EXPECT_EQ(beforeMuted, Read());
     EXPECT_EQ(4, ObservedRasterizer.Begins); EXPECT_EQ(4, ObservedRasterizer.Ends); EXPECT_EQ(4, ObservedRasterizer.Overlays);
 }
@@ -148,17 +148,17 @@ TEST_F(RenderedSceneLogGatesTest, CameraOutputIsIndependentAndContainsTheActualA
     Device->AttachViewpointToCamera(reinterpret_cast<CKCamera *>(camera));
     const bool enabled[] = {false, true, false};
     for (int i = 0; i < 3; ++i) {
-        Setting("RenderedSceneCamera", enabled[i]); const std::string before = Read();
+        Setting("RenderedSceneCamera", enabled[i]); const XText before = Read();
         ASSERT_EQ(CK_OK, Draw(FALSE));
-        const std::string added = Read().substr(before.size());
+        const XText added = Read().Substring(before.Size());
         const bool expected = CKRE_ENABLE_FRAME_DIAGNOSTICS != 0 && enabled[i];
-        EXPECT_EQ(expected, added.find("Attached camera #") != std::string::npos);
-        EXPECT_EQ(std::string::npos, added.find("Draw enter"));
+        EXPECT_EQ(expected, added.Find("Attached camera #") != XText::NPos);
+        EXPECT_EQ(XText::NPos, added.Find("Draw enter"));
         if (expected) {
-            EXPECT_NE(std::string::npos, added.find("name=gate camera"));
-            EXPECT_NE(std::string::npos, added.find("root row3=(3.000 4.000 5.000)"));
-            EXPECT_NE(std::string::npos, added.find("cam row3=(3.000 4.000 5.000)"));
-        } else EXPECT_TRUE(added.empty());
+            EXPECT_NE(XText::NPos, added.Find("name=gate camera"));
+            EXPECT_NE(XText::NPos, added.Find("root row3=(3.000 4.000 5.000)"));
+            EXPECT_NE(XText::NPos, added.Find("cam row3=(3.000 4.000 5.000)"));
+        } else EXPECT_TRUE(added.IsEmpty());
         EXPECT_FLOAT_EQ(3, ObservedRasterizer.Matrices[VXMATRIX_VIEW][3].x * -1);
         EXPECT_FLOAT_EQ(4, ObservedRasterizer.Matrices[VXMATRIX_VIEW][3].y * -1);
         EXPECT_FLOAT_EQ(5, ObservedRasterizer.Matrices[VXMATRIX_VIEW][3].z * -1);
@@ -168,10 +168,10 @@ TEST_F(RenderedSceneLogGatesTest, CameraOutputIsIndependentAndContainsTheActualA
 
 TEST_F(RenderedSceneLogGatesTest, Skip3dSuppressesCameraOutputWhileLeavingFrameLoggingAvailable) {
     Setting("Enabled", true); Setting("RenderedSceneCamera", true);
-    ASSERT_EQ(CK_OK, Draw(TRUE)); const std::string text = Read();
-    EXPECT_EQ(CKRE_ENABLE_FRAME_DIAGNOSTICS != 0, text.find("Draw enter") != std::string::npos);
-    EXPECT_EQ(std::string::npos, text.find("camera="));
-    EXPECT_EQ(std::string::npos, text.find("Attached camera #"));
+    ASSERT_EQ(CK_OK, Draw(TRUE)); const XText text = Read();
+    EXPECT_EQ(CKRE_ENABLE_FRAME_DIAGNOSTICS != 0, text.Find("Draw enter") != XText::NPos);
+    EXPECT_EQ(XText::NPos, text.Find("camera="));
+    EXPECT_EQ(XText::NPos, text.Find("Attached camera #"));
     EXPECT_EQ(1, ObservedRasterizer.Begins); EXPECT_EQ(1, ObservedRasterizer.Ends); EXPECT_EQ(1, ObservedRasterizer.Overlays);
 }
 } // namespace

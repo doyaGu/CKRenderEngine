@@ -1,8 +1,8 @@
 #ifndef CKRE_SCENE_CAPTURE_SCENEREGISTRY_H
 #define CKRE_SCENE_CAPTURE_SCENEREGISTRY_H
 
+#include "XText.h"
 #include "CKAll.h"
-#include <string>
 
 struct RgbaImage;
 
@@ -19,7 +19,7 @@ struct SceneContext {
     CKSpriteText *Caption = NULL; // borrowed by the optional sprites_text surface transfer
     bool Verbose = false;
     bool CubeMipTrilinear = false;
-    std::string Error; // callback failures must fail capture, even if Render succeeds
+    XText Error; // callback failures must fail capture, even if Render succeeds
 };
 
 struct SceneDef {

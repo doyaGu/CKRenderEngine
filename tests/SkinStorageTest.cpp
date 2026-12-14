@@ -1,3 +1,4 @@
+#include "XText.h"
 #include "TextureTestObserver.h"
 #include "RCKSkin.h"
 
@@ -68,11 +69,11 @@ TEST_F(SkinStorageTest, EmptyStorageAndPortableLayoutHaveDefinedDefaults) {
     const size_t vertexOffsets64[] = {8, 16, 24, 32};
     for (int i = 0; i < 7; ++i) {
         EXPECT_EQ(sizeof(void *) == 4 ? skinOffsets32[i] : skinOffsets64[i], skin.Offset(i));
-        RecordProperty("skin_offset_" + std::to_string(i), static_cast<int>(skin.Offset(i)));
+        RecordProperty(("skin_offset_" + XNumberText(i)).CStr(), static_cast<int>(skin.Offset(i)));
     }
     for (int i = 0; i < 4; ++i) {
         EXPECT_EQ(sizeof(void *) == 4 ? vertexOffsets32[i] : vertexOffsets64[i], vertex.Offset(i));
-        RecordProperty("vertex_offset_" + std::to_string(i), static_cast<int>(vertex.Offset(i)));
+        RecordProperty(("vertex_offset_" + XNumberText(i)).CStr(), static_cast<int>(vertex.Offset(i)));
     }
     EXPECT_EQ(sizeof(void *) == 4 ? 184u : 240u, sizeof(RCKSkin));
     EXPECT_EQ(sizeof(void *) == 4 ? 28u : 48u, sizeof(RCKSkinVertexData));

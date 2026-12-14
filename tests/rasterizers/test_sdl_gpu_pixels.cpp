@@ -1,4 +1,5 @@
 // Pixel coverage for the complete SDL_gpu rasterizer.
+#include "XBuffer.h"
 #include "CKSdlGpuRasterizerContext.h"
 #include "CKSdlGpuNativeShaders.h"
 #include "CKSdlGpuShaders.h"
@@ -13,18 +14,17 @@
 #endif
 #include <cstdio>
 #include <cstring>
-#include <vector>
 #include <algorithm>
 
 bool CheckSdlGpuNegativePitchUploads(CKSdlGpuRasterizerContext &backend);
 bool CheckSdlGpuPackedMipChannels(CKSdlGpuRasterizerContext &backend);
 
 static bool CheckReadback(CKSdlGpuRasterizerContext &backend, const CKSdlGpuReadbackTicket &ticket,
-                          const std::vector<CKDWORD> &expected, unsigned tolerance, const char *name)
+                          const XBuffer<CKDWORD> &expected, unsigned tolerance, const char *name)
 {
     const XArray<CKBYTE> &data = backend.GetReadbackData(ticket);
-    if (backend.PollReadback(ticket, TRUE) != CKRST_READBACK_READY || data.Size() != expected.size() * 4) return false;
-    for (size_t i = 0; i < expected.size(); ++i) {
+    if (backend.PollReadback(ticket, TRUE) != CKRST_READBACK_READY || data.Size() != expected.Size() * 4) return false;
+    for (size_t i = 0; i < expected.Size(); ++i) {
         CKDWORD pixel = 0;
         std::memcpy(&pixel, data.Begin() + i * 4, 4);
         for (unsigned channel = 0; channel < 32; channel += 8)
@@ -96,7 +96,7 @@ static bool CheckExactCopyMatchesBlit(SDL_Window *window)
     blitDownload = SDL_CreateGPUTransferBuffer(device, &transferInfo);
     if (!upload || !copyDownload || !blitDownload) return fail("create transfer buffer");
 
-    std::vector<CKDWORD> expected(width * height);
+    XBuffer<CKDWORD> expected(width * height);
     for (unsigned y = 0; y < height; ++y) {
         for (unsigned x = 0; x < width; ++x) {
             expected[y * width + x] = ((x * 29 + y * 17) & 255) |
@@ -107,7 +107,7 @@ static bool CheckExactCopyMatchesBlit(SDL_Window *window)
     }
     void *mapped = SDL_MapGPUTransferBuffer(device, upload, false);
     if (!mapped) return fail("map upload");
-    std::memcpy(mapped, expected.data(), bytes);
+    std::memcpy(mapped, expected.Data(), bytes);
     SDL_UnmapGPUTransferBuffer(device, upload);
 
     commands = SDL_AcquireGPUCommandBuffer(device);
@@ -159,8 +159,8 @@ static bool CheckExactCopyMatchesBlit(SDL_Window *window)
         if (blitBytes) SDL_UnmapGPUTransferBuffer(device, blitDownload);
         return fail("map download");
     }
-    const bool exact = std::memcmp(copyBytes, expected.data(), bytes) == 0 &&
-                       std::memcmp(blitBytes, expected.data(), bytes) == 0 &&
+    const bool exact = std::memcmp(copyBytes, expected.Data(), bytes) == 0 &&
+                       std::memcmp(blitBytes, expected.Data(), bytes) == 0 &&
                        std::memcmp(copyBytes, blitBytes, bytes) == 0;
     if (!exact) {
         const auto *copyPixels = static_cast<const CKDWORD *>(copyBytes);
@@ -205,8 +205,8 @@ static bool CheckGenericProgram(CKSdlGpuRasterizerContext &backend)
     image.Depth = 2; image.MipMapCount = 1;
     image.Flags = CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_VOLUMEMAP;
     if (backend.CreateTexture(&image, nullptr, &texture) != CK_OK) return false;
-    std::vector<CKDWORD> pixels(16, 0xffff0000);
-    VxImageDescEx upload = image.Format; upload.Image = reinterpret_cast<CKBYTE *>(pixels.data());
+    XBuffer<CKDWORD> pixels(16, 0xffff0000);
+    VxImageDescEx upload = image.Format; upload.Image = reinterpret_cast<CKBYTE *>(pixels.Data());
     for (unsigned z = 0; z < 2; ++z)
         if (backend.UpdateTexture(texture, 0, z, nullptr, &upload) != CK_OK) return false;
     image.Depth = 1; image.Flags = CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_RENDERTARGET;
@@ -384,13 +384,13 @@ static bool CheckGenericProgram(CKSdlGpuRasterizerContext &backend)
     if (!rejected(badDraw, "index allocation format")) return false;
     if (backend.ReadTexture(output, 0, &read, &ticket) != CK_OK ||
         backend.Submit(CKRST_PRESENT_UNCHANGED, FALSE, nullptr) != CK_OK ||
-        !CheckReadback(backend, ticket, std::vector<CKDWORD>(16, 0xffffffff), 0, "two-stream transient draw")) return false;
+        !CheckReadback(backend, ticket, XBuffer<CKDWORD>(16, 0xffffffff), 0, "two-stream transient draw")) return false;
 
     // Distinct geometry in several batches of one submission and in many
     // in-flight submissions must survive staging-buffer reuse. Defer every
     // readback wait until all batches have been encoded and submitted.
     struct GeometryCapture { CKSdlGpuReadbackTicket Ticket; CKDWORD Color; };
-    std::vector<GeometryCapture> geometryCaptures;
+    XBuffer<GeometryCapture> geometryCaptures;
     for (unsigned frame = 0; frame < 12; ++frame) {
         for (unsigned batch = 0; batch < 3; ++batch) {
             CKTransientVertexData pooledVertices, pooledUv;
@@ -413,12 +413,12 @@ static bool CheckGenericProgram(CKSdlGpuRasterizerContext &backend)
             capture.Color = visible ? 0xffffffff : pass.ClearColor;
             if (backend.BeginPass(&pass) != CK_OK || submit(&pooledDraw) != CK_OK ||
                 backend.ReadTexture(output, 0, &read, &capture.Ticket) != CK_OK) return false;
-            geometryCaptures.push_back(std::move(capture));
+            geometryCaptures.PushBack(std::move(capture));
         }
         if (backend.Submit(CKRST_PRESENT_UNCHANGED, FALSE, nullptr) != CK_OK) return false;
     }
     for (const auto &capture : geometryCaptures)
-        if (!CheckReadback(backend, capture.Ticket, std::vector<CKDWORD>(16, capture.Color), 0,
+        if (!CheckReadback(backend, capture.Ticket, XBuffer<CKDWORD>(16, capture.Color), 0,
                            "fence-retired transient batch")) return false;
     std::puts("SDL_gpu transient reuse: 36 ordered batches across 12 submissions passed");
 
@@ -510,7 +510,7 @@ static bool CheckGenericProgram(CKSdlGpuRasterizerContext &backend)
         if (!updateIndexBuffer(3, 1)) return false;
         if (submit(&boundsDraw) != CK_OK || backend.ReadTexture(output, 0, &read, &ticket) != CK_OK ||
             backend.Submit(CKRST_PRESENT_UNCHANGED, FALSE, nullptr) != CK_OK ||
-            !CheckReadback(backend, ticket, std::vector<CKDWORD>(16, 0xffffffff), 0, "validated index subrange")) return false;
+            !CheckReadback(backend, ticket, XBuffer<CKDWORD>(16, 0xffffffff), 0, "validated index subrange")) return false;
         if (indexBuffer) backend.DestroyObject(indexBuffer, CKRST_OBJ_INDEXBUFFER);
     }
     std::puts("SDL_gpu index bounds: 16/32-bit transient/persistent ranges and modified final indices passed");
@@ -670,16 +670,16 @@ static bool CheckGpuVolumeMips(CKSdlGpuRasterizerContext &backend)
         desc.Flags = CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_VOLUMEMAP | CKRST_TEXTURE_RENDERTARGET;
         CKDWORD texture = 0, source = 0, framebuffer = 0;
         if (backend.CreateTexture(&desc, nullptr, &texture) != CK_OK) return false;
-        std::vector<CKDWORD> base(size_t(width) * height * depth);
+        XBuffer<CKDWORD> base(size_t(width) * height * depth);
         VxImageDescEx upload = desc.Format;
         for (unsigned z = 0; z < depth; ++z) {
             for (unsigned y = 0; y < height; ++y) for (unsigned x = 0; x < width; ++x)
                 base[(z * height + y) * width + x] = 0x80000000u | ((x * 17 + z * 9) << 16) | ((y * 21) << 8) | (z * 43);
-            upload.Image = reinterpret_cast<CKBYTE *>(base.data() + z * width * height);
+            upload.Image = reinterpret_cast<CKBYTE *>(base.Data() + z * width * height);
             if (backend.UpdateTexture(texture, 0, z, nullptr, &upload) != CK_OK) return false;
         }
-        struct Capture { CKSdlGpuReadbackTicket Ticket; std::vector<CKDWORD> Expected; unsigned Tolerance = 1; };
-        std::vector<Capture> captures;
+        struct Capture { CKSdlGpuReadbackTicket Ticket; XBuffer<CKDWORD> Expected; unsigned Tolerance = 1; };
+        XBuffer<Capture> captures;
         // Independent CPU box-filter reference checks every generated texel and
         // every slice, including axes that have already shrunk to one texel.
         auto capture = [&]() {
@@ -688,7 +688,7 @@ static bool CheckGpuVolumeMips(CKSdlGpuRasterizerContext &backend)
             while (pw > 1 || ph > 1 || pd > 1) {
                 ++mip;
                 const unsigned w = std::max(1u, pw / 2), h = std::max(1u, ph / 2), d = std::max(1u, pd / 2);
-                std::vector<CKDWORD> next(size_t(w) * h * d);
+                XBuffer<CKDWORD> next(size_t(w) * h * d);
                 for (unsigned z = 0; z < d; ++z) for (unsigned y = 0; y < h; ++y) for (unsigned x = 0; x < w; ++x) {
                     unsigned sums[4] = {}, count = 0;
                     for (unsigned iz = z * pd / d; iz < (z + 1) * pd / d; ++iz)
@@ -711,8 +711,8 @@ static bool CheckGpuVolumeMips(CKSdlGpuRasterizerContext &backend)
                     CKReadbackDesc read;
                     if (backend.Blit(output, 0, 0, 0, 0, texture, mip, z, nullptr) != CK_OK ||
                         backend.ReadTexture(output, 0, &read, &result.Ticket) != CK_OK) return false;
-                    result.Expected.assign(next.begin() + z * w * h, next.begin() + (z + 1) * w * h);
-                    captures.push_back(std::move(result));
+                    result.Expected.Assign(next.begin() + z * w * h, next.begin() + (z + 1) * w * h);
+                    captures.PushBack(std::move(result));
                 }
                 backend.DestroyObject(output, CKRST_OBJ_TEXTURE);
                 previous = std::move(next); pw = w; ph = h; pd = d;
@@ -722,8 +722,8 @@ static bool CheckGpuVolumeMips(CKSdlGpuRasterizerContext &backend)
         if (!capture()) return false;
         CKTextureDesc sourceDesc = desc;
         sourceDesc.Flags = CKRST_TEXTURE_RGB; sourceDesc.Depth = 1; sourceDesc.MipMapCount = 1;
-        std::vector<CKDWORD> green(width * height, 0xff00ff00);
-        upload.Image = reinterpret_cast<CKBYTE *>(green.data());
+        XBuffer<CKDWORD> green(width * height, 0xff00ff00);
+        upload.Image = reinterpret_cast<CKBYTE *>(green.Data());
         if (backend.CreateTexture(&sourceDesc, &upload, &source) != CK_OK ||
             backend.Blit(texture, 0, depth - 1, 0, 0, source, 0, 0, nullptr) != CK_OK) return false;
         std::copy(green.begin(), green.end(), base.begin() + (depth - 1) * width * height);
@@ -732,7 +732,7 @@ static bool CheckGpuVolumeMips(CKSdlGpuRasterizerContext &backend)
         upload.Width = upload.Height = 1; upload.BytesPerLine = 4; upload.Image = reinterpret_cast<CKBYTE *>(&blue);
         CKRECT patch = {int(width - 1), int(height - 1), int(width), int(height)};
         if (backend.UpdateTexture(texture, 0, depth - 1, &patch, &upload) != CK_OK) return false;
-        base.back() = blue;
+        base.Back() = blue;
         if (!capture()) return false;
         CKRenderTargetDesc target;
         target.ColorTexture = texture; target.ColorLayer = 1;
@@ -757,9 +757,9 @@ static bool CheckGpuVolumeMips(CKSdlGpuRasterizerContext &backend)
             CKReadbackDesc read;
             if (backend.Blit(output, 0, 0, 0, 0, texture, 0, z, nullptr) != CK_OK ||
                 backend.ReadTexture(output, 0, &read, &result.Ticket) != CK_OK) return false;
-            result.Expected.assign(base.begin() + z * width * height, base.begin() + (z + 1) * width * height);
+            result.Expected.Assign(base.begin() + z * width * height, base.begin() + (z + 1) * width * height);
             result.Tolerance = 0;
-            captures.push_back(std::move(result));
+            captures.PushBack(std::move(result));
         }
         backend.DestroyObject(output, CKRST_OBJ_TEXTURE);
         if (backend.Submit(CKRST_PRESENT_UNCHANGED, FALSE, nullptr) != CK_OK) return false;

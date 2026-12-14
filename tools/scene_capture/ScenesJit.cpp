@@ -1,20 +1,22 @@
 // Composite scenes use CK objects, materials, scene traversal and persistent
 // meshes. Motion depends only on the frame index, so separate JIT modes can
 // compare the same checkpoints regardless of compilation timing.
+#include "XBuffer.h"
+#include "XText.h"
 #include "SceneUtil.h"
 #include "ImageIO.h"
 #include <cmath>
 #include <cstring>
-#include <vector>
+
 #ifndef CKRE_SCENE_CAPTURE_VIRTOOLS_SDK
 #include "../../include/CKRasterizer.h"
 #endif
 
 namespace {
-std::vector<CK2dEntity *> g_Cards;
-std::vector<CKMaterial *> g_CardMaterials;
-std::vector<CK3dEntity *> g_Objects;
-std::vector<CKLight *> g_Lights;
+XBuffer<CK2dEntity *> g_Cards;
+XBuffer<CKMaterial *> g_CardMaterials;
+XBuffer<CK3dEntity *> g_Objects;
+XBuffer<CKLight *> g_Lights;
 
 CKMaterial *Panel(SceneContext &sc, const char *name, const VxColor &color, CKTexture *texture = NULL) {
     CKMaterial *material = SceneCreateMaterial(sc, name, color, texture);
@@ -27,7 +29,7 @@ CKMaterial *Panel(SceneContext &sc, const char *name, const VxColor &color, CKTe
 }
 
 bool BuildComposite2D(SceneContext &sc) {
-    g_Cards.clear(); g_CardMaterials.clear();
+    g_Cards.Clear(); g_CardMaterials.Clear();
     SceneSetBackgroundColor(sc, 0xff101828);
     CKTexture *gradient = SceneCreateGradientTexture(sc, "background", 128, 128, 0xff182848, 0xff403060, 0xff508090);
     SceneCreate2dQuad(sc, "background", VxRect(0, 0, float(sc.Width), float(sc.Height)),
@@ -41,7 +43,7 @@ bool BuildComposite2D(SceneContext &sc) {
         // Equal ZOrder entries have no stable order across the original and
         // current runtime's sorts. Define the intended alpha composition.
         entity->SetZOrder(int(i) + 1);
-        g_Cards.push_back(entity); g_CardMaterials.push_back(material);
+        g_Cards.PushBack(entity); g_CardMaterials.PushBack(material);
     }
     // The overlay crosses several moving, partially transparent cards.
     CK2dEntity *overlay = SceneCreate2dQuad(sc, "overlay", VxRect(12, float(sc.Height - 115), float(sc.Width - 12), float(sc.Height - 12)),
@@ -64,7 +66,7 @@ bool BuildComposite2D(SceneContext &sc) {
 
 void MoveComposite2D(SceneContext &sc) {
     const float phase = float(sc.FrameIndex) * 0.025f;
-    for (unsigned i = 0; i < g_Cards.size(); ++i) {
+    for (unsigned i = 0; i < g_Cards.Size(); ++i) {
         const float x = 30.0f + (sc.Width - 90.0f) * float(i % 4) / 4.0f + 18.0f * std::sin(phase + i);
         const float y = 30.0f + 105.0f * float(i / 4) + 12.0f * std::cos(phase * 0.7f + i);
         g_Cards[i]->SetRect(VxRect(x, y, x + 125, y + 115));
@@ -74,7 +76,7 @@ void MoveComposite2D(SceneContext &sc) {
 }
 
 bool BuildComposite3D(SceneContext &sc) {
-    g_Objects.clear();
+    g_Objects.Clear();
     SceneSetBackgroundColor(sc, 0xff284058);
     SceneSetAmbient(sc, 0xff505050);
     CKTexture *checker = SceneCreateCheckerTexture(sc, "checker", 128, 128, 16, 0xffc0b080, 0xff304858);
@@ -90,7 +92,7 @@ bool BuildComposite3D(SceneContext &sc) {
         if (i % 3 != 0) mesh->SetLitMode(VX_PRELITMESH);
         CK3dEntity *entity = SceneCreateEntity(sc, name, mesh, VxVector(0, 1.3f, 0));
         if (!entity) return false;
-        g_Objects.push_back(entity);
+        g_Objects.PushBack(entity);
     }
     CKMaterial *glass = Panel(sc, "glass", VxColor(0.3f, 0.75f, 1.0f, 0.3f));
     glass->SetTwoSided(TRUE);
@@ -104,7 +106,7 @@ bool BuildComposite3D(SceneContext &sc) {
 
 void MoveComposite3D(SceneContext &sc) {
     const float phase = float(sc.FrameIndex) * 0.02f;
-    for (unsigned i = 0; i < g_Objects.size(); ++i) {
+    for (unsigned i = 0; i < g_Objects.Size(); ++i) {
         const float angle = phase + float(i) * 0.4f;
         VxMatrix matrix; Vx3DMatrixIdentity(matrix);
         matrix[0][0] = matrix[2][2] = std::cos(angle);
@@ -119,7 +121,7 @@ void MoveComposite3D(SceneContext &sc) {
 }
 
 bool BuildDynamicLighting(SceneContext &sc) {
-    g_Lights.clear();
+    g_Lights.Clear();
     SceneSetBackgroundColor(sc, 0xff243040);
     SceneSetAmbient(sc, 0xff282020);
     CKMaterial *floor = SceneCreateMaterial(sc, "floor", VxColor(0.6f, 0.6f, 0.6f, 1.0f));
@@ -143,7 +145,7 @@ bool BuildDynamicLighting(SceneContext &sc) {
         if (!light) return false;
         light->SetLinearAttenuation(0.04f);
         light->SetQuadraticAttenuation(0.005f);
-        g_Lights.push_back(light);
+        g_Lights.PushBack(light);
     }
     sc.MainCamera = SceneCreateCamera(sc, "camera", VxVector(1, 9, -18), VxVector(0, 1, 0), 55);
     return sc.MainCamera != NULL;
@@ -154,7 +156,7 @@ void MoveDynamicLighting(SceneContext &sc) {
     // all eight lights, and a changed subset. Motion is deterministic.
     const unsigned count = sc.FrameIndex < 3 ? 0 : sc.FrameIndex < 15 ? 1 : sc.FrameIndex < 60 ? 8 : 3;
     const float phase = float(sc.FrameIndex) * 0.02f;
-    for (unsigned i = 0; i < g_Lights.size(); ++i) {
+    for (unsigned i = 0; i < g_Lights.Size(); ++i) {
         CKLight *light = g_Lights[i];
         light->Active(i < count);
         const VxVector position(7 * std::sin(phase + i), 5.5f, -4 + 4 * std::cos(phase + i));
@@ -185,7 +187,7 @@ void MoveAttenuationLighting(SceneContext &sc) {
 }
 
 bool BuildSpotlightCone(SceneContext &sc) {
-    g_Lights.clear();
+    g_Lights.Clear();
     SceneSetBackgroundColor(sc, 0xff000000);
     SceneSetAmbient(sc, 0xff000000);
     CKMaterial *material = SceneCreateMaterial(sc, "matte", VxColor(0.2f, 0.2f, 0.2f, 1.0f));
@@ -207,7 +209,7 @@ bool BuildSpotlightCone(SceneContext &sc) {
             VxVector(0, 8, -2), VxVector(0, -1, 0.25f), 30);
         if (!light) return false;
         light->SetSpecularFlag(FALSE);
-        g_Lights.push_back(light);
+        g_Lights.PushBack(light);
     }
     sc.MainCamera = SceneCreateCamera(sc, "camera", VxVector(0, 12, -18), VxVector(0, 0, 0), 45);
     return sc.MainCamera != NULL;
@@ -229,14 +231,14 @@ bool ValidateSpotlightCone(SceneContext &sc, const RgbaImage &image) {
 #else
     unsigned peak = 0, visible = 0;
     if (!image.Valid()) { sc.Error = "lighting_spotlight: invalid image"; return false; }
-    for (size_t pixel = 0; pixel < image.Pixels.size(); pixel += 4) {
+    for (size_t pixel = 0; pixel < image.Pixels.Size(); pixel += 4) {
         if (image.Pixels[pixel] >= 10) ++visible;
         for (unsigned c = 0; c < 3; ++c)
             if (image.Pixels[pixel + c] > peak) peak = image.Pixels[pixel + c];
     }
-    if (peak > 52 || peak < 40 || visible < image.Pixels.size() / 400) {
+    if (peak > 52 || peak < 40 || visible < image.Pixels.Size() / 400) {
         sc.Error = "lighting_spotlight: expected visible geometry with diffuse peak <= 52; peak=" +
-            std::to_string(peak) + ", visible=" + std::to_string(visible);
+            XNumberText(peak) + ", visible=" + XNumberText(visible);
         return false;
     }
     printf("lighting_spotlight: bounded diffuse peak=%u, visible pixels=%u\n", peak, visible);
@@ -252,8 +254,8 @@ struct TweenVertex {
     Vx2DVector UV;
     CKDWORD Color;
 };
-std::vector<TweenVertex> g_TweenVertices;
-std::vector<CKWORD> g_TweenIndices;
+XBuffer<TweenVertex> g_TweenVertices;
+XBuffer<CKWORD> g_TweenIndices;
 CKMaterial *g_TweenMaterials[6] = {};
 
 void DrawTweenScene(CKRenderContext *rc, void *argument) {
@@ -278,9 +280,9 @@ void DrawTweenScene(CKRenderContext *rc, void *argument) {
         world[3][0] = float(object % 3) * 4.5f - 4.5f;
         world[3][1] = 2.3f; world[3][2] = lit ? 2.8f : -3.0f;
         rc->SetWorldTransformationMatrix(world);
-        TweenVertex &v = g_TweenVertices.front();
+        TweenVertex &v = g_TweenVertices.Front();
         VxDrawPrimitiveData data = {};
-        data.VertexCount = int(g_TweenVertices.size());
+        data.VertexCount = int(g_TweenVertices.Size());
         data.Flags = CKRST_DP_TRANSFORM | CKRST_DP_DIFFUSE | CKRST_DP_STAGES0 | CKRST_DP_TWEEN;
         if (lit) data.Flags |= CKRST_DP_LIGHT;
         data.PositionPtr = &v.Position; data.NormalPtr = &v.Normal;
@@ -288,7 +290,7 @@ void DrawTweenScene(CKRenderContext *rc, void *argument) {
         data.PositionStride = data.NormalStride = data.ColorStride = data.TexCoordStride = sizeof(v);
         if (streams & 1) { data.TweenPositionPtr = &v.Target; data.TweenPositionStride = sizeof(v); }
         if (streams & 2) { data.TweenNormalPtr = &v.TargetNormal; data.TweenNormalStride = sizeof(v); }
-        if (!rc->DrawPrimitive(VX_TRIANGLELIST, g_TweenIndices.data(), int(g_TweenIndices.size()), &data))
+        if (!rc->DrawPrimitive(VX_TRIANGLELIST, g_TweenIndices.Data(), int(g_TweenIndices.Size()), &data))
             sc.Error = "tween scene draw failed";
     }
     rc->SetState(VXRENDERSTATE_VERTEXBLEND, VXVBLEND_DISABLE);
@@ -296,7 +298,7 @@ void DrawTweenScene(CKRenderContext *rc, void *argument) {
 }
 
 bool BuildTweenScene(SceneContext &sc) {
-    g_TweenVertices.clear(); g_TweenIndices.clear();
+    g_TweenVertices.Clear(); g_TweenIndices.Clear();
     SceneSetBackgroundColor(sc, 0xff283848);
     SceneSetAmbient(sc, 0xff383838);
     CKTexture *checker = SceneCreateCheckerTexture(sc, "tween-checker", 128, 128, 16, 0xffe0c878, 0xff405870);
@@ -321,10 +323,10 @@ bool BuildTweenScene(SceneContext &sc) {
         v.TargetNormal = VxVector(v.Normal.x / 0.65f, v.Normal.y / 1.5f, v.Normal.z / 0.85f);
         v.TargetNormal.Normalize();
         v.UV = Vx2DVector(float(s) / segments, float(r) / rings); v.Color = 0xffffffff;
-        g_TweenVertices.push_back(v);
+        g_TweenVertices.PushBack(v);
         if (r < rings && s < segments) {
             const CKWORD a = CKWORD(r * (segments + 1) + s), b = a + 1, c = a + segments + 1, d = c + 1;
-            for (CKWORD index : {a, b, d, a, d, c}) g_TweenIndices.push_back(index);
+            for (CKWORD index : {a, b, d, a, d, c}) g_TweenIndices.PushBack(index);
         }
     }
     SceneCreateLight(sc, "sun", VX_LIGHTDIREC, VxColor(0.9f, 0.8f, 0.7f, 1.0f), VxVector(0, 8, -5), VxVector(0.4f, -1, 0.5f), 100);
@@ -336,8 +338,8 @@ bool BuildTweenScene(SceneContext &sc) {
 }
 
 struct SkinVertex { float PositionWeights[7]; VxVector Normal, Target, TargetNormal; Vx2DVector UV; CKDWORD Color; };
-std::vector<SkinVertex> g_SkinVertices[4];
-std::vector<CKWORD> g_SkinIndices;
+XBuffer<SkinVertex> g_SkinVertices[4];
+XBuffer<CKWORD> g_SkinIndices;
 CKMaterial *g_SkinMaterial = NULL;
 CKMaterial *g_ClipHudMaterial = NULL;
 bool g_SkinClip = false;
@@ -385,9 +387,9 @@ void DrawSkinScene(CKRenderContext *rc, void *argument) {
             bone[3][1] = 0.4f + pivot * (1 - std::cos(angle)); bone[3][2] = lit ? 3.5f : -4.0f;
             if (!rasterizer->SetTransformMatrix(VXMATRIX_WORLDMATRIX(slot), bone)) sc.Error = "skin palette upload failed";
         }
-        SkinVertex &v = g_SkinVertices[count].front();
+        SkinVertex &v = g_SkinVertices[count].Front();
         VxDrawPrimitiveData data = {};
-        data.VertexCount = int(g_SkinVertices[count].size());
+        data.VertexCount = int(g_SkinVertices[count].Size());
         data.Flags = CKRST_DP_TRANSFORM | CKRST_DP_DIFFUSE | CKRST_DP_STAGES0 | CKRST_DP_WEIGHT(storedWeights) |
                      (lit ? CKRST_DP_LIGHT : 0) | (indexed ? CKRST_DP_MATRIXPAL : 0);
         data.PositionPtr = v.PositionWeights; data.NormalPtr = &v.Normal; data.TexCoordPtr = &v.UV; data.ColorPtr = &v.Color;
@@ -400,7 +402,7 @@ void DrawSkinScene(CKRenderContext *rc, void *argument) {
             data.TweenPositionPtr = &v.Target; data.TweenNormalPtr = &v.TargetNormal;
             data.TweenPositionStride = data.TweenNormalStride = sizeof(v);
         }
-        if (!rc->DrawPrimitive(VX_TRIANGLELIST, g_SkinIndices.data(), int(g_SkinIndices.size()), &data))
+        if (!rc->DrawPrimitive(VX_TRIANGLELIST, g_SkinIndices.Data(), int(g_SkinIndices.Size()), &data))
             sc.Error = "skin scene draw failed";
     }
     rc->SetState(VXRENDERSTATE_VERTEXBLEND, VXVBLEND_DISABLE);
@@ -430,8 +432,8 @@ void DrawSkinScene(CKRenderContext *rc, void *argument) {
 
 bool BuildSkinScene(SceneContext &sc) {
     g_SkinClip = false;
-    g_SkinIndices.clear();
-    for (auto &vertices : g_SkinVertices) vertices.clear();
+    g_SkinIndices.Clear();
+    for (auto &vertices : g_SkinVertices) vertices.Clear();
     SceneSetBackgroundColor(sc, 0xff283848); SceneSetAmbient(sc, 0xff383838);
     CKTexture *checker = SceneCreateCheckerTexture(sc, "skin-checker", 128, 128, 16, 0xffe0b868, 0xff406880);
     g_SkinMaterial = SceneCreateMaterial(sc, "skin", VxColor(1.0f, 1.0f, 1.0f, 1.0f), checker);
@@ -456,11 +458,11 @@ bool BuildSkinScene(SceneContext &sc) {
             v.Normal = VxVector(std::cos(a), 0, std::sin(a)); v.UV = Vx2DVector(float(s) / segments, t * 2); v.Color = 0xffffffff;
             v.Target = VxVector(v.PositionWeights[0] + 0.6f*std::sin(t*3.14159265f), t*5.5f, v.PositionWeights[2]);
             v.TargetNormal = VxVector(v.Normal.x, -0.3f*std::cos(t*3.14159265f)*v.Normal.x, v.Normal.z);
-            g_SkinVertices[count].push_back(v);
+            g_SkinVertices[count].PushBack(v);
         }
         if (r < rings && s < segments) {
             const CKWORD a0 = CKWORD(r * (segments + 1) + s), b = a0 + 1, c = a0 + segments + 1, d = c + 1;
-            for (CKWORD index : {a0, d, b, a0, c, d}) g_SkinIndices.push_back(index);
+            for (CKWORD index : {a0, d, b, a0, c, d}) g_SkinIndices.PushBack(index);
         }
     }
     SceneCreateLight(sc, "sun", VX_LIGHTDIREC, VxColor(0.9f, 0.8f, 0.7f, 1.0f), VxVector(0, 8, -5), VxVector(0.4f, -1, 0.5f), 100);

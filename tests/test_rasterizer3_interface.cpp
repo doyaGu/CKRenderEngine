@@ -6,11 +6,11 @@
 // readbacks remain observable without exposing test access in production APIs.
 // The direct NULL implementation is checked separately.
 
+#include "XBuffer.h"
 #include <stdio.h>
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-
 #include "FFPRecordingContext.h"
 #include "CKNullRasterizer.h"
 #include "CKRenderDiagnosticsContext.h"
@@ -87,13 +87,13 @@ VxMatrix Matrix(CKRasterizerContext *ctx, VXMATRIX_TYPE type)
 // composite).
 int CountDraws(const Fixture &f)
 {
-    return (int)f.Backend->Log.Draws.size();
+    return (int)f.Backend->Log.Draws.Size();
 }
 
 const FFPDrawRecord *FindDraw(const Fixture &f, int ordinal)
 {
-    const std::vector<FFPDrawRecord> &draws = f.Backend->Log.Draws;
-    return ordinal >= 0 && (size_t)ordinal < draws.size() ? &draws[ordinal] : NULL;
+    const XBuffer<FFPDrawRecord> &draws = f.Backend->Log.Draws;
+    return ordinal >= 0 && (size_t)ordinal < draws.Size() ? &draws[ordinal] : NULL;
 }
 
 // Clears are the pass clears with non-zero flags (every pass configures its
@@ -101,7 +101,7 @@ const FFPDrawRecord *FindDraw(const Fixture &f, int ordinal)
 int CountClears(const Fixture &f)
 {
     int count = 0;
-    for (size_t i = 0; i < f.Backend->PassClears.size(); ++i)
+    for (size_t i = 0; i < f.Backend->PassClears.Size(); ++i)
         if (f.Backend->PassClears[i].Flags != 0)
             ++count;
     return count;
@@ -109,7 +109,7 @@ int CountClears(const Fixture &f)
 
 const FFPPassClearRecord *FindClear(const Fixture &f, int ordinal)
 {
-    for (size_t i = 0; i < f.Backend->PassClears.size(); ++i) {
+    for (size_t i = 0; i < f.Backend->PassClears.Size(); ++i) {
         if (f.Backend->PassClears[i].Flags == 0)
             continue;
         if (ordinal == 0)
@@ -122,7 +122,7 @@ const FFPPassClearRecord *FindClear(const Fixture &f, int ordinal)
 // Every begun pass is recorded once.
 int CountPasses(const Fixture &f)
 {
-    return (int)f.Backend->Log.PassOrder.size();
+    return (int)f.Backend->Log.PassOrder.Size();
 }
 
 // Passes that draw into the swap chain (frame buffer 0) within the recorded
@@ -130,7 +130,7 @@ int CountPasses(const Fixture &f)
 int CountBackbufferPasses(const Fixture &f)
 {
     int count = 0;
-    for (size_t i = 0; i < f.Backend->Log.PassOrder.size(); ++i)
+    for (size_t i = 0; i < f.Backend->Log.PassOrder.Size(); ++i)
         if (f.Backend->PassTarget(f.Backend->Log.PassOrder[i]) == 0)
             ++count;
     return count;
@@ -138,7 +138,7 @@ int CountBackbufferPasses(const Fixture &f)
 
 int CountPresents(const Fixture &f)
 {
-    return (int)f.Backend->Frames.size();
+    return (int)f.Backend->Frames.Size();
 }
 
 // --- Resource helpers -------------------------------------------------------
@@ -1165,7 +1165,7 @@ void TestImplementedLegacyStatesKeepDrawing()
         TestCheck(Diag(f.Context, CKRST_DIAG_APPROX_POINT_SIZE) == 0,
                   "fractional point size expands without approximation");
         TestCheck(((f.Backend->Log.LastState.Mid >> 6) & 0x7u) == VX_TRIANGLELIST &&
-                  !f.Backend->Log.LastVertexBytes.empty(),
+                  !f.Backend->Log.LastVertexBytes.IsEmpty(),
                   "fractional point VB submits expanded quads");
         TestCheck(Diag(f.Context, CKRST_DIAG_IGNORE_WRAP) == 0,
                   "WRAP0 without texture coordinates needs no adjustment");
@@ -1295,13 +1295,13 @@ void TestIndexedBlendBuffersValidateShadowIndices()
                            CKRST_DP_MATRIXPAL | CKRST_DP_DIFFUSE;
     CKRSTVertexLayout layout;
     const CKDWORD stride = CKRSTGetVertexLayout(format, NULL, &layout);
-    std::vector<CKBYTE> vertices(stride * 4, 0);
+    XBuffer<CKBYTE> vertices(stride * 4, 0);
     for (CKDWORD i = 0; i < 4; ++i) {
         const float position[3] = {float(i == 1), float(i == 2), 0.5f};
         const float weight = 0.5f;
         const CKDWORD packedIndices = i == 3 ? 4u : 0x00000100u;
         const CKDWORD white = 0xffffffffu;
-        CKBYTE *vertex = vertices.data() + i * stride;
+        CKBYTE *vertex = vertices.Data() + i * stride;
         memcpy(vertex + layout.PositionOffset, position, sizeof(position));
         memcpy(vertex + layout.WeightOffset, &weight, sizeof(weight));
         memcpy(vertex + layout.BlendIndexOffset, &packedIndices, sizeof(packedIndices));
@@ -1312,7 +1312,7 @@ void TestIndexedBlendBuffersValidateShadowIndices()
     vbDesc.m_MaxVertexCount = 4;
     vbDesc.m_Flags = CKRST_VB_WRITEONLY;
     CKDWORD vb = 0;
-    TestCheck(ctx->CreateVertexBuffer(&vbDesc, vertices.data(), &vb),
+    TestCheck(ctx->CreateVertexBuffer(&vbDesc, vertices.Data(), &vb),
               "create indexed-blend write-only VB");
 
     CKIndexBufferDesc ibDesc;
@@ -1335,7 +1335,7 @@ void TestIndexedBlendBuffersValidateShadowIndices()
     TestCheck(CountDraws(f) == 2 &&
                   Diag(f.Context, CKRST_DIAG_APPROX_VERTEX_BLEND_PALETTE) == 0 &&
                   Diag(f.Context, CKRST_DIAG_REJECT_INVALID_PARAMETER) == 1 &&
-                  !f.Backend->Log.LastVertexBytes.empty(),
+                  !f.Backend->Log.LastVertexBytes.IsEmpty(),
               "indexed-blend buffer paths validate only selected shadow indices");
     TestCheck(ctx->DeleteObject(ib, CKRST_OBJ_INDEXBUFFER), "delete indexed-blend IB");
     TestCheck(ctx->DeleteObject(vb, CKRST_OBJ_VERTEXBUFFER), "delete indexed-blend VB");
@@ -1348,13 +1348,13 @@ void TestVertexBufferWrapUsesPrimitiveCoordinates()
     const CKDWORD format = CKRST_DP_TR_CL_VCT;
     CKRSTVertexLayout layout;
     const CKDWORD canonicalStride = CKRSTGetVertexLayout(format, NULL, &layout);
-    std::vector<CKBYTE> vertices(canonicalStride * 4, 0);
+    XBuffer<CKBYTE> vertices(canonicalStride * 4, 0);
     const float u[4] = {0.9f, 0.1f, 0.2f, 0.3f};
     for (CKDWORD i = 0; i < 4; ++i) {
         const float position[3] = {float(i & 1), float(i >> 1), 0.5f};
         const float uv[2] = {u[i], 0.0f};
         const CKDWORD white = 0xffffffffu;
-        CKBYTE *vertex = vertices.data() + i * canonicalStride;
+        CKBYTE *vertex = vertices.Data() + i * canonicalStride;
         memcpy(vertex + layout.PositionOffset, position, sizeof(position));
         memcpy(vertex + layout.TexcoordOffset[0], uv, sizeof(uv));
         memcpy(vertex + layout.DiffuseOffset, &white, sizeof(white));
@@ -1364,7 +1364,7 @@ void TestVertexBufferWrapUsesPrimitiveCoordinates()
     vbDesc.m_MaxVertexCount = 4;
     vbDesc.m_Flags = CKRST_VB_WRITEONLY;
     CKDWORD vb = 0;
-    TestCheck(ctx->CreateVertexBuffer(&vbDesc, vertices.data(), &vb),
+    TestCheck(ctx->CreateVertexBuffer(&vbDesc, vertices.Data(), &vb),
               "create write-only textured VB");
     void *fourth = ctx->LockVertexBuffer(vb, 3, 1, CKRST_LOCK_NOOVERWRITE);
     TestCheck(fourth != NULL, "lock fourth write-only vertex");
@@ -1382,13 +1382,13 @@ void TestVertexBufferWrapUsesPrimitiveCoordinates()
     const CKDWORD nativeStride = CKFFVertexLayout::ComputeStride(
         CKFFVertexLayout::DPFlagsToFormatFlags(format, false, true));
     auto checkCoordinates = [&](float secondU, const char *message) {
-        const std::vector<CKBYTE> &bytes = f.Backend->Log.LastVertexBytes;
-        TestCheck(bytes.size() == nativeStride * 3, "wrapped VB uses transient vertices");
-        if (bytes.size() != nativeStride * 3)
+        const XBuffer<CKBYTE> &bytes = f.Backend->Log.LastVertexBytes;
+        TestCheck(bytes.Size() == nativeStride * 3, "wrapped VB uses transient vertices");
+        if (bytes.Size() != nativeStride * 3)
             return;
         float actual[3] = {};
         for (int i = 0; i < 3; ++i)
-            memcpy(&actual[i], bytes.data() + i * nativeStride + 12, sizeof(float));
+            memcpy(&actual[i], bytes.Data() + i * nativeStride + 12, sizeof(float));
         TestCheck(fabsf(actual[0] - 0.9f) < 0.0001f &&
                   fabsf(actual[1] - secondU) < 0.0001f &&
                   fabsf(actual[2] - 1.2f) < 0.0001f, message);
@@ -1418,9 +1418,9 @@ void TestVertexBufferWrapUsesPrimitiveCoordinates()
         texcoordDims[0] = dimensions;
         const CKDWORD dimensionStride = CKRSTGetVertexLayout(
             format, texcoordDims, &dimensionLayout);
-        std::vector<CKBYTE> dimensionVertices(dimensionStride * 3, 0);
+        XBuffer<CKBYTE> dimensionVertices(dimensionStride * 3, 0);
         for (int i = 0; i < 3; ++i) {
-            CKBYTE *vertex = dimensionVertices.data() + i * dimensionStride;
+            CKBYTE *vertex = dimensionVertices.Data() + i * dimensionStride;
             const float position[3] = {float(i & 1), float(i >> 1), 0.5f};
             const float coords[4] = {i == 0 ? 0.9f : (i == 1 ? 0.1f : 0.2f),
                                      0.25f, 0.75f, 1.0f};
@@ -1437,15 +1437,15 @@ void TestVertexBufferWrapUsesPrimitiveCoordinates()
         dimensionDesc.m_TexcoordDims[0] = dimensions;
         CKDWORD dimensionVB = 0;
         TestCheck(ctx->CreateVertexBuffer(&dimensionDesc,
-                                          dimensionVertices.data(), &dimensionVB),
+                                          dimensionVertices.Data(), &dimensionVB),
                   "create variable-dimension texture coordinate VB");
         TestCheck(ctx->DrawPrimitiveVB(VX_TRIANGLELIST, dimensionVB, 0, 3, NULL, 0),
                   "draw wrapped variable-dimension VB");
         checkCoordinates(1.1f, "WRAP0 adjusts variable-dimension coordinates");
-        const std::vector<CKBYTE> &bytes = f.Backend->Log.LastVertexBytes;
-        if (bytes.size() == nativeStride * 3) {
+        const XBuffer<CKBYTE> &bytes = f.Backend->Log.LastVertexBytes;
+        if (bytes.Size() == nativeStride * 3) {
             float actual[4] = {};
-            memcpy(actual, bytes.data() + 2 * nativeStride + 12, sizeof(actual));
+            memcpy(actual, bytes.Data() + 2 * nativeStride + 12, sizeof(actual));
             TestCheck(fabsf(actual[1] - (dimensions == 4 ? 0.25f : 0.0f)) < 0.0001f &&
                       fabsf(actual[2] - (dimensions == 4 ? 0.75f : 0.0f)) < 0.0001f &&
                       fabsf(actual[3] - (dimensions == 4 ? 1.0f : 0.0f)) < 0.0001f,
@@ -1468,9 +1468,9 @@ void TestVertexBufferPointExpansionUsesPerVertexSize()
     const CKDWORD format = CKRST_DP_TR_CL_VCT | CKRST_DP_LIGHT | CKRST_DP_PSIZE;
     CKRSTVertexLayout layout;
     const CKDWORD stride = CKRSTGetVertexLayout(format, NULL, &layout);
-    std::vector<CKBYTE> vertices(stride * 2, 0);
+    XBuffer<CKBYTE> vertices(stride * 2, 0);
     for (int i = 0; i < 2; ++i) {
-        CKBYTE *vertex = vertices.data() + i * stride;
+        CKBYTE *vertex = vertices.Data() + i * stride;
         const float size = i == 0 ? 4.0f : 10.0f;
         const CKDWORD white = 0xffffffffu;
         memcpy(vertex + layout.PointSizeOffset, &size, sizeof(size));
@@ -1481,7 +1481,7 @@ void TestVertexBufferPointExpansionUsesPerVertexSize()
     vbDesc.m_MaxVertexCount = 2;
     vbDesc.m_Flags = CKRST_VB_WRITEONLY;
     CKDWORD vb = 0;
-    TestCheck(ctx->CreateVertexBuffer(&vbDesc, vertices.data(), &vb),
+    TestCheck(ctx->CreateVertexBuffer(&vbDesc, vertices.Data(), &vb),
               "create point-size VB with normal stream");
     CKIndexBufferDesc ibDesc;
     ibDesc.m_MaxIndexCount = 1;
@@ -1496,15 +1496,15 @@ void TestVertexBufferPointExpansionUsesPerVertexSize()
     const CKDWORD nativeStride = CKFFVertexLayout::ComputeStride(
         CKFFVertexLayout::DPFlagsToFormatFlags(format, true, true));
     auto expandedWidth = [&]() {
-        const std::vector<CKBYTE> &bytes = f.Backend->Log.LastVertexBytes;
-        TestCheck(bytes.size() == nativeStride * 4,
+        const XBuffer<CKBYTE> &bytes = f.Backend->Log.LastVertexBytes;
+        TestCheck(bytes.Size() == nativeStride * 4,
                   "per-vertex point size expands to four vertices");
-        if (bytes.size() != nativeStride * 4)
+        if (bytes.Size() != nativeStride * 4)
             return 0.0f;
         float left = 0.0f;
         float right = 0.0f;
-        memcpy(&left, bytes.data(), sizeof(float));
-        memcpy(&right, bytes.data() + nativeStride, sizeof(float));
+        memcpy(&left, bytes.Data(), sizeof(float));
+        memcpy(&right, bytes.Data() + nativeStride, sizeof(float));
         return right - left;
     };
     TestCheck(ctx->DrawPrimitiveVB(VX_POINTLIST, vb, 0, 1, NULL, 0),
@@ -1525,7 +1525,7 @@ void TestVertexBufferPointExpansionUsesPerVertexSize()
     ctx->SetRenderState(VXRENDERSTATE_POINTSCALEENABLE, TRUE);
     TestCheck(ctx->DrawPrimitiveVB(VX_POINTLIST, vb, 0, 1, NULL, 0),
               "draw scaled point from VB");
-    TestCheck(!f.Backend->Log.LastVertexBytes.empty(),
+    TestCheck(!f.Backend->Log.LastVertexBytes.IsEmpty(),
               "point scaling uses transient expansion");
     ctx->SetRenderState(VXRENDERSTATE_POINTSCALEENABLE, FALSE);
     TestCheck(ctx->EndScene(), "end point expansion scene");
@@ -1560,17 +1560,17 @@ void TestDrawOrderAndMarkers()
     DrawTriangle(f.Context);
     TestCheck(f.Context->BackToFront(FALSE), "BackToFront");
 
-    const std::vector<FFPDrawRecord> &draws = f.Backend->Log.Draws;
+    const XBuffer<FFPDrawRecord> &draws = f.Backend->Log.Draws;
     // Six scene draws into the native target, then its present blit. The
     // identity scene -> native resolve is skipped at default settings.
-    TestCheck(draws.size() == 7, "six draws + present recorded");
-    for (size_t i = 0; i < draws.size() && i < 5; ++i) {
+    TestCheck(draws.Size() == 7, "six draws + present recorded");
+    for (size_t i = 0; i < draws.Size() && i < 5; ++i) {
         char expected[16];
         sprintf(expected, "draw%d", (int)i);
         TestCheck(draws[i].Marker == expected, "draw order matches call order");
         TestCheck(draws[i].Pass == draws[0].Pass, "all scene draws in one pass");
     }
-    if (draws.size() == 7) {
+    if (draws.Size() == 7) {
         TestCheck(draws[5].Marker.Length() == 0, "marker consumed by one draw");
         TestCheck(draws[5].Pass == draws[0].Pass, "post-EndScene draw stays in the scene pass");
         TestCheck(draws[0].Target != 0, "scene draws go to the native target");
@@ -1767,8 +1767,8 @@ void TestRenderTargets()
     TestCheck(Diag(f.Context, CKRST_DIAG_INVALID_TARGET) == 1, "in-scene target change counted");
     f.Context->EndScene();
     f.Context->BackToFront(FALSE);
-    f.Backend->Log.Draws.clear();
-    f.Backend->Log.PassOrder.clear();
+    f.Backend->Log.Draws.Clear();
+    f.Backend->Log.PassOrder.Clear();
 
     TestCheck(!f.Context->SetTargetTexture(plain, 0, 0, CKRST_CUBEFACE_XPOS), "texture without RENDERTARGET rejected");
     TestCheck(!f.Context->SetTargetTexture(rt, 0, 0, CKRST_CUBEFACE_YPOS), "cube face on 2D target rejected");
@@ -1871,7 +1871,7 @@ void TestRequiredIntermediateTargetFailure()
         backend->FailCreateTexture = TRUE;
         TestCheck(!context->Create(NULL, 0, 0, 64, 64, 32, FALSE, 0, 24, 8),
                   "context creation fails when mandatory intermediate target cannot be created");
-        TestCheck(backend->Log.Draws.empty(), "failed context never draws directly to swapchain");
+        TestCheck(backend->Log.Draws.IsEmpty(), "failed context never draws directly to swapchain");
     }
     {
         Fixture f;
@@ -1879,7 +1879,7 @@ void TestRequiredIntermediateTargetFailure()
         f.Backend->FailCreateTexture = TRUE;
         TestCheck(!f.Context->Clear(CKRST_CTXCLEAR_COLOR, 0, 1, 0, 0, NULL),
                   "frame fails when mandatory intermediate target cannot be created");
-        TestCheck(f.Backend->PassClears.empty() && f.Backend->Log.Draws.empty(),
+        TestCheck(f.Backend->PassClears.IsEmpty() && f.Backend->Log.Draws.IsEmpty(),
                   "failed target creation cannot silently open a swapchain pass");
     }
 }
@@ -2009,7 +2009,7 @@ void TestScaledCopyKeepsScene()
     const CKDWORD texture = CreateTexture2D(f.Context, 64, 64, 0, 0);
     TestCheck(f.Context->BeginScene(), "begin scaled copy scene");
     DrawTriangle(f.Context);
-    const CKDWORD target = f.Backend->Log.Draws.back().Target;
+    const CKDWORD target = f.Backend->Log.Draws.Back().Target;
     const CKDWORD reads = f.Backend->ReadTextureCount;
     const CKDWORD uploads = f.Backend->UpdatedTextureCount;
     const CKDWORD frame = f.Backend->FrameSerial;
@@ -2017,7 +2017,7 @@ void TestScaledCopyKeepsScene()
     TestCheck(f.Context->CopyToTexture(texture, &source, &destination, CKRST_CUBEFACE_XPOS),
               "non-integral scaled copy within a scene");
     DrawTriangle(f.Context);
-    TestCheck(f.Backend->Log.Draws.back().Target == target, "draw after scaling restores the scene target");
+    TestCheck(f.Backend->Log.Draws.Back().Target == target, "draw after scaling restores the scene target");
     TestCheck(f.Backend->ReadTextureCount == reads && f.Backend->UpdatedTextureCount == uploads &&
               f.Backend->FrameSerial == frame, "in-frame scaling never reads back, uploads or submits");
 
@@ -2026,7 +2026,7 @@ void TestScaledCopyKeepsScene()
               "scratch allocation failure is reported");
     f.Backend->FailCreateTexture = FALSE;
     DrawTriangle(f.Context);
-    TestCheck(f.Backend->Log.Draws.back().Target == target, "failed scaling also restores the scene target");
+    TestCheck(f.Backend->Log.Draws.Back().Target == target, "failed scaling also restores the scene target");
     TestCheck(f.Context->EndScene(), "scaling preserves the logical scene");
     TestCheck(f.Context->BackToFront(FALSE), "present after successful and failed copies");
 }

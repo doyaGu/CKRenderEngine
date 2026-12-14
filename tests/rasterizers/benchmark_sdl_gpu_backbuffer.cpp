@@ -1,9 +1,9 @@
+#include "XBuffer.h"
+#include "XText.h"
 #include "CKRasterizer.h"
 #include "CKSdlGpuRasterizer.h"
 #include "CKSdlGpuRasterizerContext.h"
-
 #include <SDL3/SDL.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -12,8 +12,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
-#include <string>
-#include <vector>
+
 
 namespace {
 
@@ -55,10 +54,10 @@ bool ParseDouble(const char *text, double &value)
     return end && *end == '\0' && std::isfinite(value);
 }
 
-bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
+bool ParseOptions(int argc, char **argv, Options &options, XText &error)
 {
     for (int i = 1; i < argc; ++i) {
-        const std::string argument = argv[i];
+        const XText argument = argv[i];
         if (argument == "--visible") {
             options.Visible = true;
         } else if (argument == "--json") {
@@ -94,26 +93,26 @@ bool ParseOptions(int argc, char **argv, Options &options, std::string &error)
     return true;
 }
 
-double Quantile(const std::vector<double> &sorted, double quantile)
+double Quantile(const XBuffer<double> &sorted, double quantile)
 {
-    const double position = quantile * double(sorted.size() - 1);
+    const double position = quantile * double(sorted.Size() - 1);
     const size_t lower = size_t(position);
-    const size_t upper = (std::min)(lower + 1, sorted.size() - 1);
+    const size_t upper = (std::min)(lower + 1, sorted.Size() - 1);
     const double fraction = position - double(lower);
     return sorted[lower] + (sorted[upper] - sorted[lower]) * fraction;
 }
 
-Summary Summarize(std::vector<double> values)
+Summary Summarize(XBuffer<double> values)
 {
     std::sort(values.begin(), values.end());
     Summary result;
     result.Median = Quantile(values, 0.5);
     result.P10 = Quantile(values, 0.1);
     result.P90 = Quantile(values, 0.9);
-    std::vector<double> deviations;
-    deviations.reserve(values.size());
+    XBuffer<double> deviations;
+    deviations.Reserve(values.Size());
     for (double value : values)
-        deviations.push_back(std::abs(value - result.Median));
+        deviations.PushBack(std::abs(value - result.Median));
     std::sort(deviations.begin(), deviations.end());
     const double mad = Quantile(deviations, 0.5);
     result.MadPercent = result.Median > 0.0
@@ -125,7 +124,7 @@ class Fixture {
 public:
     ~Fixture() { Shutdown(); }
 
-    bool Init(std::string &error)
+    bool Init(XText &error)
     {
         m_Device = SDL_CreateGPUDevice(
             SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_SPIRV |
@@ -197,7 +196,7 @@ public:
         return true;
     }
 
-    bool SetImported(bool imported, std::string &error)
+    bool SetImported(bool imported, XText &error)
     {
         const CKDWORD texture = imported ? m_TextureHandle
                                          : m_OwnedTextureHandle;
@@ -209,7 +208,7 @@ public:
         return true;
     }
 
-    bool RenderFrame(std::string &error)
+    bool RenderFrame(XText &error)
     {
         if (!m_Context->Clear(CKRST_CTXCLEAR_COLOR | CKRST_CTXCLEAR_DEPTH,
                               0xFF102030u, 1.0f, 0, 0, nullptr) ||
@@ -231,7 +230,7 @@ public:
         return true;
     }
 
-    bool ValidateStableStats(std::string &error)
+    bool ValidateStableStats(XText &error)
     {
         if (!SetImported(false, error) || !RenderFrame(error))
             return false;
@@ -381,7 +380,7 @@ private:
 };
 
 bool RunFor(Fixture &fixture, uint64_t frames, double &microseconds,
-            std::string &error)
+            XText &error)
 {
     const Uint64 start = SDL_GetPerformanceCounter();
     for (uint64_t frame = 0; frame < frames; ++frame) {
@@ -404,7 +403,7 @@ bool RunFor(Fixture &fixture, uint64_t frames, double &microseconds,
 }
 
 bool Warm(Fixture &fixture, bool imported, double milliseconds,
-          std::string &error)
+          XText &error)
 {
     if (!fixture.SetImported(imported, error))
         return false;
@@ -420,7 +419,7 @@ bool Warm(Fixture &fixture, bool imported, double milliseconds,
 }
 
 bool Calibrate(Fixture &fixture, bool imported, double sampleMilliseconds,
-               uint64_t &frames, std::string &error)
+               uint64_t &frames, XText &error)
 {
     if (!fixture.SetImported(imported, error))
         return false;
@@ -436,7 +435,7 @@ bool Measure(Fixture &fixture, const Options &options,
              Summary &baseline, Summary &custom,
              CKSdlGpuSubmissionStats &baselineStats,
              CKSdlGpuSubmissionStats &customStats,
-             std::string &error)
+             XText &error)
 {
     if (!Warm(fixture, false, options.WarmupMilliseconds, error) ||
         !Warm(fixture, true, options.WarmupMilliseconds, error) ||
@@ -452,9 +451,9 @@ bool Measure(Fixture &fixture, const Options &options,
                    customFrames, error))
         return false;
 
-    std::vector<double> baselineSamples, customSamples;
-    baselineSamples.reserve(options.Samples);
-    customSamples.reserve(options.Samples);
+    XBuffer<double> baselineSamples, customSamples;
+    baselineSamples.Reserve(options.Samples);
+    customSamples.Reserve(options.Samples);
     for (int sample = 0; sample < options.Samples; ++sample) {
         const bool customFirst = (sample & 1) != 0;
         for (int pass = 0; pass < 2; ++pass) {
@@ -465,7 +464,7 @@ bool Measure(Fixture &fixture, const Options &options,
             if (!RunFor(fixture, useCustom ? customFrames : baselineFrames,
                         value, error))
                 return false;
-            (useCustom ? customSamples : baselineSamples).push_back(value);
+            (useCustom ? customSamples : baselineSamples).PushBack(value);
         }
     }
     baseline = Summarize(baselineSamples);
@@ -473,7 +472,7 @@ bool Measure(Fixture &fixture, const Options &options,
     return true;
 }
 
-bool ReleaseBuild(std::string &error)
+bool ReleaseBuild(XText &error)
 {
 #if !defined(CKRE_BENCHMARK_RELEASE) || !CKRE_BENCHMARK_RELEASE
     error = "formal timing requires a Release build";
@@ -498,9 +497,9 @@ void PrintHelp()
 int main(int argc, char **argv)
 {
     Options options;
-    std::string error;
+    XText error;
     if (!ParseOptions(argc, argv, options, error)) {
-        std::fprintf(stderr, "%s\n", error.c_str());
+        std::fprintf(stderr, "%s\n", error.CStr());
         return 2;
     }
     if (options.Help) {
@@ -508,9 +507,9 @@ int main(int argc, char **argv)
         return 0;
     }
     if (!options.Visible || !ReleaseBuild(error)) {
-        if (error.empty())
+        if (error.IsEmpty())
             error = "--visible is required; hidden runs are not performance evidence";
-        std::fprintf(stderr, "%s\n", error.c_str());
+        std::fprintf(stderr, "%s\n", error.CStr());
         return 2;
     }
     SDL_setenv_unsafe("CKRE_SDL_GPU_FF_JIT", "0", 1);
@@ -526,7 +525,7 @@ int main(int argc, char **argv)
         if (!fixture.Init(error) ||
             !Measure(fixture, options, baseline, custom, baselineStats,
                      customStats, error)) {
-            std::fprintf(stderr, "%s\n", error.c_str());
+            std::fprintf(stderr, "%s\n", error.CStr());
             SDL_Quit();
             return 4;
         }

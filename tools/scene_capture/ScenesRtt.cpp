@@ -1,10 +1,10 @@
 // Render-to-texture and back buffer copy scenes: TextureRender (2D and cube
 // faces), DumpToMemory + CopyToVideo.
 
+#include "XBuffer.h"
+#include "XText.h"
 #include <string.h>
-#include <vector>
 #include <cmath>
-
 #include "SceneUtil.h"
 #include "ImageIO.h"
 
@@ -210,7 +210,7 @@ unsigned CubeFaceMask(const uint8_t *pixel)
 // still be on a seam, with two distinct face colors in its neighborhood.
 bool CubeSeamPixel(const RgbaImage &image, size_t offset, bool checker)
 {
-    const auto *pixel = image.Pixels.data() + offset;
+    const auto *pixel = image.Pixels.Data() + offset;
     if (g_Rtt.Mirror->GetTextureMinMode() != VXTEXTUREFILTER_ANISOTROPIC ||
         !(pixel[0] | pixel[1] | pixel[2]))
         return false;
@@ -244,10 +244,10 @@ bool ValidateCubeMipFilter(SceneContext &sc, const RgbaImage &image)
     // Each face alternates its primary or secondary color with black.
     // Filtering on that face may only scale the active channels together.
     unsigned faces = 0;
-    for (size_t i = 0; i < image.Pixels.size(); i += 4) {
+    for (size_t i = 0; i < image.Pixels.Size(); i += 4) {
         const unsigned r = image.Pixels[i], g = image.Pixels[i + 1], b = image.Pixels[i + 2];
         if ((r == 32 && g == 48 && b == 64) || !(r | g | b)) continue;
-        const unsigned mask = CubeFaceMask(image.Pixels.data() + i);
+        const unsigned mask = CubeFaceMask(image.Pixels.Data() + i);
         if (!mask) {
             if (CubeSeamPixel(image, i, true)) continue;
             sc.Error = "cube_mip_dynamic: mixed colors outside an anisotropic seam";
@@ -267,7 +267,7 @@ bool ValidateCubeFaceFilter(SceneContext &sc, const RgbaImage &image)
 {
     int faces[6] = {};
     int mixed = 0;
-    for (size_t pixel = 0; pixel < image.Pixels.size(); pixel += 4) {
+    for (size_t pixel = 0; pixel < image.Pixels.Size(); pixel += 4) {
         const CKDWORD rgb = (CKDWORD(image.Pixels[pixel]) << 16) |
                             (CKDWORD(image.Pixels[pixel + 1]) << 8) |
                             CKDWORD(image.Pixels[pixel + 2]);
@@ -334,7 +334,7 @@ void RttPreFrame(SceneContext &sc)
             g_Rtt.RttCamera->SetOrientation(&dirs[face], &ups[face]);
             if (rc->SetRenderTarget(g_Rtt.Target, face)) {
                 if (rc->Render(flags) != CK_OK)
-                    sc.Error = "rtt_cube: rendering face " + std::to_string(face) + " failed";
+                    sc.Error = "rtt_cube: rendering face " + XNumberText(face) + " failed";
                 if (sc.Verbose) {
                     VxStats stats = {};
                     rc->GetStats(&stats);
@@ -346,10 +346,10 @@ void RttPreFrame(SceneContext &sc)
                            view.left, view.top, view.right, view.bottom, projection[0][0], projection[1][1]);
                 }
                 if (!rc->SetRenderTarget(NULL, 0))
-                    sc.Error = "rtt_cube: releasing face " + std::to_string(face) + " failed";
+                    sc.Error = "rtt_cube: releasing face " + XNumberText(face) + " failed";
             } else
-                sc.Error = "rtt_cube: binding face " + std::to_string(face) + " failed";
-            if (!sc.Error.empty())
+                sc.Error = "rtt_cube: binding face " + XNumberText(face) + " failed";
+            if (!sc.Error.IsEmpty())
                 break;
         }
     }
@@ -359,7 +359,7 @@ void RttPreFrame(SceneContext &sc)
 // --- dump_copy ---------------------------------------------------------------------
 
 struct DumpCopyState {
-    std::vector<CKBYTE> Pixels;
+    XBuffer<CKBYTE> Pixels;
     VxImageDescEx Desc;
     bool Valid = false;
     VxRect Source;
@@ -417,11 +417,11 @@ void DumpCopyPostFrame(SceneContext &sc)
     const int size = rc->DumpToMemory(NULL, VXBUFFER_BACKBUFFER, full);
     if (size <= 0)
         return;
-    std::vector<CKBYTE> fullPixels((size_t)size, 0);
-    full.Image = fullPixels.data();
+    XBuffer<CKBYTE> fullPixels((size_t)size, 0);
+    full.Image = fullPixels.Data();
     if (rc->DumpToMemory(NULL, VXBUFFER_BACKBUFFER, full) <= 0)
         return;
-    full.Image = fullPixels.data();
+    full.Image = fullPixels.Data();
     const int bytesPerPixel = (full.BitsPerPixel + 7) / 8;
     const int pitch = full.BytesPerLine > 0 ? full.BytesPerLine : full.Width * bytesPerPixel;
     const int left = (int)g_DumpCopy.Source.left;
@@ -435,12 +435,12 @@ void DumpCopyPostFrame(SceneContext &sc)
     crop.Width = width;
     crop.Height = height;
     crop.BytesPerLine = width * bytesPerPixel;
-    g_DumpCopy.Pixels.assign((size_t)crop.BytesPerLine * height, 0);
+    g_DumpCopy.Pixels.Assign((size_t)crop.BytesPerLine * height, 0);
     for (int y = 0; y < height; ++y)
         memcpy(&g_DumpCopy.Pixels[(size_t)y * crop.BytesPerLine],
-               fullPixels.data() + (size_t)(top + y) * pitch + (size_t)left * bytesPerPixel,
+               fullPixels.Data() + (size_t)(top + y) * pitch + (size_t)left * bytesPerPixel,
                (size_t)crop.BytesPerLine);
-    crop.Image = g_DumpCopy.Pixels.data();
+    crop.Image = g_DumpCopy.Pixels.Data();
     g_DumpCopy.Desc = crop;
     g_DumpCopy.Valid = true;
 }
@@ -467,7 +467,7 @@ bool ValidateDumpCopy(SceneContext &sc, const RgbaImage &image)
         for (int x = 0; x < source.Width; ++x)
             for (int channel = 0; channel < 3; ++channel)
                 if (source.Row(y)[x * 4 + channel] != image.Row(top + y)[(left + x) * 4 + channel]) {
-                    sc.Error = "dump_copy: pasted RGB differs from the source at " + std::to_string(x) + "," + std::to_string(y);
+                    sc.Error = "dump_copy: pasted RGB differs from the source at " + XNumberText(x) + "," + XNumberText(y);
                     return false;
                 }
     printf("dump_copy: all %d pasted pixels match the previous source readback exactly\n", source.Width * source.Height);

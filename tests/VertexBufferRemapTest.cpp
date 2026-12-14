@@ -1,7 +1,8 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include <gtest/gtest.h>
 #include <cstring>
-#include <map>
-#include <vector>
+
 #include "CKAll.h"
 #include "RCKMesh.h"
 #include "RCKMaterial.h"
@@ -103,8 +104,8 @@ public:
 class RemapDrawObserver : public MaterialRenderObserver {
 public:
     struct Vertex { VxVector Position, Normal; Vx2DVector UV; CKDWORD Color = 0, Specular = 0; };
-    struct Draw { bool HasUV = false, HasColor = false, HasSpecular = false; std::vector<Vertex> Vertices; };
-    std::vector<Draw> Draws;
+    struct Draw { bool HasUV = false, HasColor = false, HasSpecular = false; XBuffer<Vertex> Vertices; };
+    XBuffer<Draw> Draws;
     CKBOOL DrawPrimitive(VXPRIMITIVETYPE type, CKWORD *indices, int count, VxDrawPrimitiveData *data) override {
         EXPECT_EQ(VX_TRIANGLELIST, type); EXPECT_NE(nullptr, data); EXPECT_NE(nullptr, indices);
         if (!data || !indices) return FALSE;
@@ -120,9 +121,9 @@ public:
             if (data->TexCoordPtr) std::memcpy(&vertex.UV, static_cast<CKBYTE *>(data->TexCoordPtr) + indices[i] * data->TexCoordStride, sizeof(Vx2DVector));
             if (data->ColorPtr) std::memcpy(&vertex.Color, static_cast<CKBYTE *>(data->ColorPtr) + indices[i] * data->ColorStride, sizeof(CKDWORD));
             if (data->SpecularColorPtr) std::memcpy(&vertex.Specular, static_cast<CKBYTE *>(data->SpecularColorPtr) + indices[i] * data->SpecularColorStride, sizeof(CKDWORD));
-            draw.Vertices.push_back(vertex);
+            draw.Vertices.PushBack(vertex);
         }
-        Draws.push_back(draw); return TRUE;
+        Draws.PushBack(draw); return TRUE;
     }
 };
 
@@ -227,13 +228,13 @@ TEST_F(VertexBufferRemapTest, ActualRemappedRenderingPreservesPayloadAndWholeMes
     mesh.SetChannelSourceBlend(channel, VXBLEND_SRCALPHA); mesh.SetChannelDestBlend(channel, VXBLEND_INVSRCALPHA);
     mesh.SetChannelMaterial(channel, nullptr); mesh.SetFlags(mesh.GetFlags() & ~VXMESH_STRIPIFY);
     ASSERT_EQ(1, mesh.CreateRenderGroups());
-    ASSERT_EQ(1, mesh.DefaultRender(Device, nullptr)); ASSERT_GE(Observer.Draws.size(), 2u);
-    Observer.Draws.clear();
+    ASSERT_EQ(1, mesh.DefaultRender(Device, nullptr)); ASSERT_GE(Observer.Draws.Size(), 2u);
+    Observer.Draws.Clear();
     mesh.SetChannelMaterial(channel, &channelMaterial);
-    ASSERT_EQ(1, mesh.DefaultRender(Device, nullptr)); ASSERT_GE(Observer.Draws.size(), 3u);
-    std::map<int, int> mainFaces, privateFaces;
+    ASSERT_EQ(1, mesh.DefaultRender(Device, nullptr)); ASSERT_GE(Observer.Draws.Size(), 3u);
+    XSortedMap<int, int> mainFaces, privateFaces;
     for (const RemapDrawObserver::Draw &draw : Observer.Draws) {
-        ASSERT_GT(draw.Vertices.size(), 0u); ASSERT_EQ(0u, draw.Vertices.size() % 3);
+        ASSERT_GT(draw.Vertices.Size(), 0u); ASSERT_EQ(0u, draw.Vertices.Size() % 3);
         EXPECT_TRUE(draw.HasUV);
         const bool privateStream = draw.HasUV && draw.Vertices[0].UV.x >= 20.0f;
         if (!privateStream) { EXPECT_TRUE(draw.HasColor); EXPECT_TRUE(draw.HasSpecular); }
@@ -247,7 +248,7 @@ TEST_F(VertexBufferRemapTest, ActualRemappedRenderingPreservesPayloadAndWholeMes
             if (privateStream) ExpectUV(vertex.UV, PrivateUV(global, 3));
             else ExpectUV(vertex.UV, MainUV(global, 0));
         }
-        for (size_t i = 0; i < draw.Vertices.size(); i += 3) {
+        for (size_t i = 0; i < draw.Vertices.Size(); i += 3) {
             int labels[3];
             for (int j = 0; j < 3; ++j) labels[j] = static_cast<int>(draw.Vertices[i + j].Position.x) - 100;
             const int a = labels[0] * 16 + labels[1] * 4 + labels[2];
@@ -259,7 +260,7 @@ TEST_F(VertexBufferRemapTest, ActualRemappedRenderingPreservesPayloadAndWholeMes
     }
     // Preserve both oriented faces once in the base and once in the channel.
     // A whole-mesh channel may legally submit both triangles in a single draw.
-    std::map<int, int> expected;
+    XSortedMap<int, int> expected;
     expected[2 * 4 + 3] = 1; // cyclic minimum of (2,3,0) is (0,2,3).
     expected[1 * 16 + 2 * 4 + 3] = 1;
     EXPECT_EQ(expected, mainFaces); EXPECT_EQ(expected, privateFaces);

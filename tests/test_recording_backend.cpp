@@ -167,7 +167,7 @@ static int TestGenericBackend()
     if (backend.BeginPass(&pass) != CK_OK || backend.Draw(&draw) != CK_OK)
         return Fail("a procedural program draws without vertex streams");
     backend.Shutdown();
-    if (backend.Init(&init) != CK_OK || !backend.GetConstants(31).empty())
+    if (backend.Init(&init) != CK_OK || !backend.GetConstants(31).IsEmpty())
         return Fail("reinitialization starts with empty constant data");
     return EXIT_SUCCESS;
 }

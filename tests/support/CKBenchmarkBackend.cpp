@@ -37,7 +37,7 @@ void CKBenchmarkBackend::ResetMeasurements()
     m_SubmitCount = 0;
     m_PresentCount = 0;
     m_NextTransientToken = 1;
-    m_LastConstantChanges.fill(0);
+    for (auto &change : m_LastConstantChanges) change = 0;
 }
 
 CKERROR CKBenchmarkBackend::BeginPass(const CKRenderPassDesc *desc)
@@ -72,10 +72,10 @@ CKBOOL CKBenchmarkBackend::AllocTransientVertices(
         object->Stride == 0)
         return FALSE;
     const size_t byteCount = static_cast<size_t>(count) * object->Stride;
-    if (byteCount > m_VertexScratch.size())
+    if (byteCount > m_VertexScratch.Size())
         return FALSE;
     *out = CKTransientVertexData();
-    out->Data = m_VertexScratch.data();
+    out->Data = m_VertexScratch.Data();
     out->Count = count;
     out->Stride = object->Stride;
     out->Layout = layout;
@@ -89,10 +89,10 @@ CKBOOL CKBenchmarkBackend::AllocTransientIndices(
     if (!out || count == 0 || !m_Initialized)
         return FALSE;
     const size_t byteCount = static_cast<size_t>(count) * (index32 ? 4u : 2u);
-    if (byteCount > m_IndexScratch.size())
+    if (byteCount > m_IndexScratch.Size())
         return FALSE;
     *out = CKTransientIndexData();
-    out->Data = m_IndexScratch.data();
+    out->Data = m_IndexScratch.Data();
     out->Count = count;
     out->Index32 = index32;
     out->Token = m_NextTransientToken++;

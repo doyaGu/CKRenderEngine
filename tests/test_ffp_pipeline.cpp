@@ -1,3 +1,5 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include "CKFixedFunctionPipeline.h"
 #include "CKFFContextState.h"
 #include "CKFFImage.h"
@@ -8,7 +10,6 @@
 #include "FFPRecordingHarness.h"
 #include "CKFFTestPipeline.h"
 #include "TestTriangleMultiset.h"
-
 #include <cmath>
 #include <math.h>
 #include <string.h>
@@ -44,9 +45,9 @@ void LegacyLightAttenuationReachesInlineAndArrayUniforms()
         TestCheck(ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
             CKRST_DP_TRANSFORM | CKRST_DP_LIGHT, CKFF_VF_NORMAL, 1), "lit draw submits");
     };
-    const auto check = [](const std::vector<float> &values, size_t offset, float linear, float quadratic) {
-        TestCheck(values.size() >= offset + 4, "light attenuation uniform is present");
-        if (values.size() < offset + 4) return;
+    const auto check = [](const XBuffer<float> &values, size_t offset, float linear, float quadratic) {
+        TestCheck(values.Size() >= offset + 4, "light attenuation uniform is present");
+        if (values.Size() < offset + 4) return;
         TestCheck(values[offset] == 1.0f && std::fabs(values[offset + 1] - linear) < 1e-7f &&
             std::fabs(values[offset + 2] - quadratic) < 1e-7f && values[offset + 3] == 2.0f,
             "legacy DX5 coefficients convert before shader upload; spotlight falloff is independent");
@@ -329,7 +330,7 @@ void ShaderCacheEvictsLeastRecentlyUsedFragmentProgram()
               "shader cache accepts the benchmark catalog");
 
     const size_t capacity = CKFFShaderCache::GetFragmentProgramCapacity();
-    std::vector<CKFFShaderKey> keys(capacity + 1);
+    XBuffer<CKFFShaderKey> keys(capacity + 1);
     for (size_t i = 0; i <= capacity; ++i) {
         keys[i].FS.AlphaTestEnable = true;
         keys[i].FS.AlphaFunc = static_cast<CKDWORD>((i % 8) + 1);
@@ -429,12 +430,12 @@ static const ShaderProfileCase kSamplerLayoutProfiles[] = {
 CKFFFragmentProgram CurrentDrawFragmentProgram(CKFixedFunctionPipeline &ffp,
                                                  const FFPRecordingBackend &context) {
     const CKDWORD uniform = context.GetBlockUniformForTests(CKRST_BLOCK_FRAGMENT_PROGRAM);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator it =
-        context.Log.FloatUniforms.find(uniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator it =
+        context.Log.FloatUniforms.Find(uniform);
     if (it == context.Log.FloatUniforms.end() ||
-        it->second.size() < CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT * 4)
+        it->second.Size() < CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT * 4)
         return CKFFFragmentProgram();
-    return CKFFFragmentProgram::Unpack24(it->second.data(), CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT * 4);
+    return CKFFFragmentProgram::Unpack24(it->second.Data(), CKFF_FRAGMENT_PROGRAM_UNIFORM_VEC4_COUNT * 4);
 }
 
 void DrawVertexBufferPreservesStencilWriteMasks() {
@@ -739,7 +740,7 @@ void EdgeAntialiasExpandsExplicitLines() {
               "single-sample edge coverage uses alpha-smoothed line blending");
 
     const CKDWORD stride = line.VertexStride;
-    bool offsetsValid = context.Log.LastVertexBytes.size() == stride * 4u;
+    bool offsetsValid = context.Log.LastVertexBytes.Size() == stride * 4u;
     const float expectedOffsets[4][2] = {
         {0.0f, -1.0f}, {0.0f, 1.0f},
         {0.0f, 1.0f}, {0.0f, -1.0f},
@@ -756,7 +757,7 @@ void EdgeAntialiasExpandsExplicitLines() {
     TestCheck(offsetsValid,
               "expanded vertices carry signed one-pixel offsets and zero solid phase");
     bool tangentLayout = false;
-    for (size_t i = 0; i < context.LastVertexLayoutElements.size(); ++i) {
+    for (size_t i = 0; i < context.LastVertexLayoutElements.Size(); ++i) {
         const CKVertexElementDesc &element =
             context.LastVertexLayoutElements[i];
         tangentLayout |= element.Attrib == CKRST_ATTRIB_TANGENT &&
@@ -766,9 +767,9 @@ void EdgeAntialiasExpandsExplicitLines() {
               "the edge offset and optional pattern phase share one float3 attribute");
     const CKDWORD drawParamsUniform =
         context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
-    const std::vector<float> &drawParams =
+    const XBuffer<float> &drawParams =
         context.Log.FloatUniforms[drawParamsUniform];
-    TestCheck(drawParams.size() == CKFF_DRAW_PARAM_VEC4_COUNT * 4u &&
+    TestCheck(drawParams.Size() == CKFF_DRAW_PARAM_VEC4_COUNT * 4u &&
                   drawParams[CKFF_DRAW_PARAM_MATERIAL_POWER * 4u + 3u] == 3.0f,
               "the shader receives the tangent-backed line expansion mode");
 
@@ -801,7 +802,7 @@ void EdgeAntialiasExpandsExplicitLines() {
                      span.Scissor.left < span.Scissor.right;
     }
     float lastPhase = 0.0f;
-    if (context.Log.LastVertexBytes.size() == patterned.VertexStride * 4u) {
+    if (context.Log.LastVertexBytes.Size() == patterned.VertexStride * 4u) {
         memcpy(&lastPhase,
                &context.Log.LastVertexBytes[
                    patterned.VertexStride * 4u - sizeof(lastPhase)],
@@ -844,7 +845,7 @@ void EdgeAntialiasExpandsExplicitLines() {
               "tweened lines carry coverage through the idle weight attribute");
     const CKFFDraw &tweened = ffp.GetDraw();
     bool tweenStreamsValid =
-        context.Log.LastVertexBytes.size() ==
+        context.Log.LastVertexBytes.Size() ==
         tweened.VertexStride * tweened.VertexCount;
     if (tweenStreamsValid) {
         VxVector preservedTween;
@@ -915,7 +916,7 @@ void PatternedLinesUseExactScreenPhases() {
               "patterned horizontal lines expose nonempty SDL scissor runs");
     const CKDWORD lineStride = line.VertexStride;
     float firstPhase = -1.0f, secondPhase = -1.0f;
-    if (context.Log.LastVertexBytes.size() == lineStride * 2u) {
+    if (context.Log.LastVertexBytes.Size() == lineStride * 2u) {
         memcpy(&firstPhase,
                &context.Log.LastVertexBytes[lineStride - sizeof(firstPhase)],
                sizeof(firstPhase));
@@ -927,9 +928,9 @@ void PatternedLinesUseExactScreenPhases() {
               "line endpoints carry repeat-scaled screen-space major-axis phase");
     const CKDWORD drawParamsUniform =
         context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
-    const std::vector<float> &drawParams =
+    const XBuffer<float> &drawParams =
         context.Log.FloatUniforms[drawParamsUniform];
-    TestCheck(drawParams.size() == CKFF_DRAW_PARAM_VEC4_COUNT * 4u &&
+    TestCheck(drawParams.Size() == CKFF_DRAW_PARAM_VEC4_COUNT * 4u &&
                   drawParams[CKFF_DRAW_PARAM_MATERIAL_EMISSIVE * 4u + 3u] == 0xcc00u &&
                   drawParams[CKFF_DRAW_PARAM_FOG_COLOR * 4u + 3u] == 2.0f,
               "line pattern and repeat factor reach the fragment shader exactly");
@@ -952,7 +953,7 @@ void PatternedLinesUseExactScreenPhases() {
     TestCheck(stripSpansValid && stripHasFirst && stripHasSecond,
               "line-strip scissor runs select the matching independent pair");
     float stripPhases[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
-    if (context.Log.LastVertexBytes.size() == strip.VertexStride * 4u) {
+    if (context.Log.LastVertexBytes.Size() == strip.VertexStride * 4u) {
         for (int i = 0; i < 4; ++i) {
             memcpy(&stripPhases[i],
                    &context.Log.LastVertexBytes[
@@ -1006,7 +1007,7 @@ void PatternedLinesUseExactScreenPhases() {
               "patterned lines crossing the eye plane clip before phase setup");
     const CKFFDraw &crossing = ffp.GetDraw();
     float crossingFirst = 0.0f, crossingSecond = 0.0f;
-    if (context.Log.LastVertexBytes.size() == crossing.VertexStride * 2u) {
+    if (context.Log.LastVertexBytes.Size() == crossing.VertexStride * 2u) {
         memcpy(&crossingFirst,
                &context.Log.LastVertexBytes[
                    crossing.VertexStride - sizeof(crossingFirst)],
@@ -1094,7 +1095,7 @@ void ExpandedPointFillPreservesPointCenterSemantics() {
               "expanded point fill must enable the internal final-position offset path");
     bool hasPointOffset = false;
     bool hasRedundantPointOffset = false;
-    for (size_t i = 0; i < context.LastVertexLayoutElements.size(); ++i) {
+    for (size_t i = 0; i < context.LastVertexLayoutElements.Size(); ++i) {
         hasPointOffset = hasPointOffset ||
             context.LastVertexLayoutElements[i].Attrib == CKRST_ATTRIB_TANGENT;
         hasRedundantPointOffset = hasRedundantPointOffset ||
@@ -1104,9 +1105,9 @@ void ExpandedPointFillPreservesPointCenterSemantics() {
               "expanded point layout must pack both pixel offsets into one attribute");
 
     const CKDWORD stride = CKFFVertexLayout::ComputeStride(ffp.GetDraw().VertexFormat);
-    TestCheck(context.Log.LastVertexBytes.size() == stride * 12,
+    TestCheck(context.Log.LastVertexBytes.Size() == stride * 12,
               "three point-filled triangle vertices must expand to three indexed quads");
-    if (context.Log.LastVertexBytes.size() == stride * 12) {
+    if (context.Log.LastVertexBytes.Size() == stride * 12) {
         for (CKDWORD corner = 0; corner < 4; ++corner) {
             float center[3] = {};
             memcpy(center, &context.Log.LastVertexBytes[corner * stride], sizeof(center));
@@ -1151,9 +1152,9 @@ void ExpandedPointFillPreservesBlendAndTweenInputs() {
                   (ffp.GetDraw().VertexFormat & CKFF_VF_POINTOFFSET_WEIGHT) == 0,
               "matrix-blended point fill must use exact tangent point offsets");
     CKDWORD stride = CKFFVertexLayout::ComputeStride(ffp.GetDraw().VertexFormat);
-    TestCheck(context.Log.LastVertexBytes.size() == stride * 12,
+    TestCheck(context.Log.LastVertexBytes.Size() == stride * 12,
               "matrix-blended point fill must retain weights beside one offset attribute");
-    if (context.Log.LastVertexBytes.size() == stride * 12) {
+    if (context.Log.LastVertexBytes.Size() == stride * 12) {
         float weight = 0.0f;
         float offset[2] = {};
         memcpy(&weight, &context.Log.LastVertexBytes[12], sizeof(weight));
@@ -1186,9 +1187,9 @@ void ExpandedPointFillPreservesBlendAndTweenInputs() {
                   ffp.GetDraw().ProgramContext->ShaderKey.VS.GetExpansionUsesWeight(),
               "tweened point fill must use the inactive weight input for exact offsets");
     stride = CKFFVertexLayout::ComputeStride(ffp.GetDraw().VertexFormat);
-    TestCheck(context.Log.LastVertexBytes.size() == stride * 12,
+    TestCheck(context.Log.LastVertexBytes.Size() == stride * 12,
               "tweened point fill must retain tween positions beside one offset attribute");
-    if (context.Log.LastVertexBytes.size() == stride * 12) {
+    if (context.Log.LastVertexBytes.Size() == stride * 12) {
         float tween[3] = {};
         float offset[2] = {};
         memcpy(tween, &context.Log.LastVertexBytes[12], sizeof(tween));
@@ -1257,8 +1258,8 @@ void UnsupportedTextureStageStatesApproximateWithDiagnostics() {
                   spec.GetStage(0, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_OP) == CKFF_TOP_STAGEBLEND,
               "An arbitrary STAGEBLEND pair must use the exact shader operation");
     const CKDWORD stageUniform = context.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    const std::vector<float> &stageParams = context.Log.FloatUniforms[stageUniform];
-    TestCheck(stageParams.size() >= 4 &&
+    const XBuffer<float> &stageParams = context.Log.FloatUniforms[stageUniform];
+    TestCheck(stageParams.Size() >= 4 &&
                   stageParams[3] == (float)STAGEBLEND(VXBLEND_SRCCOLOR, VXBLEND_DESTALPHA),
               "STAGEBLEND factors must reach the shared fragment shader");
 
@@ -1283,9 +1284,9 @@ void UnsupportedTextureStageStatesApproximateWithDiagnostics() {
         1, 0, 0, 3, 0, 0,
         CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
     const CKDWORD lodUniform = context.GetBlockUniformForTests(CKRST_BLOCK_BUMP_ENV);
-    const std::vector<float> &lodParams = context.Log.FloatUniforms[lodUniform];
+    const XBuffer<float> &lodParams = context.Log.FloatUniforms[lodUniform];
     TestCheck(drawn && ffp.GetLastDrawApproximationMask() == 0 &&
-                  lodParams.size() >= 7 && lodParams[6] == 1.0f &&
+                  lodParams.Size() >= 7 && lodParams[6] == 1.0f &&
                   context.Log.LastTextureSampler.MipLodBias == 1.0f,
               "Mip LOD bias reaches shader and native comparison sampler state");
 
@@ -1294,9 +1295,9 @@ void UnsupportedTextureStageStatesApproximateWithDiagnostics() {
     drawn = ffp.DrawVertexBuffer(VX_TRIANGLELIST,
                                 1, 0, 0, 3, 0, 0,
                                 CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
-    const std::vector<float> &minMipParams = context.Log.FloatUniforms[lodUniform];
+    const XBuffer<float> &minMipParams = context.Log.FloatUniforms[lodUniform];
     TestCheck(drawn && ffp.GetLastDrawApproximationMask() == 0 &&
-                  minMipParams.size() >= 8 &&
+                  minMipParams.Size() >= 8 &&
                   (((CKDWORD)minMipParams[7]) & 31u) == 1u &&
                   context.Log.LastTextureSampler.MinMipLevel == 1,
               "MAXMIPLEVEL reaches the shared sampler shader without approximation");
@@ -1304,8 +1305,8 @@ void UnsupportedTextureStageStatesApproximateWithDiagnostics() {
     drawn = ffp.DrawVertexBuffer(VX_TRIANGLELIST,
                                 1, 0, 0, 3, 0, 0,
                                 CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
-    const std::vector<float> &disabledMipParams = context.Log.FloatUniforms[lodUniform];
-    TestCheck(drawn && disabledMipParams.size() >= 8 &&
+    const XBuffer<float> &disabledMipParams = context.Log.FloatUniforms[lodUniform];
+    TestCheck(drawn && disabledMipParams.Size() >= 8 &&
                   (((CKDWORD)disabledMipParams[7]) & 31u) == 0u &&
                   context.Log.LastTextureSampler.MinMipLevel == 0,
               "disabling mipmaps also disables the sampler's minimum mip");
@@ -1318,12 +1319,12 @@ void UnsupportedTextureStageStatesApproximateWithDiagnostics() {
         VX_TRIANGLELIST,
         1, 0, 0, 3, 0, 0,
         CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
-    const std::vector<float> &anisoParams = context.Log.FloatUniforms[lodUniform];
+    const XBuffer<float> &anisoParams = context.Log.FloatUniforms[lodUniform];
     TestCheck(drawn && ffp.GetLastDrawApproximationMask() == 0 &&
                   context.Log.LastTextureSampler.MinFilter == CKRST_FILTER_ANISOTROPIC &&
                   context.Log.LastTextureSampler.MaxAnisotropy == 4 &&
                   context.Log.LastTextureSampler.ShaderAnisotropy == 1 &&
-                  anisoParams.size() >= 8 &&
+                  anisoParams.Size() >= 8 &&
                   (((CKDWORD)anisoParams[7]) & (31u << 5)) == 0u,
               "MAXANISOTROPY reaches the hardware sampler; 2D shaders take no anisotropic taps");
 
@@ -1469,12 +1470,12 @@ void DrawVertexBufferUploadsAlphaPrecision() {
                          CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
 
     const CKDWORD uniform = context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator it =
-        context.Log.FloatUniforms.find(uniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator it =
+        context.Log.FloatUniforms.Find(uniform);
 
     TestCheck(it != context.Log.FloatUniforms.end(),
               "FFP draw must upload draw params");
-    TestCheck(it->second.size() >= 36,
+    TestCheck(it->second.Size() >= 36,
               "FFP draw params must contain alpha-test slot");
     TestCheck(it->second[32] == 0x80,
               "FFP draw params must upload alpha ref low byte");
@@ -1568,8 +1569,8 @@ void DrawVertexBufferUsesDepthFormatAwarePolygonZBias() {
                                    1, 0, 0, 3, 0, 0,
                                    CKRST_DP_CL_V, CKRST_DP_CL_V, 1),
               "D16 ZBIAS triangle draw");
-    const std::vector<float> &d16 = context.Log.FloatUniforms[uniform];
-    TestCheck(d16.size() >= 18 &&
+    const XBuffer<float> &d16 = context.Log.FloatUniforms[uniform];
+    TestCheck(d16.Size() >= 18 &&
                   fabsf(d16[17] - 16.0f / 65535.0f) < 0.00000001f,
               "D16 ZBIAS must clamp to 16 and use a 16-bit depth epsilon");
 
@@ -1579,8 +1580,8 @@ void DrawVertexBufferUsesDepthFormatAwarePolygonZBias() {
                                    1, 0, 0, 2, 0, 0,
                                    CKRST_DP_CL_V, CKRST_DP_CL_V, 1),
               "line draw with ZBIAS state");
-    const std::vector<float> &line = context.Log.FloatUniforms[uniform];
-    TestCheck(line.size() >= 18 && line[17] == 0.0f,
+    const XBuffer<float> &line = context.Log.FloatUniforms[uniform];
+    TestCheck(line.Size() >= 18 && line[17] == 0.0f,
               "D3D8 ZBIAS must not offset native line primitives");
     TestCheck(ffp.GetConstantRevision(CKRST_BLOCK_DRAW_PARAMS) > triangleRevision,
               "switching between polygon and line draws must refresh ZBIAS constants");
@@ -1590,8 +1591,8 @@ void DrawVertexBufferUsesDepthFormatAwarePolygonZBias() {
                                    1, 0, 0, 3, 0, 0,
                                    CKRST_DP_CL_V, CKRST_DP_CL_V, 1),
               "D24 ZBIAS triangle draw");
-    const std::vector<float> &d24 = context.Log.FloatUniforms[uniform];
-    TestCheck(d24.size() >= 18 &&
+    const XBuffer<float> &d24 = context.Log.FloatUniforms[uniform];
+    TestCheck(d24.Size() >= 18 &&
                   fabsf(d24[17] - 16.0f / 1048575.0f) < 0.00000001f,
               "D24 ZBIAS must use the 20-bit D3D8 compatibility epsilon");
     TestCheck(ffp.GetApproximatedDrawCount(CKRST_DIAG_APPROX_ZBIAS) == 0,
@@ -1648,12 +1649,12 @@ void DrawVertexBufferUploadsFogParams() {
                          CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
 
     const CKDWORD uniform = context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator it =
-        context.Log.FloatUniforms.find(uniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator it =
+        context.Log.FloatUniforms.Find(uniform);
 
     TestCheck(it != context.Log.FloatUniforms.end(),
               "FFP fog draw must upload draw params");
-    TestCheck(it->second.size() >= 44,
+    TestCheck(it->second.Size() >= 44,
               "FFP fog draw params must contain fog slot");
     TestCheck(it->second[40] == fogStart,
               "FFP fog params must upload fog start");
@@ -1682,11 +1683,11 @@ void PositionTFogUsesPositionTShaderKey() {
 
     const CKDWORD uniform = context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
     const CKDWORD matrixUniform = context.GetBlockUniformForTests(CKRST_BLOCK_MATRICES);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator it =
-        context.Log.FloatUniforms.find(uniform);
-    TestCheck(context.Log.FloatUniforms.find(matrixUniform) == context.Log.FloatUniforms.end(),
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator it =
+        context.Log.FloatUniforms.Find(uniform);
+    TestCheck(context.Log.FloatUniforms.Find(matrixUniform) == context.Log.FloatUniforms.end(),
               "POSITIONT draws must not upload transformed 3D matrix uniforms");
-    TestCheck(it != context.Log.FloatUniforms.end() && it->second.size() >= 44,
+    TestCheck(it != context.Log.FloatUniforms.end() && it->second.Size() >= 44,
               "POSITIONT fog draw must upload fog params");
     TestCheck(it->second[43] == (float)VXFOG_LINEAR,
               "POSITIONT fog draw must upload vertex fog mode");
@@ -1740,20 +1741,20 @@ void PixelFogOverridesVertexFogMode() {
     CKFFFragmentProgram spec = CurrentDrawFragmentProgram(ffp, context);
 
     const CKDWORD uniform = context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator it =
-        context.Log.FloatUniforms.find(uniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator it =
+        context.Log.FloatUniforms.Find(uniform);
 
     TestCheck(spec.Get(CKFF_FRAGMENT_PROGRAM_VERTEX_FOG_MODE) == VXFOG_NONE,
               "Pixel fog must clear vertex fog fragment program");
     TestCheck(spec.Get(CKFF_FRAGMENT_PROGRAM_PIXEL_FOG_MODE) == VXFOG_LINEAR,
               "Pixel fog must keep the pixel fog fragment program");
     TestCheck(it != context.Log.FloatUniforms.end() &&
-                  it->second.size() >= 44 &&
+                  it->second.Size() >= 44 &&
                   it->second[35] == (float)VXFOG_LINEAR &&
                   it->second[43] == (float)VXFOG_NONE,
               "Pixel fog draw params must clear vertex fog mode and preserve pixel fog mode");
     TestCheck(it != context.Log.FloatUniforms.end() &&
-                  it->second.size() >= 32 &&
+                  it->second.Size() >= 32 &&
                   it->second[31] == 0.0f,
               "Pixel fog mode must not leak into the inline-light flag");
 
@@ -1782,10 +1783,10 @@ void DrawVertexBufferCompactsClipPlaneUniforms() {
 
     const CKDWORD planesUniform = context.GetBlockUniformForTests(CKRST_BLOCK_CLIP_PLANES);
     const CKDWORD paramsUniform = context.GetBlockUniformForTests(CKRST_BLOCK_CLIP_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator planes =
-        context.Log.FloatUniforms.find(planesUniform);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator params =
-        context.Log.FloatUniforms.find(paramsUniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator planes =
+        context.Log.FloatUniforms.Find(planesUniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator params =
+        context.Log.FloatUniforms.Find(paramsUniform);
 
     TestCheck(planes != context.Log.FloatUniforms.end(),
               "Enabled clip planes must upload compacted plane uniform");
@@ -1801,7 +1802,7 @@ void DrawVertexBufferCompactsClipPlaneUniforms() {
                   planes->second[6] == 7.0f && planes->second[7] == 8.0f,
               "Second uploaded clip plane must be the next enabled index");
 
-    context.Log.FloatUniforms.clear();
+    context.Log.FloatUniforms.Clear();
     ffp.SetRenderState(VXRENDERSTATE_CLIPPING, FALSE);
     TestCheck(ffp.DrawVertexBuffer(VX_TRIANGLELIST,
                                    1, 0, 0, 3, 0, 0,
@@ -1809,20 +1810,20 @@ void DrawVertexBufferCompactsClipPlaneUniforms() {
               "DrawVertexBuffer with clipping disabled");
     TestCheck(!ffp.GetDraw().ProgramContext->ShaderKey.VS.GetVertexClipping(),
               "Clipping off must select the shader without user clip planes");
-    params = context.Log.FloatUniforms.find(paramsUniform);
+    params = context.Log.FloatUniforms.Find(paramsUniform);
     TestCheck(params != context.Log.FloatUniforms.end() &&
                   params->second[0] == 0.0f && params->second[1] == 0.0f &&
                   !ffp.GetDraw().Pipeline.DepthClipEnabled &&
                   ffp.GetLastDrawApproximationMask() == 0,
               "Clipping off must disable user planes and canonical depth clipping exactly");
 
-    context.Log.FloatUniforms.clear();
+    context.Log.FloatUniforms.Clear();
     ffp.SetRenderState(VXRENDERSTATE_CLIPPING, TRUE);
     TestCheck(ffp.DrawVertexBuffer(VX_TRIANGLELIST,
                                    1, 0, 0, 3, 0, 0,
                                    CKRST_DP_CL_V, CKRST_DP_CL_V, 1),
               "DrawVertexBuffer with clipping restored");
-    params = context.Log.FloatUniforms.find(paramsUniform);
+    params = context.Log.FloatUniforms.Find(paramsUniform);
     TestCheck(ffp.GetDraw().ProgramContext->ShaderKey.VS.GetVertexClipping() &&
                   params != context.Log.FloatUniforms.end() &&
                   params->second[0] == 2.0f && params->second[1] == 1.0f &&
@@ -1850,9 +1851,9 @@ void DrawVertexBufferSkipsClipUniformsWhenDisabled() {
 
     const CKDWORD planesUniform = context.GetBlockUniformForTests(CKRST_BLOCK_CLIP_PLANES);
     const CKDWORD paramsUniform = context.GetBlockUniformForTests(CKRST_BLOCK_CLIP_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator params =
-        context.Log.FloatUniforms.find(paramsUniform);
-    TestCheck(context.Log.FloatUniforms.find(planesUniform) == context.Log.FloatUniforms.end(),
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator params =
+        context.Log.FloatUniforms.Find(paramsUniform);
+    TestCheck(context.Log.FloatUniforms.Find(planesUniform) == context.Log.FloatUniforms.end(),
               "Disabled clip planes must not upload clip plane uniform");
     TestCheck(params != context.Log.FloatUniforms.end() &&
                   params->second[0] == 0.0f && params->second[1] == 1.0f,
@@ -2036,8 +2037,8 @@ void StageConstantDoesNotCreateTextureDependency() {
     CKFFFragmentProgram spec = CurrentDrawFragmentProgram(ffp, context);
 
     const CKDWORD stageParamsUniform = context.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator stageParams =
-        context.Log.FloatUniforms.find(stageParamsUniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator stageParams =
+        context.Log.FloatUniforms.Find(stageParamsUniform);
 
     TestCheck(spec.GetStage(0, CKFF_FRAGMENT_PROGRAM_STAGE_COLOR_OP) == CKRST_TOP_SELECTARG1,
               "D3DTA_CONSTANT must not disable the stage when no texture is bound");
@@ -2045,7 +2046,7 @@ void StageConstantDoesNotCreateTextureDependency() {
               "D3DTA_CONSTANT must remain encoded in fragment program");
     const size_t constant = CKFFStageParamIndex(0, CKFF_STAGE_PARAM_CONSTANT) * 4;
     TestCheck(stageParams != context.Log.FloatUniforms.end() &&
-                  stageParams->second.size() >= constant + 4 &&
+                  stageParams->second.Size() >= constant + 4 &&
                   stageParams->second[constant + 0] == 0x40 / 255.0f &&
                   stageParams->second[constant + 1] == 0x20 / 255.0f &&
                   stageParams->second[constant + 2] == 0x10 / 255.0f &&
@@ -2345,10 +2346,10 @@ void FifthCubeStageUsesWideLayout() {
                   spec.Get(CKFF_FRAGMENT_PROGRAM_LAST_ACTIVE_TEXTURE_STAGE) == 4,
               "the fifth stage retains its cube sampler fragment program");
     const CKDWORD stageParams = u.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator it =
-        context.Log.FloatUniforms.find(stageParams);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator it =
+        context.Log.FloatUniforms.Find(stageParams);
     TestCheck(it != context.Log.FloatUniforms.end() &&
-                  it->second.size() >= CKFF_STAGE_PARAM_VEC4_COUNT * 4 &&
+                  it->second.Size() >= CKFF_STAGE_PARAM_VEC4_COUNT * 4 &&
                   it->second[CKFFStageParamIndex(3, CKFF_STAGE_PARAM_COORD) * 4 + 2] == 1.0f &&
                   it->second[CKFFStageParamIndex(4, CKFF_STAGE_PARAM_COORD) * 4 + 2] == 1.0f,
               "stage params mark every cube stage as textured");
@@ -2442,8 +2443,8 @@ void DepthTextureCompareFuncUploadsSamplerAndFragmentProgram() {
               "Depth compare func must reach backends that use comparison samplers");
     const CKDWORD bumpUniform =
         context.GetBlockUniformForTests(CKRST_BLOCK_BUMP_ENV);
-    const std::vector<float> &bump = context.Log.FloatUniforms[bumpUniform];
-    TestCheck(bump.size() >= 8 && ((CKDWORD)bump[7] & (3u << 13)) == 0,
+    const XBuffer<float> &bump = context.Log.FloatUniforms[bumpUniform];
+    TestCheck(bump.Size() >= 8 && ((CKDWORD)bump[7] & (3u << 13)) == 0,
               "Nearest depth comparison clears both shader PCF filter bits");
 
     ffp.Shutdown();
@@ -2475,8 +2476,8 @@ void FilteredDepthTextureCompareIsExact() {
               "The compare function still reaches the shader");
     const CKDWORD bumpUniform =
         context.GetBlockUniformForTests(CKRST_BLOCK_BUMP_ENV);
-    const std::vector<float> &bump = context.Log.FloatUniforms[bumpUniform];
-    TestCheck(bump.size() >= 8 && ((CKDWORD)bump[7] & (3u << 13)) ==
+    const XBuffer<float> &bump = context.Log.FloatUniforms[bumpUniform];
+    TestCheck(bump.Size() >= 8 && ((CKDWORD)bump[7] & (3u << 13)) ==
                   (3u << 13),
               "Linear depth comparison packs both shader PCF filter bits");
 
@@ -2498,10 +2499,10 @@ void AffineTextureCoordinatesReachSharedShader() {
         1, 0, 0, 3, 0, 0,
         CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
     const CKDWORD drawUniform = context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
-    const std::vector<float> &drawParams = context.Log.FloatUniforms[drawUniform];
+    const XBuffer<float> &drawParams = context.Log.FloatUniforms[drawUniform];
     TestCheck(drawn && context.Log.DrawCount == 1 &&
                   ffp.GetLastDrawApproximationMask() == 0 &&
-                  drawParams.size() > CKFF_DRAW_PARAM_MATERIAL_POWER * 4 + 2 &&
+                  drawParams.Size() > CKFF_DRAW_PARAM_MATERIAL_POWER * 4 + 2 &&
                   drawParams[CKFF_DRAW_PARAM_MATERIAL_POWER * 4 + 2] == 1.0f,
               "Disabled texture perspective must select affine interpolation in both shaders");
     ffp.Shutdown();
@@ -2685,8 +2686,8 @@ void BottomLeftRenderTargetsSampleWithoutFlip() {
         1, 0, 0, 3, 0, 0,
         CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
     const CKDWORD stageParams = context.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator params =
-        context.Log.FloatUniforms.find(stageParams);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator params =
+        context.Log.FloatUniforms.Find(stageParams);
     TestCheck(drawn && params != context.Log.FloatUniforms.end() &&
                   ((CKDWORD)params->second[CKFFStageParamIndex(0, CKFF_STAGE_PARAM_COORD) * 4 + 1] & 0x1000u) == 0,
               "2D render targets carry no sampling flip flag: the flip happens when rendering into them");
@@ -2728,8 +2729,8 @@ void ViewportMappingRemapsClipSpaceAndScissors() {
 
     ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                          CKRST_DP_TR_CL_V, CKRST_DP_TR_CL_V, 1);
-    std::vector<float> matrices = context.Log.FloatUniforms[matrixUniform];
-    TestCheck(matrices.size() >= 16 && NearlyEqual(matrices[0], 200.0f / 640.0f) &&
+    XBuffer<float> matrices = context.Log.FloatUniforms[matrixUniform];
+    TestCheck(matrices.Size() >= 16 && NearlyEqual(matrices[0], 200.0f / 640.0f) &&
                   NearlyEqual(matrices[5], 100.0f / 480.0f) &&
                   NearlyEqual(matrices[12], 401.0f / 640.0f - 1.0f) &&
                   NearlyEqual(matrices[13], 1.0f - 201.0f / 480.0f) && matrices[10] == 1.0f && matrices[15] == 1.0f,
@@ -2742,8 +2743,8 @@ void ViewportMappingRemapsClipSpaceAndScissors() {
     // mapping equals the full-window mapping.
     ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                          CKRST_DP_VCT, CKFF_VF_POSITIONT | CKFF_VF_TEXCOORD0 | CKFF_VF_COLOR0, 1);
-    std::vector<float> vp = context.Log.FloatUniforms[viewportUniform];
-    TestCheck(vp.size() >= 4 && NearlyEqual(vp[0], 2.0f / 640.0f) && NearlyEqual(vp[1], -2.0f / 480.0f) &&
+    XBuffer<float> vp = context.Log.FloatUniforms[viewportUniform];
+    TestCheck(vp.Size() >= 4 && NearlyEqual(vp[0], 2.0f / 640.0f) && NearlyEqual(vp[1], -2.0f / 480.0f) &&
                   NearlyEqual(vp[2], -1.0f) && NearlyEqual(vp[3], 1.0f),
               "POSITIONT pixels stay absolute window pixels under a sub viewport");
 
@@ -2797,12 +2798,12 @@ void TransformedVerticesUseLegacyPixelCenters() {
     TestCheck(ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                                    CKRST_DP_TR_CL_V, CKRST_DP_TR_CL_V, 1),
               "pixel-center transformed draw");
-    const std::vector<float> &matrix = context.Log.FloatUniforms[
+    const XBuffer<float> &matrix = context.Log.FloatUniforms[
         context.GetBlockUniformForTests(CKRST_BLOCK_MATRICES)];
     // With identity transforms, clip origin names legacy pixel (32,16).
     // Its modern raster position must be (32.5,16.5), the same sample as
     // a POSITIONT vertex naming that integer pixel center.
-    TestCheck(matrix.size() >= 16 &&
+    TestCheck(matrix.Size() >= 16 &&
                   fabsf((matrix[12] + 1.0f) * 32.0f - 32.5f) < 0.00001f &&
                   fabsf((1.0f - matrix[13]) * 16.0f - 16.5f) < 0.00001f,
               "3D projection must preserve the D3D8 integer pixel-center convention");
@@ -2827,8 +2828,8 @@ void RenderTargetOriginFlipsProjectionViewportAndWinding() {
     // Backbuffer: identity transforms and the default counter-clockwise cull.
     ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                          CKRST_DP_TR_CL_V, CKRST_DP_TR_CL_V, 1);
-    std::vector<float> matrices = context.Log.FloatUniforms[matrixUniform];
-    TestCheck(matrices.size() >= 16 && matrices[0] == 1.0f && matrices[5] == 1.0f && matrices[10] == 1.0f,
+    XBuffer<float> matrices = context.Log.FloatUniforms[matrixUniform];
+    TestCheck(matrices.Size() >= 16 && matrices[0] == 1.0f && matrices[5] == 1.0f && matrices[10] == 1.0f,
               "backbuffer draws keep the projection as set");
     const CKDWORD backbufferCull = context.Log.LastState.Lo & CKRST_STATE_CULL(3);
     TestCheck(backbufferCull == CKRST_STATE_CULL(2), "default cull mode is counter-clockwise");
@@ -2840,7 +2841,7 @@ void RenderTargetOriginFlipsProjectionViewportAndWinding() {
     ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                          CKRST_DP_TR_CL_V, CKRST_DP_TR_CL_V, 1);
     matrices = context.Log.FloatUniforms[matrixUniform];
-    TestCheck(matrices.size() >= 16 && matrices[0] == 1.0f && matrices[5] == -1.0f &&
+    TestCheck(matrices.Size() >= 16 && matrices[0] == 1.0f && matrices[5] == -1.0f &&
                   matrices[10] == 1.0f && matrices[15] == 1.0f,
               "render-target draws negate the clip-space Y of the projection");
     TestCheck((context.Log.LastState.Lo & CKRST_STATE_CULL(3)) == CKRST_STATE_CULL(1),
@@ -2855,15 +2856,15 @@ void RenderTargetOriginFlipsProjectionViewportAndWinding() {
     // Pre-transformed vertices: the screen-to-clip Y mapping mirrors too.
     ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                          CKRST_DP_VCT, CKFF_VF_POSITIONT | CKFF_VF_TEXCOORD0 | CKFF_VF_COLOR0, 1);
-    std::vector<float> vp = context.Log.FloatUniforms[viewportUniform];
-    TestCheck(vp.size() >= 4 && vp[1] > 0.0f && vp[3] == -1.0f,
+    XBuffer<float> vp = context.Log.FloatUniforms[viewportUniform];
+    TestCheck(vp.Size() >= 4 && vp[1] > 0.0f && vp[3] == -1.0f,
               "POSITIONT draws into a render target use the mirrored viewport mapping");
 
     ffp.SetRenderTargetActive(FALSE);
     ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                          CKRST_DP_VCT, CKFF_VF_POSITIONT | CKFF_VF_TEXCOORD0 | CKFF_VF_COLOR0, 1);
     vp = context.Log.FloatUniforms[viewportUniform];
-    TestCheck(!ffp.RenderTargetOriginFlip() && vp.size() >= 4 && vp[1] < 0.0f && vp[3] == 1.0f &&
+    TestCheck(!ffp.RenderTargetOriginFlip() && vp.Size() >= 4 && vp[1] < 0.0f && vp[3] == 1.0f &&
                   (context.Log.LastState.Lo & CKRST_STATE_CULL(3)) == CKRST_STATE_CULL(2),
               "releasing the render target restores the backbuffer mapping and winding");
     ffp.Shutdown();
@@ -2878,7 +2879,7 @@ void RenderTargetOriginFlipsProjectionViewportAndWinding() {
                                 CKRST_DP_TR_CL_V, CKRST_DP_TR_CL_V, 1);
     matrices = topLeftContext.Log.FloatUniforms[topLeftContext.GetBlockUniformForTests(CKRST_BLOCK_MATRICES)];
     TestCheck(topLeftFfp.IsRenderTargetActive() && !topLeftFfp.RenderTargetOriginFlip() &&
-                  matrices.size() >= 16 && matrices[5] == 1.0f &&
+                  matrices.Size() >= 16 && matrices[5] == 1.0f &&
                   (topLeftContext.Log.LastState.Lo & CKRST_STATE_CULL(3)) == CKRST_STATE_CULL(2),
               "top-left backends render into targets without any flip");
     topLeftFfp.Shutdown();
@@ -2946,9 +2947,9 @@ void BorderColorsAreNotQuantizedByTranslation() {
             CKFFBuildSamplerShaderState(context.Log.LastTextureSampler,
                                         CKRST_TEXTURE_VALID, 0,
                                         samplerFlags);
-        const std::vector<float> &border = context.Log.FloatUniforms[borderUniform];
-        const std::vector<float> &bump = context.Log.FloatUniforms[bumpUniform];
-        TestCheck(border.size() >= 4 && bump.size() >= 8 &&
+        const XBuffer<float> &border = context.Log.FloatUniforms[borderUniform];
+        const XBuffer<float> &bump = context.Log.FloatUniforms[bumpUniform];
+        TestCheck(border.Size() >= 4 && bump.Size() >= 8 &&
                       fabsf(border[0] - expected[0]) < 0.00001f &&
                       fabsf(border[1] - expected[1]) < 0.00001f &&
                       fabsf(border[2] - expected[2]) < 0.00001f &&
@@ -2960,12 +2961,12 @@ void BorderColorsAreNotQuantizedByTranslation() {
     ffp.SetTextureStageState(0, CKRST_TSS_MAGFILTER, VXTEXTUREFILTER_LINEAR);
     TestCheck(ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
                   CKRST_DP_CL_V, CKRST_DP_CL_V, 1), "Linear border draw succeeds");
-    const std::vector<float> &linearBump = context.Log.FloatUniforms[bumpUniform];
+    const XBuffer<float> &linearBump = context.Log.FloatUniforms[bumpUniform];
     const CKFFSamplerShaderState linearSamplerState =
         CKFFBuildSamplerShaderState(context.Log.LastTextureSampler,
                                     CKRST_TEXTURE_VALID, 0,
                                     samplerFlags);
-    TestCheck(linearBump.size() >= 8 &&
+    TestCheck(linearBump.Size() >= 8 &&
                   (CKDWORD)linearBump[7] == linearSamplerState.Bits,
               "linear minification and magnification retain the exact border mask");
     ffp.Shutdown();
@@ -3021,8 +3022,8 @@ void UntexturedStageKeepsRuntimeStageParams() {
         CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
 
     const CKDWORD uniform = context.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator params =
-        context.Log.FloatUniforms.find(uniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator params =
+        context.Log.FloatUniforms.Find(uniform);
     TestCheck(drawn && params != context.Log.FloatUniforms.end(),
               "An untextured constant stage must upload stage params");
     const CKFFFragmentProgram spec = CurrentDrawFragmentProgram(ffp, context);
@@ -3030,7 +3031,7 @@ void UntexturedStageKeepsRuntimeStageParams() {
                   spec.Get(CKFF_FRAGMENT_PROGRAM_LAST_ACTIVE_TEXTURE_STAGE) == 0,
               "Texture binding span must not disable an active untextured stage");
     TestCheck(params != context.Log.FloatUniforms.end() &&
-                  params->second.size() >= 8 &&
+                  params->second.Size() >= 8 &&
                   params->second[CKFFStageParamIndex(0, CKFF_STAGE_PARAM_COORD) * 4 + 2] == 0.0f &&
                   params->second[CKFFStageParamIndex(0, CKFF_STAGE_PARAM_CONSTANT) * 4 + 3] == 0x80 / 255.0f,
               "Untextured stage params must carry no texture and the stage constant");
@@ -3238,9 +3239,9 @@ void PreparedCachesInvalidateEveryUniformAndProgramDependency() {
                                    CKRST_DP_CL_V, CKRST_DP_CL_V, 1),
               "texture-flag prepared-cache draw");
     const CKDWORD stageUniform = context.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    const std::vector<float> &stageParams = context.Log.FloatUniforms[stageUniform];
+    const XBuffer<float> &stageParams = context.Log.FloatUniforms[stageUniform];
     TestCheck(ffp.GetConstantRevision(CKRST_BLOCK_STAGE_PARAMS) > stageBeforeFlags &&
-                  stageParams.size() >= 4 &&
+                  stageParams.Size() >= 4 &&
                   (((CKDWORD)stageParams[1]) & CKFF_TTF_BUMP_UNORM) != 0,
               "non-program texture flags invalidate and repack stage parameters");
 
@@ -3463,20 +3464,20 @@ void PointSpriteDrawPrimitiveExpandsToTriangleList() {
               "Point sprite draw must submit once");
     TestCheck(DrawStateTopology(context.Log.LastState) == VX_TRIANGLELIST,
               "Point sprite draw state must submit triangle-list topology");
-    TestCheck(context.Log.LastVertexBytes.size() == stride * 4,
+    TestCheck(context.Log.LastVertexBytes.Size() == stride * 4,
               "One point sprite must expand to four transient vertices");
-    TestCheck(context.Log.LastIndexBytes.size() == sizeof(CKWORD) * 6,
+    TestCheck(context.Log.LastIndexBytes.Size() == sizeof(CKWORD) * 6,
               "One point sprite must expand to six transient indices");
 
     CKFFFragmentProgram spec = CurrentDrawFragmentProgram(ffp, context);
     TestCheck(spec.GetStage(0, CKFF_FRAGMENT_PROGRAM_STAGE_PROJECTED) == 0,
               "point sprite sampling must bypass projected texture coordinates");
     const CKDWORD stageUniform = context.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator packedStage =
-        context.Log.FloatUniforms.find(stageUniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator packedStage =
+        context.Log.FloatUniforms.Find(stageUniform);
     const int coord = CKFFStageParamIndex(0, CKFF_STAGE_PARAM_COORD) * 4;
     TestCheck(packedStage != context.Log.FloatUniforms.end() &&
-                  packedStage->second.size() > (size_t)(coord + 1) &&
+                  packedStage->second.Size() > (size_t)(coord + 1) &&
                   packedStage->second[coord + 0] == 0.0f &&
                   packedStage->second[coord + 1] == 0.0f,
               "point sprite runtime params must bypass texgen and texture matrices");
@@ -3522,9 +3523,9 @@ void PointSizeExpandsWithoutSpriteTexcoordReplacement() {
     TestCheck(DrawStateTopology(context.Log.LastState) == VX_TRIANGLELIST,
               "expanded point primitives must submit triangle-list topology");
     const CKDWORD stride = 36;
-    TestCheck(context.Log.LastVertexBytes.size() == stride * 4,
+    TestCheck(context.Log.LastVertexBytes.Size() == stride * 4,
               "point size must expand one point to four vertices");
-    if (context.Log.LastVertexBytes.size() == stride * 4) {
+    if (context.Log.LastVertexBytes.Size() == stride * 4) {
         for (CKDWORD vertex = 0; vertex < 4; ++vertex) {
             float expandedUV[2] = {};
             memcpy(expandedUV,
@@ -3658,9 +3659,9 @@ void PointSpriteUsesPerVertexPointSize() {
     ffp.DrawPrimitive(VX_POINTLIST, nullptr, 1, &data);
 
     const CKDWORD stride = 36;
-    TestCheck(context.Log.LastVertexBytes.size() == stride * 4,
+    TestCheck(context.Log.LastVertexBytes.Size() == stride * 4,
               "Per-vertex point sprite must expand to four transient vertices");
-    if (context.Log.LastVertexBytes.size() == stride * 4) {
+    if (context.Log.LastVertexBytes.Size() == stride * 4) {
         float p0[3] = {};
         float p1[3] = {};
         memcpy(p0, &context.Log.LastVertexBytes[0], sizeof(p0));
@@ -3725,14 +3726,14 @@ void ProjectedSamplerStageFourEntersFragmentProgram() {
     CKFFFragmentProgram spec = CurrentDrawFragmentProgram(ffp, context);
 
     const CKDWORD stageParamsUniform = context.GetBlockUniformForTests(CKRST_BLOCK_STAGE_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator stageParams =
-        context.Log.FloatUniforms.find(stageParamsUniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator stageParams =
+        context.Log.FloatUniforms.Find(stageParamsUniform);
 
     TestCheck(spec.GetStage(4, CKFF_FRAGMENT_PROGRAM_STAGE_PROJECTED) == 1 &&
                   spec.GetStage(3, CKFF_FRAGMENT_PROGRAM_STAGE_PROJECTED) == 0,
               "Stage 4 projected sampler must be encoded in its own fragment program field");
     TestCheck(stageParams != context.Log.FloatUniforms.end() &&
-                  stageParams->second.size() >= CKFF_STAGE_PARAM_VEC4_COUNT * 4 &&
+                  stageParams->second.Size() >= CKFF_STAGE_PARAM_VEC4_COUNT * 4 &&
                   stageParams->second[CKFFStageParamIndex(4, CKFF_STAGE_PARAM_COORD) * 4 + 1] == (float)CKRST_TTF_PROJECTED,
               "Stage 4 stage params must preserve the projected transform flag for the vertex shader");
 
@@ -3772,14 +3773,14 @@ void DrawUploadsPerStageBumpEnvUniforms() {
                          CKRST_DP_CL_V, CKRST_DP_CL_V, 1);
 
     const CKDWORD bumpUniform = context.GetBlockUniformForTests(CKRST_BLOCK_BUMP_ENV);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator bump =
-        context.Log.FloatUniforms.find(bumpUniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator bump =
+        context.Log.FloatUniforms.Find(bumpUniform);
 
     TestCheck(bump != context.Log.FloatUniforms.end(),
               "Bump env draws must upload bump env uniforms");
     TestCheck(context.Log.UniformCounts[bumpUniform] == CKFF_MAX_TEXTURE_STAGES * 2,
               "Bump env uniform upload must include every stage");
-    TestCheck(bump->second.size() >= CKFF_MAX_TEXTURE_STAGES * 2 * 4,
+    TestCheck(bump->second.Size() >= CKFF_MAX_TEXTURE_STAGES * 2 * 4,
               "Bump env uniform data must contain every stage slot");
     TestCheck(bump->second[0] == 1.0f && bump->second[1] == 2.0f &&
                   bump->second[2] == 3.0f && bump->second[3] == 4.0f,
@@ -3870,16 +3871,16 @@ void InvalidBumpFormatsRejectWithoutApproximation() {
     }
 }
 
-bool LayoutHasAttrib(const std::vector<CKVertexElementDesc> &elements, CK_VERTEX_ATTRIB attrib) {
-    for (size_t i = 0; i < elements.size(); ++i) {
+bool LayoutHasAttrib(const XBuffer<CKVertexElementDesc> &elements, CK_VERTEX_ATTRIB attrib) {
+    for (size_t i = 0; i < elements.Size(); ++i) {
         if (elements[i].Attrib == attrib)
             return true;
     }
     return false;
 }
 
-CKDWORD LayoutAttribCount(const std::vector<CKVertexElementDesc> &elements, CK_VERTEX_ATTRIB attrib) {
-    for (size_t i = 0; i < elements.size(); ++i) {
+CKDWORD LayoutAttribCount(const XBuffer<CKVertexElementDesc> &elements, CK_VERTEX_ATTRIB attrib) {
+    for (size_t i = 0; i < elements.Size(); ++i) {
         if (elements[i].Attrib == attrib)
             return elements[i].Count;
     }
@@ -3904,7 +3905,7 @@ void PositionTTextureTransformDoesNotUploadTextureMatrix() {
                          1, 0, 0, 3, 0, 0,
                          CKRST_DP_VCT, CKFF_VF_POSITIONT | CKFF_VF_TEXCOORD0 | CKFF_VF_COLOR0, 1);
 
-    TestCheck(context.Log.FloatUniforms.find(texMatrixUniform) == context.Log.FloatUniforms.end(),
+    TestCheck(context.Log.FloatUniforms.Find(texMatrixUniform) == context.Log.FloatUniforms.end(),
               "POSITIONT texture transform flags must not upload or use texture matrices");
 
     ffp.Shutdown();
@@ -3969,9 +3970,9 @@ void LegacyTexcoordComponentCountReadsOnlyXY() {
 
     TestCheck(LayoutAttribCount(context.LastVertexLayoutElements, CKRST_ATTRIB_TEXCOORD0) == 4,
               "Legacy texcoords must still use the canonical float4 transient layout");
-    TestCheck(context.Log.LastVertexBytes.size() >= 28,
+    TestCheck(context.Log.LastVertexBytes.Size() >= 28,
               "Transient vertex bytes must contain position and float4 texcoord");
-    if (context.Log.LastVertexBytes.size() >= 28) {
+    if (context.Log.LastVertexBytes.Size() >= 28) {
         float packed[4] = {};
         memcpy(packed, &context.Log.LastVertexBytes[12], sizeof(packed));
         TestCheck(packed[0] == 0.25f && packed[1] == 0.50f &&
@@ -4007,9 +4008,9 @@ void PipelineTexcoordComponentCountPreservesSourceZW() {
 
     TestCheck(LayoutAttribCount(context.LastVertexLayoutElements, CKRST_ATTRIB_TEXCOORD0) == 4,
               "Explicit 4-component texcoords must keep the float4 transient layout");
-    TestCheck(context.Log.LastVertexBytes.size() >= 28,
+    TestCheck(context.Log.LastVertexBytes.Size() >= 28,
               "Transient vertex bytes must contain position and float4 texcoord");
-    if (context.Log.LastVertexBytes.size() >= 28) {
+    if (context.Log.LastVertexBytes.Size() >= 28) {
         float packed[4] = {};
         memcpy(packed, &context.Log.LastVertexBytes[12], sizeof(packed));
         TestCheck(packed[0] == 0.25f && packed[1] == 0.50f &&
@@ -4043,9 +4044,9 @@ void InvalidTexcoordComponentCountFallsBackToLegacyXY() {
     ffp.SetTexcoordComponentCount(0, 5);
     ffp.DrawPrimitive(VX_TRIANGLELIST, nullptr, 0, &data);
 
-    TestCheck(context.Log.LastVertexBytes.size() >= 28,
+    TestCheck(context.Log.LastVertexBytes.Size() >= 28,
               "Invalid texcoord count draw must produce transient bytes");
-    if (context.Log.LastVertexBytes.size() >= 28) {
+    if (context.Log.LastVertexBytes.Size() >= 28) {
         float packed[4] = {};
         memcpy(packed, &context.Log.LastVertexBytes[12], sizeof(packed));
         TestCheck(packed[0] == 0.25f && packed[1] == 0.50f &&
@@ -4056,9 +4057,9 @@ void InvalidTexcoordComponentCountFallsBackToLegacyXY() {
     ffp.SetTexcoordComponentCount(0, 0);
     ffp.DrawPrimitive(VX_TRIANGLELIST, nullptr, 0, &data);
 
-    TestCheck(context.Log.LastVertexBytes.size() >= 28,
+    TestCheck(context.Log.LastVertexBytes.Size() >= 28,
               "Zero texcoord count draw must produce transient bytes");
-    if (context.Log.LastVertexBytes.size() >= 28) {
+    if (context.Log.LastVertexBytes.Size() >= 28) {
         float packed[4] = {};
         memcpy(packed, &context.Log.LastVertexBytes[12], sizeof(packed));
         TestCheck(packed[0] == 0.25f && packed[1] == 0.50f &&
@@ -4094,9 +4095,9 @@ void SimpleDrawPrimitiveDataUsesLegacyTexcoordPath() {
 
     TestCheck(context.Log.DrawCount == 1,
               "VxDrawPrimitiveDataSimple cast path must submit normally");
-    TestCheck(context.Log.LastVertexBytes.size() >= 28,
+    TestCheck(context.Log.LastVertexBytes.Size() >= 28,
               "Simple draw data path must produce transient bytes");
-    if (context.Log.LastVertexBytes.size() >= 28) {
+    if (context.Log.LastVertexBytes.Size() >= 28) {
         float packed[4] = {};
         memcpy(packed, &context.Log.LastVertexBytes[12], sizeof(packed));
         TestCheck(packed[0] == 0.25f && packed[1] == 0.50f &&
@@ -4124,7 +4125,7 @@ void VertexBlendZeroWeightsUploadsMatrixPalette() {
               "Normal vertex blend must keep base matrices separate from matrix palette");
     TestCheck(context.Log.UniformCounts[paletteUniform] == CKFF_VERTEX_BLEND_MATRIX_COUNT,
               "Normal vertex blend must upload the dedicated matrix palette uniform");
-    const std::vector<float> &palette = context.Log.FloatUniforms[paletteUniform];
+    const XBuffer<float> &palette = context.Log.FloatUniforms[paletteUniform];
     for (int matrix = 1; matrix < CKFF_VERTEX_BLEND_MATRIX_COUNT; ++matrix)
         for (int element = 0; element < 16; ++element)
             TestCheck(palette[matrix * 16 + element] == (element % 5 == 0 ? 1.0f : 0.0f),
@@ -4161,11 +4162,11 @@ void VertexBlendUploadsWorldMatrixPaletteForClipPlanes() {
                          1, 0, 0, 3, 0, 0,
                          CKRST_DP_CL_V, CKFF_VF_POSITION | CKFF_VF_BLENDWEIGHT, 1);
 
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator matrices =
-        context.Log.FloatUniforms.find(paletteUniform);
-    TestCheck(matrices != context.Log.FloatUniforms.end() && matrices->second.size() >= 64,
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator matrices =
+        context.Log.FloatUniforms.Find(paletteUniform);
+    TestCheck(matrices != context.Log.FloatUniforms.end() && matrices->second.Size() >= 64,
               "Vertex blend with clip planes must upload matrix palette");
-    if (matrices != context.Log.FloatUniforms.end() && matrices->second.size() >= 64) {
+    if (matrices != context.Log.FloatUniforms.end() && matrices->second.Size() >= 64) {
         TestCheck(matrices->second[0] == 2.0f,
                   "Default blend palette slot 0 must use the current world matrix");
     }
@@ -4192,11 +4193,11 @@ void VertexBlendUploadsExplicitMatrixPaletteSlot() {
                          CKRST_DP_TRANSFORM | CKRST_DP_WEIGHTS1,
                          CKFF_VF_POSITION | CKFF_VF_BLENDWEIGHT, 1);
 
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator matrices =
-        context.Log.FloatUniforms.find(paletteUniform);
-    TestCheck(matrices != context.Log.FloatUniforms.end() && matrices->second.size() >= 32,
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator matrices =
+        context.Log.FloatUniforms.Find(paletteUniform);
+    TestCheck(matrices != context.Log.FloatUniforms.end() && matrices->second.Size() >= 32,
               "Explicit vertex blend palette must upload dedicated palette uniform");
-    if (matrices != context.Log.FloatUniforms.end() && matrices->second.size() >= 32) {
+    if (matrices != context.Log.FloatUniforms.end() && matrices->second.Size() >= 32) {
         TestCheck(matrices->second[16 + 5] == 4.0f,
                   "Explicit vertex blend palette slot 1 must be preserved");
     }
@@ -4438,7 +4439,7 @@ void PositionTVertexBlendDoesNotUploadMatrixPalette() {
                          CKRST_DP_CL_V, CKFF_VF_POSITIONT | CKFF_VF_BLENDWEIGHT, 1);
 
     const CKDWORD matrixUniform = context.GetBlockUniformForTests(CKRST_BLOCK_MATRICES);
-    TestCheck(context.Log.FloatUniforms.find(matrixUniform) == context.Log.FloatUniforms.end(),
+    TestCheck(context.Log.FloatUniforms.Find(matrixUniform) == context.Log.FloatUniforms.end(),
               "POSITIONT vertex blend must not upload 3D matrix palette");
 
     ffp.Shutdown();
@@ -4487,13 +4488,13 @@ void MaterialSourceUsesDeclaredDPColorStreams() {
                          CKRST_DP_CL_V, CKFF_VF_POSITION | CKFF_VF_NORMAL | CKFF_VF_COLOR0, 1);
 
     const CKDWORD uniform = context.GetBlockUniformForTests(CKRST_BLOCK_DRAW_PARAMS);
-    std::unordered_map<CKDWORD, std::vector<float> >::const_iterator it =
-        context.Log.FloatUniforms.find(uniform);
+    XSortedMap<CKDWORD, XBuffer<float> >::ConstIterator it =
+        context.Log.FloatUniforms.Find(uniform);
 
     TestCheck(it != context.Log.FloatUniforms.end(),
               "Material-source draw must upload draw params");
     TestCheck(it != context.Log.FloatUniforms.end() &&
-                  it->second.size() >= 24 &&
+                  it->second.Size() >= 24 &&
                   it->second[20] == (float)CKFF_MS_MATERIAL,
               "Format COLOR0 alone must not force material diffuse source without DP diffuse data");
 

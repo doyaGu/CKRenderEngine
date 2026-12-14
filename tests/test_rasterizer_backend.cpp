@@ -223,8 +223,8 @@ void TestFrame()
     pass.ClearColor = 0xFF102030;
     pass.Name = "scene";
     TestCheck(b->BeginPass(&pass) == CK_OK, "BeginPass");
-    TestCheck(!f.Backend->PassClears.empty() && f.Backend->PassClears.back().Color == 0xFF102030 &&
-                  f.Backend->PassClears.back().Rect.right == 64,
+    TestCheck(!f.Backend->PassClears.IsEmpty() && f.Backend->PassClears.Back().Color == 0xFF102030 &&
+                  f.Backend->PassClears.Back().Rect.right == 64,
               "the pass clear reaches the backend");
 
     CKFFPipelineState state;
@@ -257,7 +257,7 @@ void TestFrame()
     TestCheck(constants.Set(27, block, sizeof(block)) == CK_OK, "push arbitrary logical byte slot");
     draw.Marker = "first";
     TestCheck(b->Draw(&draw) == CK_OK, "Draw");
-    TestCheck(f.Backend->Log.Draws.size() == 1 && f.Backend->Log.Draws[0].Program == program &&
+    TestCheck(f.Backend->Log.Draws.Size() == 1 && f.Backend->Log.Draws[0].Program == program &&
                   f.Backend->Log.Draws[0].Marker == "first",
               "the draw reaches the backend with its program and marker");
     TestCheck(f.Backend->Log.LastState.Lo == state.State.Lo, "the pipeline state reaches the backend");
@@ -268,8 +268,8 @@ void TestFrame()
                   f.Backend->Log.LastTextureUniform == f.Backend->GetSamplerUniformForTests(2),
               "bound textures are set on their slot through the slot's sampler uniform");
     const CKDWORD dataUniform = f.Backend->GetBlockUniformForTests(27);
-    TestCheck(f.Backend->Log.FloatUniforms.count(dataUniform) == 1 &&
-                  f.Backend->Log.FloatUniforms[dataUniform].size() == 8,
+    TestCheck(f.Backend->Log.FloatUniforms.Contains(dataUniform) == 1 &&
+                  f.Backend->Log.FloatUniforms[dataUniform].Size() == 8,
               "The draw packet carries bytes through the declared logical slot");
 
     // Pass 2 follows pass 1 (passes are sequential); the caller explicitly reuses the packet.
@@ -279,7 +279,7 @@ void TestFrame()
     bindings[2] = CKFFTextureSlot();
     draw.Marker = nullptr;
     TestCheck(b->Draw(&draw) == CK_OK, "second Draw");
-    TestCheck(f.Backend->Log.Draws.size() == 2 && f.Backend->Log.Draws[1].Pass > f.Backend->Log.Draws[0].Pass,
+    TestCheck(f.Backend->Log.Draws.Size() == 2 && f.Backend->Log.Draws[1].Pass > f.Backend->Log.Draws[0].Pass,
               "the second draw lands on a later pass");
     TestCheck(f.Backend->Log.TextureBindCount == 1, "an unbound slot is not set again");
     TestCheck(f.Backend->Log.LastState.Lo == state.State.Lo, "the packet carries pipeline state across passes");
@@ -300,12 +300,12 @@ void TestFrame()
                   b->GetLastSubmitId() != 0 &&
                   b->GetCompletedSubmitId() == b->GetLastSubmitId(),
               "Present");
-    TestCheck(f.Backend->Frames.size() == 1 && f.Backend->Frames[0] == CKRST_PRESENT_IMMEDIATE, "Present(IMMEDIATE) recorded");
+    TestCheck(f.Backend->Frames.Size() == 1 && f.Backend->Frames[0] == CKRST_PRESENT_IMMEDIATE, "Present(IMMEDIATE) recorded");
     const CKRecordingStats &stats = b->GetStats();
     TestCheck(stats.Frames == 1 && stats.Passes == 2 && stats.Draws == 2 && stats.Blits == 2, "stats of the frame");
     TestCheck(b->IsIdle(), "idle after Present");
     TestCheck(b->Submit(CKRST_PRESENT_UNCHANGED, FALSE, &frame) == CK_OK &&
-                  f.Backend->Frames.back() == CKRST_PRESENT_UNCHANGED,
+                  f.Backend->Frames.Back() == CKRST_PRESENT_UNCHANGED,
               "resource submission retains the presentation sync mode");
     TestCheck(b->GetStats().Passes == 0 && b->GetStats().Draws == 0, "an empty frame has no passes");
 

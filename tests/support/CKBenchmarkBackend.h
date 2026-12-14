@@ -1,9 +1,8 @@
 #ifndef CKRE_CK_BENCHMARK_BACKEND_H
 #define CKRE_CK_BENCHMARK_BACKEND_H
 
+#include "XBuffer.h"
 #include "CKRecordingRasterizer.h"
-
-#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -41,8 +40,8 @@ private:
     static uint64_t SampleBytes(uint64_t hash, const void *data, size_t size);
     uint64_t HashDraw(uint64_t hash, const CKDrawCommand &draw);
 
-    std::array<CKBYTE, ScratchCapacity> m_VertexScratch{};
-    std::array<CKBYTE, ScratchCapacity> m_IndexScratch{};
+    XFixedArray<CKBYTE, ScratchCapacity> m_VertexScratch{};
+    XFixedArray<CKBYTE, ScratchCapacity> m_IndexScratch{};
     CKDWORD m_NextTransientToken = 1;
     uint64_t m_Checksum = 1469598103934665603ull;
     uint64_t m_DrawCount = 0;
@@ -50,7 +49,7 @@ private:
     uint64_t m_PassCount = 0;
     uint64_t m_SubmitCount = 0;
     uint64_t m_PresentCount = 0;
-    std::array<CKQWORD, CKFF_CONSTANT_SLOT_COUNT>
+    XFixedArray<CKQWORD, CKFF_CONSTANT_SLOT_COUNT>
         m_LastConstantChanges{};
 };
 

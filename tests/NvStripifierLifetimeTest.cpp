@@ -1,10 +1,9 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include <gtest/gtest.h>
-#include <array>
-#include <map>
-#include <set>
-#include <vector>
-#include <type_traits>
 
+
+#include <type_traits>
 #include "NvStripifier.h"
 
 static_assert(!std::is_copy_constructible<NvStripifier>::value,
@@ -14,8 +13,8 @@ static_assert(!std::is_copy_assignable<NvStripifier>::value,
 
 namespace {
 
-typedef std::array<int, 3> Triangle;
-typedef std::map<Triangle, int> Triangles;
+typedef XFixedArray<int, 3> Triangle;
+typedef XSortedMap<Triangle, int> Triangles;
 
 Triangle CyclicTriangle(int a, int b, int c) {
     Triangle result = {{a, b, c}};
@@ -56,8 +55,8 @@ void SetIndices(XArray<CKWORD> &target, const CKWORD *values, int count) {
     for (int i = 0; i < count; ++i) target.PushBack(values[i]);
 }
 
-std::vector<CKWORD> Snapshot(const XArray<CKWORD> &input) {
-    return std::vector<CKWORD>(input.Begin(), input.End());
+XBuffer<CKWORD> Snapshot(const XArray<CKWORD> &input) {
+    return XBuffer<CKWORD>(input.Begin(), input.End());
 }
 
 struct OwnedStrips {
@@ -67,16 +66,16 @@ struct OwnedStrips {
 
 ::testing::AssertionResult LiveFacePartition(const XArray<NvStripInfo *> &strips,
                                             const Triangles &expected) {
-    std::set<const NvStripInfo *> uniqueStrips;
-    std::set<const NvFaceInfo *> faces;
+    XSortedSet<const NvStripInfo *> uniqueStrips;
+    XSortedSet<const NvFaceInfo *> faces;
     Triangles actual;
     for (int i = 0; i < strips.Size(); ++i) {
         const NvStripInfo *strip = strips[i];
-        if (!strip || !uniqueStrips.insert(strip).second || strip->Faces.Size() == 0)
+        if (!strip || !uniqueStrips.Insert(strip) || strip->Faces.Size() == 0)
             return ::testing::AssertionFailure() << "Invalid or repeated output strip owner";
         for (int j = 0; j < strip->Faces.Size(); ++j) {
             const NvFaceInfo *face = strip->Faces[j];
-            if (!face || !faces.insert(face).second)
+            if (!face || !faces.Insert(face))
                 return ::testing::AssertionFailure() << "A face is not uniquely partitioned";
             ++actual[CyclicTriangle(face->V[0], face->V[1], face->V[2])];
         }
@@ -85,7 +84,7 @@ struct OwnedStrips {
         return ::testing::AssertionFailure() << "Returned face values differ from the input topology";
     for (int i = 0; i < strips.Size(); ++i) {
         const NvStripInfo *strip = strips[i];
-        if (strip->StartFace && faces.find(strip->StartFace) == faces.end())
+        if (strip->StartFace && faces.Find(strip->StartFace) == faces.end())
             return ::testing::AssertionFailure() << "StartFace is outside the live face set";
         for (int j = 0; j < strip->Faces.Size(); ++j) {
             const NvFaceInfo *face = strip->Faces[j];
@@ -93,7 +92,7 @@ struct OwnedStrips {
                 const NvFaceInfo *neighbor = face->Neighbor[edge];
                 if (!neighbor) continue;
                 // Establish live ownership before dereferencing any borrowed neighbor.
-                if (faces.find(neighbor) == faces.end())
+                if (faces.Find(neighbor) == faces.end())
                     return ::testing::AssertionFailure() << "Neighbor is outside the live face set";
                 int shared = 0;
                 for (int corner = 0; corner < 3; ++corner)
@@ -175,21 +174,21 @@ TEST(NvStripifierLifetimeTest, RepeatedEmissionPreservesOwnersAndStreamsSurviveD
     OwnedStrips strips;
     producer.Stripify(source, 64, 16, 6, strips.Values);
     ASSERT_TRUE(LiveFacePartition(strips.Values, expected));
-    std::vector<const NvStripInfo *> owners;
-    for (int i = 0; i < strips.Values.Size(); ++i) owners.push_back(strips.Values[i]);
+    XBuffer<const NvStripInfo *> owners;
+    for (int i = 0; i < strips.Values.Size(); ++i) owners.PushBack(strips.Values[i]);
     CKDWORD count = 999;
     stream.PushBack(88);
     NvStripifier::CreateStrips(strips.Values, stream, false, count);
     EXPECT_EQ(2u, count);
     ASSERT_EQ(expected, StreamTriangles(stream, true));
-    const std::vector<CKWORD> firstStream = Snapshot(stream);
+    const XBuffer<CKWORD> firstStream = Snapshot(stream);
     CKDWORD joinedCount = 0;
     NvStripifier::CreateStrips(strips.Values, joined, true, joinedCount);
     EXPECT_EQ(1u, joinedCount);
     EXPECT_EQ(expected, StreamTriangles(joined, false));
     NvStripifier::CreateStrips(strips.Values, stream, false, count);
     EXPECT_EQ(firstStream, Snapshot(stream));
-    ASSERT_EQ(owners.size(), static_cast<std::size_t>(strips.Values.Size()));
+    ASSERT_EQ(owners.Size(), static_cast<std::size_t>(strips.Values.Size()));
     for (int i = 0; i < strips.Values.Size(); ++i) EXPECT_EQ(owners[i], strips.Values[i]);
     ASSERT_TRUE(LiveFacePartition(strips.Values, expected));
     NvStripifier::DestroyStrips(strips.Values);
@@ -209,7 +208,7 @@ TEST(NvStripifierLifetimeTest, ExplicitDestroyAllowsProducerReuseWithoutRetainin
     producer.Stripify(source, 0, 16, 3, strips.Values);
     CKDWORD count = 0;
     NvStripifier::CreateStrips(strips.Values, stream, true, count);
-    const std::vector<CKWORD> priorStream = Snapshot(stream);
+    const XBuffer<CKWORD> priorStream = Snapshot(stream);
     NvStripifier::DestroyStrips(strips.Values);
     SetIndices(source, nextFaces, 6);
     producer.Stripify(source, 64, 16, 23, strips.Values);

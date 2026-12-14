@@ -1,13 +1,12 @@
+#include "XBuffer.h"
 #include <gtest/gtest.h>
 #include "VertexCache.h"
-
 #include <algorithm>
-#include <deque>
 
 namespace {
 // Independent chronological model: oldest slot is at the deque front. The
 // production cache stores newest first and shifts its raw array instead.
-void CheckMembership(const VertexCache &cache, const std::deque<int> &chronological) {
+void CheckMembership(const VertexCache &cache, const XBuffer<int> &chronological) {
     for (int label = -1; label <= 9; ++label) {
         SCOPED_TRACE(label);
         const bool expected = std::find(chronological.begin(), chronological.end(), label) != chronological.end();
@@ -15,10 +14,10 @@ void CheckMembership(const VertexCache &cache, const std::deque<int> &chronologi
     }
 }
 
-int AppendChronologically(std::deque<int> &chronological, int label) {
-    const int evicted = chronological.front();
-    chronological.pop_front();
-    chronological.push_back(label);
+int AppendChronologically(XBuffer<int> &chronological, int label) {
+    const int evicted = chronological.Front();
+    chronological.PopFront();
+    chronological.PushBack(label);
     return evicted;
 }
 
@@ -83,7 +82,7 @@ TEST(VertexCacheBehaviorTest, RepeatedInsertionStreamsAgreeWithAnIndependentChro
         SCOPED_TRACE(capacityIndex);
         const int capacity = capacities[capacityIndex];
         VertexCache cache(capacity);
-        std::deque<int> chronological(static_cast<std::size_t>(capacity), -1);
+        XBuffer<int> chronological(static_cast<std::size_t>(capacity), -1);
         CheckMembership(cache, chronological);
         for (int step = 0; step < 32; ++step) {
             SCOPED_TRACE(step);
@@ -99,7 +98,7 @@ TEST(VertexCacheBehaviorTest, RepeatedInsertionStreamsAgreeWithAnIndependentChro
 
 TEST(VertexCacheBehaviorTest, MissOnlyPublicAccessSequenceKeepsHitsStationaryAndAddsOnlyMissingFaceLabels) {
     VertexCache cache(3);
-    std::deque<int> chronological(3, -1);
+    XBuffer<int> chronological(3, -1);
     const int faces[][3] = {{0, 1, 2}, {0, 1, 2}, {0, 3, 4}, {2, 2, 5}, {4, 5, 6}};
     const int expectedMisses[] = {3, 0, 2, 1, 1};
     for (int face = 0; face < 5; ++face) {

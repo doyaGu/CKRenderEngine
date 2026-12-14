@@ -1,3 +1,4 @@
+#include "XText.h"
 #include "../src/CKRenderContextDiagnostics.h"
 #include <memory>
 #include <fstream>
@@ -17,7 +18,6 @@
 #include "../src/CKRasterizer/CKRasterizerLib/CKRenderSettings.h"
 #include <cstdio>
 #include <cstdint>
-#include <string>
 
 #if !CKRE_ENABLE_DEBUG_LOGGER || !CKRE_ENABLE_FRAME_DIAGNOSTICS
 #error RenderContextLoggingTest requires the actual enabled Context and logger variant
@@ -41,10 +41,10 @@ public:
     }
 };
 
-size_t Occurrences(const std::string &text, const char *needle) {
+size_t Occurrences(const XText &text, const char *needle) {
     size_t count = 0, offset = 0;
     const size_t length = std::char_traits<char>::length(needle);
-    while ((offset = text.find(needle, offset)) != std::string::npos) {
+    while ((offset = text.Find(needle, offset)) != XText::NPos) {
         ++count;
         offset += length;
     }
@@ -107,15 +107,15 @@ protected:
     void Setting(const char *name, bool value) {
         CKRenderSettingsSetOverrideForTests(CKRenderSettingsSection::DebugFrameLog, name, value ? "true" : "false", Manager ? Manager->m_Settings : nullptr);
     }
-    std::string Read() {
+    XText Read() {
         CKDebugLogger::Instance().Flush();
         FILE *file = std::fopen(Path, "r");
-        if (!file) return std::string();
-        std::string text;
+        if (!file) return XText();
+        XText text;
         char bytes[4096];
         size_t count;
         while ((count = std::fread(bytes, 1, sizeof(bytes), file)) != 0)
-            text.append(bytes, count);
+            text.Append(bytes, count);
         std::fclose(file);
         return text;
     }
@@ -123,31 +123,31 @@ protected:
 
 TEST_F(RenderContextLoggingTest, FrameToggleReportsActualClearRenderSchedulingAndRejectedClear) {
     ASSERT_EQ(CK_OK, Device->Clear(CK_RENDER_CLEARBACK));
-    EXPECT_TRUE(Read().empty());
+    EXPECT_TRUE(Read().IsEmpty());
     Setting("Enabled", true);
     ASSERT_EQ(CK_OK, Device->Clear(CK_RENDER_CLEARBACK));
-    const std::string clear = Read();
-    EXPECT_NE(std::string::npos, clear.find("[Clear] enter\n"));
-    EXPECT_NE(std::string::npos, clear.find("[Clear] getting background material\n"));
-    EXPECT_NE(std::string::npos, clear.find("[Clear] rasterizer Clear\n"));
-    EXPECT_NE(std::string::npos, clear.find("[Clear] done\n"));
+    const XText clear = Read();
+    EXPECT_NE(XText::NPos, clear.Find("[Clear] enter\n"));
+    EXPECT_NE(XText::NPos, clear.Find("[Clear] getting background material\n"));
+    EXPECT_NE(XText::NPos, clear.Find("[Clear] rasterizer Clear\n"));
+    EXPECT_NE(XText::NPos, clear.Find("[Clear] done\n"));
     ASSERT_EQ(CK_OK, Device->Render(static_cast<CK_RENDER_FLAGS>(
         CK_RENDER_CLEARBACK | CK_RENDER_SKIPDRAWSCENE | CK_RENDER_DOBACKTOFRONT)));
-    const std::string render = Read().substr(clear.size());
-    EXPECT_NE(std::string::npos, render.find("[Render] about to Clear\n"));
-    EXPECT_NE(std::string::npos, render.find("[Render] about to DrawScene\n"));
-    EXPECT_NE(std::string::npos, render.find("[DrawScene] enter\n"));
-    EXPECT_NE(std::string::npos, render.find("[Render] DrawScene done\n"));
+    const XText render = Read().Substring(clear.Size());
+    EXPECT_NE(XText::NPos, render.Find("[Render] about to Clear\n"));
+    EXPECT_NE(XText::NPos, render.Find("[Render] about to DrawScene\n"));
+    EXPECT_NE(XText::NPos, render.Find("[DrawScene] enter\n"));
+    EXPECT_NE(XText::NPos, render.Find("[Render] DrawScene done\n"));
     EXPECT_EQ(1, ObservedRasterizer.PresentCount);
-    const size_t successfulLength = Read().size();
+    const size_t successfulLength = Read().Size();
     ObservedRasterizer.ClearAccepted = FALSE;
     EXPECT_EQ(CKERR_INVALIDOPERATION, Device->Clear(CK_RENDER_CLEARBACK));
-    const std::string rejected = Read().substr(successfulLength);
-    EXPECT_NE(std::string::npos, rejected.find("[Clear] rasterizer Clear\n"));
-    EXPECT_EQ(std::string::npos, rejected.find("[Clear] done\n"));
+    const XText rejected = Read().Substring(successfulLength);
+    EXPECT_NE(XText::NPos, rejected.Find("[Clear] rasterizer Clear\n"));
+    EXPECT_EQ(XText::NPos, rejected.Find("[Clear] done\n"));
     Setting("Enabled", false);
     ObservedRasterizer.ClearAccepted = TRUE;
-    const std::string beforeDisabled = Read();
+    const XText beforeDisabled = Read();
     ASSERT_EQ(CK_OK, Device->Clear(CK_RENDER_CLEARBACK));
     EXPECT_EQ(beforeDisabled, Read());
     EXPECT_EQ(5, ObservedRasterizer.Clears);
@@ -158,20 +158,20 @@ TEST_F(RenderContextLoggingTest, PresentDiagnosticsReportActualPolicyFlagsAndSto
     time->SetFrameRateLimit(30);
     time->ChangeLimitOptions(CK_FRAMERATE_LIMIT);
     ASSERT_EQ(CK_OK, Device->BackToFront(CK_RENDER_DOBACKTOFRONT));
-    EXPECT_TRUE(Read().empty());
+    EXPECT_TRUE(Read().IsEmpty());
     Setting("PresentSync", true);
     ASSERT_EQ(CK_OK, Device->BackToFront(CK_RENDER_DOBACKTOFRONT));
     EXPECT_FALSE(ObservedRasterizer.LastVSync);
-    std::string text = Read();
-    EXPECT_NE(std::string::npos, text.find("frameRateMode=0x40 frameRateLimit=30.000"));
-    EXPECT_NE(std::string::npos, text.find("waitVbl=0"));
-    EXPECT_NE(std::string::npos, text.find("[PresentSync] BackToFront "));
+    XText text = Read();
+    EXPECT_NE(XText::NPos, text.Find("frameRateMode=0x40 frameRateLimit=30.000"));
+    EXPECT_NE(XText::NPos, text.Find("waitVbl=0"));
+    EXPECT_NE(XText::NPos, text.Find("[PresentSync] BackToFront "));
     time->ChangeLimitOptions(CK_FRAMERATE_SYNC);
     ASSERT_EQ(CK_OK, Device->BackToFront(CK_RENDER_DOBACKTOFRONT));
     EXPECT_TRUE(ObservedRasterizer.LastVSync);
-    text = Read().substr(text.size());
-    EXPECT_NE(std::string::npos, text.find("frameRateMode=0x10 frameRateLimit=30.000"));
-    EXPECT_NE(std::string::npos, text.find("waitVbl=1"));
+    text = Read().Substring(text.Size());
+    EXPECT_NE(XText::NPos, text.Find("frameRateMode=0x10 frameRateLimit=30.000"));
+    EXPECT_NE(XText::NPos, text.Find("waitVbl=1"));
     time->ChangeLimitOptions(CK_FRAMERATE_FREE);
     for (int i = 0; i < 73; ++i)
         ASSERT_EQ(CK_OK, Device->BackToFront(static_cast<CK_RENDER_FLAGS>(CK_RENDER_DOBACKTOFRONT | CK_RENDER_WAITVBL)));
@@ -192,18 +192,18 @@ TEST_F(RenderContextLoggingTest, CameraDiagnosticsUseRealCameraFieldsAndStopAtSi
     camera->SetFov(.75f); camera->SetFrontPlane(2.5f); camera->SetBackPlane(250);
     camera->SetAspectRatio(16, 9); camera->SetPosition3f(3, 5, 7);
     Device->AttachViewpointToCamera(reinterpret_cast<CKCamera *>(camera));
-    EXPECT_TRUE(Read().empty());
+    EXPECT_TRUE(Read().IsEmpty());
     Setting("CameraAttach", true);
     for (int i = 0; i < 20; ++i)
         Device->AttachViewpointToCamera(reinterpret_cast<CKCamera *>(camera));
-    const std::string text = Read();
+    const XText text = Read();
     EXPECT_EQ(16u, Occurrences(text, "AttachViewpointToCamera #"));
-    EXPECT_NE(std::string::npos, text.find("AttachViewpointToCamera #0:"));
-    EXPECT_NE(std::string::npos, text.find("AttachViewpointToCamera #15:"));
-    EXPECT_EQ(std::string::npos, text.find("AttachViewpointToCamera #16:"));
-    EXPECT_NE(std::string::npos, text.find("name=logging camera"));
-    EXPECT_NE(std::string::npos, text.find("fov=0.750 near=2.500 far=250.000 aspect=16:9"));
-    EXPECT_NE(std::string::npos, text.find("pos=(3.000 5.000 7.000)"));
+    EXPECT_NE(XText::NPos, text.Find("AttachViewpointToCamera #0:"));
+    EXPECT_NE(XText::NPos, text.Find("AttachViewpointToCamera #15:"));
+    EXPECT_EQ(XText::NPos, text.Find("AttachViewpointToCamera #16:"));
+    EXPECT_NE(XText::NPos, text.Find("name=logging camera"));
+    EXPECT_NE(XText::NPos, text.Find("fov=0.750 near=2.500 far=250.000 aspect=16:9"));
+    EXPECT_NE(XText::NPos, text.Find("pos=(3.000 5.000 7.000)"));
     EXPECT_EQ(reinterpret_cast<CKCamera *>(camera), Device->GetAttachedCamera());
     EXPECT_FLOAT_EQ(7, Device->GetViewpoint()->GetWorldMatrix()[3][2]);
     Device->AttachViewpointToCamera(nullptr);
@@ -214,11 +214,11 @@ TEST_F(RenderContextLoggingTest, ContextLoggerOutputGateSuppressesEnabledContext
     Setting("Enabled", true);
     CKDebugLogger::Instance().EnableOutput(false);
     ASSERT_EQ(CK_OK, Device->Clear(CK_RENDER_CLEARBACK));
-    EXPECT_TRUE(Read().empty());
+    EXPECT_TRUE(Read().IsEmpty());
     EXPECT_EQ(1, ObservedRasterizer.Clears);
     CKDebugLogger::Instance().EnableOutput(true);
     ASSERT_EQ(CK_OK, Device->Clear(CK_RENDER_CLEARBACK));
-    EXPECT_NE(std::string::npos, Read().find("[Clear] done\n"));
+    EXPECT_NE(XText::NPos, Read().Find("[Clear] done\n"));
     EXPECT_EQ(2, ObservedRasterizer.Clears);
 }
 
@@ -228,22 +228,22 @@ TEST_F(RenderContextLoggingTest, EngineEntriesSelectTheirOwnContextAndRestoreThe
         CKContext *Context = nullptr;
         RCKRenderContext *Device = nullptr;
         LoggingObserver Observer;
-        std::string Path;
+        XText Path;
         ~OtherContext() {
             if (Device) { Device->m_RasterizerContext = nullptr; delete Device; }
             if (Context) CKCloseContext(Context);
-            std::remove(Path.c_str());
+            std::remove(Path.CStr());
         }
     } other;
-    other.Path = std::string(Path) + ".other";
-    std::remove(other.Path.c_str());
+    other.Path = XText(Path) + ".other";
+    std::remove(other.Path.CStr());
     ASSERT_EQ(CK_OK, CKCreateContext(&other.Context, nullptr, 0, 0));
     auto *manager = new RCKRenderManager(other.Context);
     CKRenderSettingsSetOverrideForTests(CKRenderSettingsSection::DebugFrameLog, "Enabled", "true", manager->m_Settings);
     {
         CKRenderDiagnosticScope scope(manager->m_Diagnostics->Handle());
         CKDebugLogger::Instance().EnableDebuggerOutput(false);
-        CKDebugLogger::Instance().SetLogFilePath(other.Path.c_str());
+        CKDebugLogger::Instance().SetLogFilePath(other.Path.CStr());
         CKDebugLogger::Instance().EnableOutput(true);
     }
     other.Device = new RCKRenderContext(other.Context);
@@ -255,11 +255,11 @@ TEST_F(RenderContextLoggingTest, EngineEntriesSelectTheirOwnContextAndRestoreThe
     other.Device->BeginFrameErrorTracking();
     ASSERT_EQ(CK_OK, other.Device->Clear(CK_RENDER_CLEARBACK));
     EXPECT_EQ(Manager->m_Diagnostics->Handle(), CKRenderCurrentDiagnostics());
-    EXPECT_TRUE(Read().empty());
+    EXPECT_TRUE(Read().IsEmpty());
     ASSERT_EQ(CK_OK, Device->Clear(CK_RENDER_CLEARBACK));
     EXPECT_EQ(1u, Occurrences(Read(), "[Clear] enter\n"));
-    std::ifstream stream(other.Path);
-    const std::string text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+    std::ifstream stream(other.Path.CStr());
+    const XText text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
     EXPECT_EQ(1u, Occurrences(text, "[Clear] enter\n"));
     CKRenderDiagnosticsSnapshot a = {}, b = {};
     EXPECT_EQ(CK_OK, CKGetRenderDiagnostics(Context, &a, sizeof(a)));

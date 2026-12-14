@@ -1,23 +1,23 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include <gtest/gtest.h>
-#include <map>
-#include <set>
-#include <vector>
+
 #include "CKRenderEngineTypes.h"
 
 namespace {
 
 struct OwnedHeap {
     PMEdgeCollapseData Data;
-    std::vector<PMVertexEx *> Created;
-    std::map<int, float> Active;
+    XBuffer<PMVertexEx *> Created;
+    XSortedMap<int, float> Active;
 
     PMVertexEx *Add(float cost) {
-        const int label = static_cast<int>(Created.size());
+        const int label = static_cast<int>(Created.Size());
         PMVertexEx *vertex = new PMVertexEx(VxVector(float(label), 0.0f, 0.0f), label);
         vertex->collapseCost = cost;
         vertex->arrayIndex = Data.vertices.Size();
         Data.vertices.PushBack(vertex);
-        Created.push_back(vertex);
+        Created.PushBack(vertex);
         Active[label] = cost;
         Data.AddToHeap(vertex);
         return vertex;
@@ -30,7 +30,7 @@ struct OwnedHeap {
     }
 
     float Minimum() const {
-        std::map<int, float>::const_iterator it = Active.begin();
+        XSortedMap<int, float>::ConstIterator it = Active.begin();
         float result = it->second;
         for (; it != Active.end(); ++it) {
             if (it->second < result)
@@ -43,15 +43,15 @@ struct OwnedHeap {
 // The oracle is a linear minimum over a separate label/cost map. It neither
 // repeats the production heap algorithm nor requires a particular tie order.
 void ExpectConsistent(const OwnedHeap &owner) {
-    std::set<const PMVertexEx *> owned;
+    XSortedSet<const PMVertexEx *> owned;
     for (int i = 0; i < owner.Data.vertices.Size(); ++i) {
         const PMVertexEx *vertex = owner.Data.vertices[i];
         ASSERT_NE(nullptr, vertex);
         EXPECT_EQ(i, vertex->arrayIndex);
-        EXPECT_TRUE(owned.insert(vertex).second);
+        EXPECT_TRUE(owned.Insert(vertex));
     }
 
-    std::set<int> seen;
+    XSortedSet<int> seen;
     for (int i = 0; i < owner.Data.heap.Size(); ++i) {
         const PMVertexEx *vertex = owner.Data.heap[i];
         if (!vertex) {
@@ -62,21 +62,21 @@ void ExpectConsistent(const OwnedHeap &owner) {
             if (right < owner.Data.heap.Size()) EXPECT_EQ(nullptr, owner.Data.heap[right]);
             continue;
         }
-        ASSERT_EQ(1u, owned.count(vertex));
+        ASSERT_EQ(1u, owned.Contains(vertex));
         EXPECT_EQ(i, vertex->heapIndex);
-        ASSERT_EQ(1u, owner.Active.count(vertex->originalIndex));
-        EXPECT_FLOAT_EQ(owner.Active.find(vertex->originalIndex)->second, vertex->collapseCost);
-        EXPECT_TRUE(seen.insert(vertex->originalIndex).second);
+        ASSERT_EQ(1u, owner.Active.Contains(vertex->originalIndex));
+        EXPECT_FLOAT_EQ(owner.Active.Find(vertex->originalIndex)->second, vertex->collapseCost);
+        EXPECT_TRUE(seen.Insert(vertex->originalIndex));
         if (i > 0) {
             const PMVertexEx *parent = owner.Data.heap[(i - 1) / 2];
             ASSERT_NE(nullptr, parent);
             EXPECT_LE(parent->collapseCost, vertex->collapseCost);
         }
     }
-    EXPECT_EQ(owner.Active.size(), seen.size());
+    EXPECT_EQ(owner.Active.Size(), seen.Size());
     for (int i = 0; i < owner.Data.vertices.Size(); ++i) {
         const PMVertexEx *vertex = owner.Data.vertices[i];
-        if (owner.Active.count(vertex->originalIndex)) {
+        if (owner.Active.Contains(vertex->originalIndex)) {
             ASSERT_GE(vertex->heapIndex, 0);
             ASSERT_LT(vertex->heapIndex, owner.Data.heap.Size());
             EXPECT_EQ(vertex, owner.Data.heap[vertex->heapIndex]);
@@ -87,14 +87,14 @@ void ExpectConsistent(const OwnedHeap &owner) {
 }
 
 void DrainAgainstOracle(OwnedHeap &owner) {
-    while (!owner.Active.empty()) {
+    while (!owner.Active.IsEmpty()) {
         const float expected = owner.Minimum();
         PMVertexEx *vertex = owner.Data.PopMinFromHeap();
         ASSERT_NE(nullptr, vertex);
-        ASSERT_EQ(1u, owner.Active.count(vertex->originalIndex));
+        ASSERT_EQ(1u, owner.Active.Contains(vertex->originalIndex));
         EXPECT_FLOAT_EQ(expected, vertex->collapseCost);
         EXPECT_EQ(-1, vertex->heapIndex);
-        owner.Active.erase(vertex->originalIndex);
+        owner.Active.Erase(vertex->originalIndex);
         ExpectConsistent(owner);
     }
     EXPECT_EQ(nullptr, owner.Data.PopMinFromHeap());
@@ -133,7 +133,7 @@ TEST(ProgressiveMeshHeapTest, EmptyAndSingleEntryExposeCostsAndBorrowedPopWithou
     EXPECT_FLOAT_EQ(3.5f, owner.Data.GetCost(0));
     EXPECT_FLOAT_EQ(missing, owner.Data.GetCost(1));
     ASSERT_EQ(vertex, owner.Data.PopMinFromHeap());
-    owner.Active.clear();
+    owner.Active.Clear();
     EXPECT_EQ(1, owner.Data.vertices.Size());
     EXPECT_EQ(1, owner.Data.heap.Size());
     EXPECT_EQ(nullptr, owner.Data.heap[0]);
@@ -188,7 +188,7 @@ TEST(ProgressiveMeshHeapTest, RemovingLegalInternalPositionsRepairsTowardThePare
         PMVertexEx *replacement = owner.Created[6];
         ASSERT_EQ(3, removed->heapIndex);
         owner.Data.RemoveFromHeap(removed);
-        owner.Active.erase(removed->originalIndex);
+        owner.Active.Erase(removed->originalIndex);
         EXPECT_EQ(-1, removed->heapIndex);
         EXPECT_EQ(1, replacement->heapIndex); // 4 must move above its old parent 10.
         EXPECT_EQ(7, owner.Data.vertices.Size());
@@ -200,7 +200,7 @@ TEST(ProgressiveMeshHeapTest, RemovingLegalInternalPositionsRepairsTowardThePare
         for (float cost : costs) owner.Add(cost);
         PMVertexEx *removed = owner.Data.heap[0];
         owner.Data.RemoveFromHeap(removed);
-        owner.Active.erase(removed->originalIndex);
+        owner.Active.Erase(removed->originalIndex);
         EXPECT_EQ(-1, removed->heapIndex);
         ASSERT_NE(nullptr, owner.Data.heap[0]);
         EXPECT_FLOAT_EQ(2.0f, owner.Data.heap[0]->collapseCost);
@@ -216,10 +216,10 @@ TEST(ProgressiveMeshHeapTest, ExtractedHolesAllowRemovalReinsertionAndLargerFini
         for (float cost : costs) owner.Add(cost);
         PMVertexEx *popped = owner.Data.PopMinFromHeap();
         ASSERT_NE(nullptr, popped);
-        owner.Active.erase(popped->originalIndex);
+        owner.Active.Erase(popped->originalIndex);
         PMVertexEx *removed = owner.Created[1];
         owner.Data.RemoveFromHeap(removed);
-        owner.Active.erase(removed->originalIndex);
+        owner.Active.Erase(removed->originalIndex);
         ExpectConsistent(owner);
         popped->collapseCost = -1.0f;
         owner.Active[popped->originalIndex] = -1.0f;
@@ -235,17 +235,17 @@ TEST(ProgressiveMeshHeapTest, ExtractedHolesAllowRemovalReinsertionAndLargerFini
         PMVertexEx *first = owner.Add(2.0e13f);
         PMVertexEx *second = owner.Add(3.0e13f);
         ASSERT_EQ(first, owner.Data.PopMinFromHeap());
-        owner.Active.erase(first->originalIndex);
+        owner.Active.Erase(first->originalIndex);
         // GetCost's finite sentinel is an interface detail, not an upper
         // bound on real priorities. A null hole must not hide the live child.
         ASSERT_EQ(second, owner.Data.PopMinFromHeap());
-        owner.Active.erase(second->originalIndex);
+        owner.Active.Erase(second->originalIndex);
         ExpectConsistent(owner);
         second->collapseCost = 4.0e13f;
         owner.Active[second->originalIndex] = second->collapseCost;
         owner.Data.AddToHeap(second);
         ASSERT_EQ(second, owner.Data.PopMinFromHeap());
-        owner.Active.clear();
+        owner.Active.Clear();
         ExpectConsistent(owner);
     }
 }
@@ -254,7 +254,7 @@ TEST(ProgressiveMeshHeapTest, RemovingPoppedVerticesCompactsOwnedStorageWithoutD
     OwnedHeap owner;
     const float costs[] = {5, 1, 4, 2, 3};
     for (float cost : costs) owner.Add(cost);
-    while (!owner.Active.empty()) {
+    while (!owner.Active.IsEmpty()) {
         const float expected = owner.Minimum();
         PMVertexEx *vertex = owner.Data.PopMinFromHeap();
         ASSERT_NE(nullptr, vertex);
@@ -262,7 +262,7 @@ TEST(ProgressiveMeshHeapTest, RemovingPoppedVerticesCompactsOwnedStorageWithoutD
         const int label = vertex->originalIndex;
         const int formerSlot = vertex->arrayIndex;
         PMVertexEx *last = owner.Data.vertices[owner.Data.vertices.Size() - 1];
-        owner.Active.erase(label);
+        owner.Active.Erase(label);
         owner.Data.RemoveVertex(vertex);
         owner.Created[label] = nullptr;
         if (formerSlot < owner.Data.vertices.Size()) {
@@ -331,7 +331,7 @@ TEST(ProgressiveMeshHeapTest, IndependentOwnersAndRealDestructorLeaveBorrowedVer
     EXPECT_EQ(0, b.neighbors.Size());
     EXPECT_EQ(0, c.neighbors.Size());
     ASSERT_EQ(surviving, survivor.Data.PopMinFromHeap());
-    survivor.Active.clear();
+    survivor.Active.Clear();
     EXPECT_EQ(0, surviving->originalIndex);
     ExpectConsistent(survivor);
 }

@@ -1,8 +1,8 @@
 // FFPRecordingContext texture and backbuffer memory transfers.
 
+#include "XBuffer.h"
 #include "FFPRecordingContext.h"
 #include "CKFFImage.h"
-
 #include <string.h>
 
 namespace {
@@ -148,8 +148,8 @@ CKBOOL FFPRecordingContext::CopyToTexture(CKDWORD Texture, const VxRect *Src, co
     const int size = CopyToMemoryBuffer(&srcRect, VXBUFFER_BACKBUFFER, image);
     if (size <= 0)
         return FALSE;
-    std::vector<CKBYTE> pixels((size_t)size);
-    image.Image = pixels.data();
+    XBuffer<CKBYTE> pixels((size_t)size);
+    image.Image = pixels.Data();
     if (CopyToMemoryBuffer(&srcRect, VXBUFFER_BACKBUFFER, image) != size)
         return FALSE;
 
@@ -158,19 +158,19 @@ CKBOOL FFPRecordingContext::CopyToTexture(CKDWORD Texture, const VxRect *Src, co
     if (dstWidth != image.Width || dstHeight != image.Height) {
         // Match the GPU point sampler: map destination pixel centers to
         // source texels, for both enlarging and shrinking rectangles.
-        std::vector<CKBYTE> scaled((size_t)dstWidth * dstHeight * 4);
+        XBuffer<CKBYTE> scaled((size_t)dstWidth * dstHeight * 4);
         for (int y = 0; y < dstHeight; ++y) {
             const int sy = (int)(((int64_t)y * 2 + 1) * image.Height / ((int64_t)dstHeight * 2));
-            const CKDWORD *srcRow = (const CKDWORD *)(pixels.data() + (size_t)sy * image.BytesPerLine);
-            CKDWORD *dstRow = (CKDWORD *)(scaled.data() + (size_t)y * dstWidth * 4);
+            const CKDWORD *srcRow = (const CKDWORD *)(pixels.Data() + (size_t)sy * image.BytesPerLine);
+            CKDWORD *dstRow = (CKDWORD *)(scaled.Data() + (size_t)y * dstWidth * 4);
             for (int x = 0; x < dstWidth; ++x)
                 dstRow[x] = srcRow[(int)(((int64_t)x * 2 + 1) * image.Width / ((int64_t)dstWidth * 2))];
         }
-        pixels.swap(scaled);
+        pixels.Swap(scaled);
         image.Width = dstWidth;
         image.Height = dstHeight;
         image.BytesPerLine = dstWidth * 4;
-        image.Image = pixels.data();
+        image.Image = pixels.Data();
     }
     return LoadTexture(Texture, image, 0, Face, &dstRect);
 }

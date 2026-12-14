@@ -1,7 +1,7 @@
 // FFPRecordingContext synchronous and asynchronous readback.
 
+#include "XBuffer.h"
 #include "FFPRecordingContext.h"
-
 #include <string.h>
 
 namespace {
@@ -27,9 +27,9 @@ CKBOOL FFPRecordingContext::ValidateRect(const CKRECT *Rect, CKDWORD Width, CKDW
 }
 
 CKBOOL FFPRecordingContext::BuildReadbackImage(const PendingReadback &Readback, VxImageDescEx &Desc,
-                                               std::vector<CKBYTE> &Pixels) const
+                                               XBuffer<CKBYTE> &Pixels) const
 {
-    if (!Readback.Success || Readback.Data.empty() || Readback.Width == 0 || Readback.Height == 0)
+    if (!Readback.Success || Readback.Data.IsEmpty() || Readback.Width == 0 || Readback.Height == 0)
         return FALSE;
     VxImageDescEx source;
     VxPixelFormat2ImageDesc(Readback.Format, source);
@@ -38,7 +38,7 @@ CKBOOL FFPRecordingContext::BuildReadbackImage(const PendingReadback &Readback, 
     const CKDWORD sourceBpp = (CKDWORD)source.BitsPerPixel / 8;
     if (Readback.Pitch < (uint64_t)Readback.Width * sourceBpp)
         return FALSE;
-    if ((uint64_t)(Readback.Height - 1) * Readback.Pitch + (uint64_t)Readback.Width * sourceBpp > Readback.Data.size())
+    if ((uint64_t)(Readback.Height - 1) * Readback.Pitch + (uint64_t)Readback.Width * sourceBpp > Readback.Data.Size())
         return FALSE;
 
     int left = 0, top = 0, right = (int)Readback.Width, bottom = (int)Readback.Height;
@@ -54,27 +54,27 @@ CKBOOL FFPRecordingContext::BuildReadbackImage(const PendingReadback &Readback, 
     const int height = bottom - top;
 
     // Cropped, top-down copy in the source format.
-    std::vector<CKBYTE> cropped((size_t)width * height * sourceBpp);
+    XBuffer<CKBYTE> cropped((size_t)width * height * sourceBpp);
     for (int row = 0; row < height; ++row) {
         const CKDWORD logicalRow = (CKDWORD)(top + row);
         const CKDWORD sourceRow = Readback.YFlip ? Readback.Height - 1 - logicalRow : logicalRow;
-        memcpy(cropped.data() + (size_t)row * width * sourceBpp,
-               Readback.Data.data() + (size_t)sourceRow * Readback.Pitch + (size_t)left * sourceBpp,
+        memcpy(cropped.Data() + (size_t)row * width * sourceBpp,
+               Readback.Data.Data() + (size_t)sourceRow * Readback.Pitch + (size_t)left * sourceBpp,
                (size_t)width * sourceBpp);
     }
     source.Width = width;
     source.Height = height;
     source.BytesPerLine = width * (int)sourceBpp;
-    source.Image = cropped.data();
+    source.Image = cropped.Data();
 
     VxPixelFormat2ImageDesc(_32_ARGB8888, Desc);
     Desc.Width = width;
     Desc.Height = height;
     Desc.BytesPerLine = width * 4;
-    Pixels.resize((size_t)width * height * 4);
-    Desc.Image = Pixels.data();
+    Pixels.Resize((size_t)width * height * 4);
+    Desc.Image = Pixels.Data();
     if (SameImageFormat(source, Desc))
-        memcpy(Pixels.data(), cropped.data(), Pixels.size());
+        memcpy(Pixels.Data(), cropped.Data(), Pixels.Size());
     else
         VxDoBlit(source, Desc);
     return TRUE;
@@ -133,7 +133,7 @@ CKBOOL FFPRecordingContext::IssueTextureReadback(PendingReadback &Readback)
         desc.Width == 0 || desc.Height == 0 || desc.Format == UNKNOWN_PF)
         return FALSE;
     if (m_Backend->ReadTexture(readbackTexture, 0, &desc, &Readback.Ticket) != CK_OK) {
-        Readback.Data.clear();
+        Readback.Data.Clear();
         return FALSE;
     }
     Readback.Width = desc.Width;
@@ -241,7 +241,7 @@ CKBOOL FFPRecordingContext::RequestReadback(const CKRECT *Rect, VXBUFFER_TYPE Bu
         }
         m_LastDeviceFrame = frame;
     }
-    m_Readbacks.push_back(readback);
+    m_Readbacks.PushBack(readback);
     return TRUE;
 }
 
@@ -251,7 +251,7 @@ CKBOOL FFPRecordingContext::CompleteReadback(PendingReadback &readback, CKBOOL w
         const CKReadbackState state = m_Backend->PollReadback(readback.Ticket, wait);
         if (state == CKRST_READBACK_READY) {
             const XArray<CKBYTE> &data = readback.Ticket->Data;
-            readback.Data.assign(data.Begin(), data.Begin() + data.Size());
+            readback.Data.Assign(data.Begin(), data.Begin() + data.Size());
             readback.Ticket.reset();
             readback.Success = readback.Done = TRUE;
             return TRUE;
@@ -272,22 +272,22 @@ CKBOOL FFPRecordingContext::CompleteReadback(PendingReadback &readback, CKBOOL w
 
 void FFPRecordingContext::DeliverReadbacks()
 {
-    std::vector<PendingReadback *> ready;
-    for (size_t i = 0; i < m_Readbacks.size();) {
+    XBuffer<PendingReadback *> ready;
+    for (size_t i = 0; i < m_Readbacks.Size();) {
         PendingReadback *pending = m_Readbacks[i];
         if (!pending->Done)
             CompleteReadback(*pending, FALSE);
         if (pending->Done) {
-            ready.push_back(pending);
-            m_Readbacks.erase(m_Readbacks.begin() + (ptrdiff_t)i);
+            ready.PushBack(pending);
+            m_Readbacks.Erase(m_Readbacks.begin() + (ptrdiff_t)i);
         } else {
             ++i;
         }
     }
-    for (size_t i = 0; i < ready.size(); ++i) {
+    for (size_t i = 0; i < ready.Size(); ++i) {
         PendingReadback *readback = ready[i];
         VxImageDescEx image;
-        std::vector<CKBYTE> pixels;
+        XBuffer<CKBYTE> pixels;
         const CKBOOL ok = BuildReadbackImage(*readback, image, pixels);
         readback->Callback(readback->User, readback->HasRect ? &readback->Rect : NULL, readback->Buffer,
                            ok ? &image : NULL, ok);
@@ -297,7 +297,7 @@ void FFPRecordingContext::DeliverReadbacks()
 
 void FFPRecordingContext::CancelReadbacks()
 {
-    for (size_t i = 0; i < m_Readbacks.size(); ++i) {
+    for (size_t i = 0; i < m_Readbacks.Size(); ++i) {
         PendingReadback *pending = m_Readbacks[i];
         if (pending->Done)
             continue;
@@ -346,18 +346,18 @@ int FFPRecordingContext::CopyToMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Bu
         return 0;
 
     VxImageDescEx captured;
-    std::vector<CKBYTE> pixels;
+    XBuffer<CKBYTE> pixels;
     if (!BuildReadbackImage(readback, captured, pixels))
         return 0;
 
     CKBYTE *destination = Image.Image;
     Image = captured;
-    const int size = (int)pixels.size();
+    const int size = (int)pixels.Size();
     if (!destination) {
         Image.Image = NULL;
         return size;
     }
     Image.Image = destination;
-    memcpy(destination, pixels.data(), pixels.size());
+    memcpy(destination, pixels.Data(), pixels.Size());
     return size;
 }

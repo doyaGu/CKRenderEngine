@@ -1,16 +1,14 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include <gtest/gtest.h>
 #include "NvStripifier.h"
-
 #include <algorithm>
-#include <array>
-#include <map>
-#include <set>
+
 #include <utility>
-#include <vector>
 
 namespace {
-typedef std::array<CKWORD, 3> Triangle;
-typedef std::map<Triangle, int> TriangleCounts;
+typedef XFixedArray<CKWORD, 3> Triangle;
+typedef XSortedMap<Triangle, int> TriangleCounts;
 
 Triangle OrientedKey(CKWORD a, CKWORD b, CKWORD c) {
     const Triangle first = {{a, b, c}};
@@ -33,18 +31,18 @@ TriangleCounts TriangleList(const XArray<CKWORD> &indices) {
 
 TriangleCounts GpuStrip(const XArray<CKWORD> &indices, bool joined, CKDWORD &segments) {
     TriangleCounts counts;
-    std::vector<CKWORD> window;
+    XBuffer<CKWORD> window;
     segments = 0;
     for (int i = 0; i < indices.Size(); ++i) {
         const CKWORD value = indices[i];
         if (!joined && value == 0xffff) {
-            window.clear();
+            window.Clear();
             continue;
         }
-        if (window.empty())
+        if (window.IsEmpty())
             ++segments;
-        window.push_back(value);
-        const std::size_t count = window.size();
+        window.PushBack(value);
+        const std::size_t count = window.Size();
         if (count < 3)
             continue;
         CKWORD a = window[count - 3];
@@ -70,14 +68,14 @@ struct OwnedStrips {
 
 void CheckPublicOutput(const XArray<CKWORD> &input, CKWORD vertexCount,
                        int minimum, int cacheSize, OwnedStrips &owned) {
-    std::vector<CKWORD> snapshot;
+    XBuffer<CKWORD> snapshot;
     for (int i = 0; i < input.Size(); ++i)
-        snapshot.push_back(input[i]);
+        snapshot.PushBack(input[i]);
     NvStripifier stripifier;
     stripifier.Stripify(input, minimum, cacheSize, vertexCount, owned.Values);
     const TriangleCounts expected = TriangleList(input);
     TriangleCounts storedFaces;
-    std::set<const NvFaceInfo *> identities;
+    XSortedSet<const NvFaceInfo *> identities;
     for (int s = 0; s < owned.Values.Size(); ++s) {
         const NvStripInfo *strip = owned.Values[s];
         ASSERT_NE(nullptr, strip);
@@ -85,7 +83,7 @@ void CheckPublicOutput(const XArray<CKWORD> &input, CKWORD vertexCount,
         for (int f = 0; f < strip->Faces.Size(); ++f) {
             const NvFaceInfo *face = strip->Faces[f];
             ASSERT_NE(nullptr, face);
-            EXPECT_TRUE(identities.insert(face).second);
+            EXPECT_TRUE(identities.Insert(face));
             EXPECT_GE(face->MarkA, 0);
             EXPECT_EQ(-1, face->Experiment);
             AddTriangle(storedFaces, static_cast<CKWORD>(face->V[0]),
@@ -102,7 +100,7 @@ void CheckPublicOutput(const XArray<CKWORD> &input, CKWORD vertexCount,
         EXPECT_EQ(expected, GpuStrip(stream, join != 0, observed));
         EXPECT_EQ(observed, reported);
     }
-    ASSERT_EQ(static_cast<int>(snapshot.size()), input.Size());
+    ASSERT_EQ(static_cast<int>(snapshot.Size()), input.Size());
     for (int i = 0; i < input.Size(); ++i)
         EXPECT_EQ(snapshot[static_cast<std::size_t>(i)], input[i]);
 }
@@ -112,10 +110,10 @@ void CheckPublicOutput(const XArray<CKWORD> &input, CKWORD vertexCount,
 struct FaceGraph {
     XArray<NvFaceInfo *> Faces;
     XArray<NvEdgeInfo *> Buckets;
-    std::map<std::pair<int, int>, NvEdgeInfo *> Edges;
+    XSortedMap<std::pair<int, int>, NvEdgeInfo *> Edges;
 
     ~FaceGraph() {
-        for (std::map<std::pair<int, int>, NvEdgeInfo *>::iterator it = Edges.begin(); it != Edges.end(); ++it)
+        for (XSortedMap<std::pair<int, int>, NvEdgeInfo *>::Iterator it = Edges.begin(); it != Edges.end(); ++it)
             delete it->second;
         for (int i = 0; i < Faces.Size(); ++i)
             delete Faces[i];
@@ -138,7 +136,7 @@ struct FaceGraph {
                     std::swap(a, b);
                 const std::pair<int, int> key(a, b);
                 NvEdgeInfo *edge = nullptr;
-                if (Edges.find(key) == Edges.end()) {
+                if (Edges.Find(key) == Edges.end()) {
                     edge = new NvEdgeInfo();
                     edge->Vertex0 = a;
                     edge->Vertex1 = b;

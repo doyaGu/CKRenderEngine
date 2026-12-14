@@ -1,3 +1,5 @@
+#include "XText.h"
+#include "XPathText.h"
 #include <gtest/gtest.h>
 #include "CKRenderDiagnosticsContext.h"
 #include "CKRenderContextDiagnostics.h"
@@ -20,27 +22,30 @@ protected:
     std::filesystem::path Directory;
     void SetUp() override {
         Directory = std::filesystem::temp_directory_path() /
-            ("nemo-diagnostics-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            ("nemo-diagnostics-" + XNumberText(std::chrono::steady_clock::now().time_since_epoch().count())).CStr();
         ASSERT_TRUE(std::filesystem::create_directory(Directory));
     }
     void TearDown() override { std::filesystem::remove_all(Directory); }
-    std::string Path(const char *name) { return (Directory / name).string(); }
+    XText Path(const char *name) { return XPathText((Directory / name)); }
     void Configure(CKRenderSettingsState &settings, CKRenderDiagnosticsContext &context,
                    const char *name, int warmup, int samples, int drawLimit = 1, bool explicitPath = true) {
-        const auto ini = Path((std::string(name) + ".ini").c_str());
-        std::ofstream file(ini);
-        file << "<CK2_3D>\n<Debug>\nOutput=1\nLogPath=" << (explicitPath ? (Directory / name).generic_string() : "")
+        const auto ini = Path((XText(name) + ".ini").CStr());
+        std::ofstream file(ini.CStr());
+        XText logPath = explicitPath ? Path(name) : "";
+        for (char &c : logPath)
+            if (c == '\\') c = '/';
+        file << "<CK2_3D>\n<Debug>\nOutput=1\nLogPath=" << logPath
              << "\n<RenderStats>\nEnabled=1\n</RenderStats>\n<FFPLog>\nDrawLimit=" << drawLimit
              << "\n</FFPLog>\n<FrameCostStats>\nEnabled=1\nWarmupFrames=" << warmup
              << "\nSampleFrames=" << samples << "\nOutput=log\n</FrameCostStats>\n</Debug>\n</CK2_3D>\n";
         file.close();
-        ASSERT_TRUE(settings.Load(ini.c_str()));
+        ASSERT_TRUE(settings.Load(ini.CStr()));
         context.Configure(&settings);
         CKRenderDiagnosticScope scope(context.Handle());
         CKDebugLogger::Instance().EnableDebuggerOutput(false);
     }
-    std::string Read(const char *name) {
-        std::ifstream file(Path(name));
+    XText Read(const char *name) {
+        std::ifstream file(Path(name).CStr());
         return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     }
 };
@@ -90,11 +95,11 @@ TEST_F(RenderDiagnosticContextTest, InterleavedScopesKeepLogsCountersAndWarmupIn
     EXPECT_EQ(2u, aSnapshot.DrawPrimitiveCalls);
     EXPECT_EQ(0u, bSnapshot.SampledFrames);
     EXPECT_EQ(0u, bSnapshot.DrawPrimitiveCalls);
-    EXPECT_NE(std::string::npos, Read("a.log").find("alpha"));
-    EXPECT_NE(std::string::npos, Read("a.log").find("from-module"));
-    EXPECT_EQ(std::string::npos, Read("a.log").find("beta"));
-    EXPECT_NE(std::string::npos, Read("b.log").find("beta"));
-    EXPECT_EQ(std::string::npos, Read("b.log").find("alpha"));
+    EXPECT_NE(XText::NPos, Read("a.log").Find("alpha"));
+    EXPECT_NE(XText::NPos, Read("a.log").Find("from-module"));
+    EXPECT_EQ(XText::NPos, Read("a.log").Find("beta"));
+    EXPECT_NE(XText::NPos, Read("b.log").Find("beta"));
+    EXPECT_EQ(XText::NPos, Read("b.log").Find("alpha"));
 }
 
 TEST_F(RenderDiagnosticContextTest, ConcurrentContextsAndOutputGatesDoNotShareState) {
@@ -137,12 +142,12 @@ TEST_F(RenderDiagnosticContextTest, ConcurrentContextsAndOutputGatesDoNotShareSt
         EXPECT_TRUE(snapshot.Completed);
         CK_LOG("Test", "beta-still-enabled");
     }
-    EXPECT_EQ(std::string::npos, Read("a.log").find("thread-beta"));
-    EXPECT_EQ(std::string::npos, Read("b.log").find("thread-alpha"));
-    EXPECT_EQ(std::string::npos, Read("a.log").find("suppressed-alpha"));
-    EXPECT_NE(std::string::npos, Read("b.log").find("beta-still-enabled"));
-    EXPECT_NE(std::string::npos, Read("a.log").find("FrameCostStats.Core"));
-    EXPECT_NE(std::string::npos, Read("b.log").find("FrameCostStats.Core"));
+    EXPECT_EQ(XText::NPos, Read("a.log").Find("thread-beta"));
+    EXPECT_EQ(XText::NPos, Read("b.log").Find("thread-alpha"));
+    EXPECT_EQ(XText::NPos, Read("a.log").Find("suppressed-alpha"));
+    EXPECT_NE(XText::NPos, Read("b.log").Find("beta-still-enabled"));
+    EXPECT_NE(XText::NPos, Read("a.log").Find("FrameCostStats.Core"));
+    EXPECT_NE(XText::NPos, Read("b.log").Find("FrameCostStats.Core"));
 }
 
 TEST_F(RenderDiagnosticContextTest, ResetAndRecreationPreserveOtherContextsAndTheUnboundFallback) {
@@ -239,8 +244,8 @@ TEST_F(RenderDiagnosticContextTest, FixedFunctionEntriesSelectTheirBoundOwner) {
         CKRenderFrameCostStatsCopySnapshot(&snapshot);
         EXPECT_EQ(1u, snapshot.SubmittedDraws);
     }
-    EXPECT_EQ(std::string::npos, Read("a.log").find("FFPReject"));
-    EXPECT_NE(std::string::npos, Read("b.log").find("FFPReject"));
+    EXPECT_EQ(XText::NPos, Read("a.log").Find("FFPReject"));
+    EXPECT_NE(XText::NPos, Read("b.log").Find("FFPReject"));
 }
 
 TEST_F(RenderDiagnosticContextTest, EmptyLogPathsSelectSeparateDefaultFiles) {
@@ -249,23 +254,23 @@ TEST_F(RenderDiagnosticContextTest, EmptyLogPathsSelectSeparateDefaultFiles) {
     Configure(aSettings, a, "a", 0, 1, 1, false);
     Configure(bSettings, b, "b", 0, 1, 1, false);
     auto write = [](CKRenderDiagnosticsContext &context, const char *message) {
-        const std::string name = "CK2_3D_Debug.context-" + std::to_string(context.Handle()->Id) + ".log";
-        XString resolved = CKRenderUserFile((const void *)&CKRenderCurrentDiagnostics, name.c_str());
-        const std::string path = resolved.Empty() ? name : resolved.CStr();
-        std::remove(path.c_str());
+        const XText name = "CK2_3D_Debug.context-" + XNumberText(context.Handle()->Id) + ".log";
+        XString resolved = CKRenderUserFile((const void *)&CKRenderCurrentDiagnostics, name.CStr());
+        const XText path = resolved.Empty() ? name : resolved.CStr();
+        std::remove(path.CStr());
         CKRenderDiagnosticScope scope(context.Handle());
         CK_LOG("Test", message);
         CKDebugLogger::Instance().EnableOutput(false);
-        std::ifstream file(path);
-        const std::string contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        std::ifstream file(path.CStr());
+        const XText contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
         file.close();
-        std::remove(path.c_str());
+        std::remove(path.CStr());
         return contents;
     };
     const auto first = write(a, "default-alpha");
     const auto second = write(b, "default-beta");
-    EXPECT_NE(std::string::npos, first.find("default-alpha"));
-    EXPECT_EQ(std::string::npos, first.find("default-beta"));
-    EXPECT_NE(std::string::npos, second.find("default-beta"));
-    EXPECT_EQ(std::string::npos, second.find("default-alpha"));
+    EXPECT_NE(XText::NPos, first.Find("default-alpha"));
+    EXPECT_EQ(XText::NPos, first.Find("default-beta"));
+    EXPECT_NE(XText::NPos, second.Find("default-beta"));
+    EXPECT_EQ(XText::NPos, second.Find("default-alpha"));
 }

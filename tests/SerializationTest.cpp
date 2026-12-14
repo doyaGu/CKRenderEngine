@@ -1,3 +1,4 @@
+#include "XBuffer.h"
 #include <cstdio>
 #include <cmath>
 #include <cfloat>
@@ -6,7 +7,6 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
-#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -925,12 +925,12 @@ void GridMemorySnapshotRestoresEmbeddedLayers() {
     CheckGridDisplay(grid);
 }
 
-using WireWords = std::vector<CKDWORD>;
+using WireWords = XBuffer<CKDWORD>;
 
 void AppendWire(WireWords &words, const void *data, size_t size) {
-    const size_t offset = words.size();
-    words.resize(offset + size / sizeof(CKDWORD));
-    std::memcpy(words.data() + offset, data, size);
+    const size_t offset = words.Size();
+    words.Resize(offset + size / sizeof(CKDWORD));
+    std::memcpy(words.Data() + offset, data, size);
 }
 
 Chunk AnimationWithController(CKANIMATION_CONTROLLER type, WireWords words) {
@@ -941,8 +941,8 @@ Chunk AnimationWithController(CKANIMATION_CONTROLLER type, WireWords words) {
     chunk->WriteObject(nullptr);
     chunk->WriteFloat(20.0f);
     chunk->WriteDword(type);
-    chunk->WriteDword(static_cast<CKDWORD>(words.size()));
-    chunk->WriteBufferNoSize_LEndian(static_cast<int>(words.size() * 4), words.data());
+    chunk->WriteDword(static_cast<CKDWORD>(words.Size()));
+    chunk->WriteBufferNoSize_LEndian(static_cast<int>(words.Size() * 4), words.Data());
     chunk->WriteDword(0);
     // Extra backing allows the pre-fix fixed-stride readers to fail assertions
     // on this valid controller fixture without reading beyond the chunk buffer.
@@ -957,10 +957,10 @@ void CheckSavedController(RCKObjectAnimation &animation, CKANIMATION_CONTROLLER 
     Check(saved->SeekIdentifier(CK_STATESAVE_OBJANIMCONTROLLERS), "Missing controller identifier");
     saved->Skip(10); // root/reserved, flags, entity, length
     Check(saved->ReadDword() == type, "Incorrect serialized controller type");
-    Check(saved->ReadDword() == expected.size(), "Controller payload size differs from original wire layout");
-    Check(std::memcmp(saved->LockReadBuffer(), expected.data(), expected.size() * 4) == 0,
+    Check(saved->ReadDword() == expected.Size(), "Controller payload size differs from original wire layout");
+    Check(std::memcmp(saved->LockReadBuffer(), expected.Data(), expected.Size() * 4) == 0,
           "Controller payload bytes differ from original wire layout");
-    saved->Skip(static_cast<int>(expected.size()));
+    saved->Skip(static_cast<int>(expected.Size()));
     Check(saved->ReadDword() == 0, "Controller payload did not end at the next controller tag");
 }
 
@@ -1040,7 +1040,7 @@ WireWords BezierWire(CKBezierPositionKey (&keys)[4]) {
         AppendWire(words, &keys[i].TimeStep, 4);
         AppendWire(words, &keys[i].Pos, 12);
         const CKDWORD flags = ((i & 1) ? 0x20u : 2u) | ((i & 2) ? 0x00200000u : 0x00010000u);
-        words.push_back(flags);
+        words.PushBack(flags);
         if (i & 1) AppendWire(words, &keys[i].In, 12);
         if (i & 2) AppendWire(words, &keys[i].Out, 12);
     }
@@ -1591,8 +1591,8 @@ ObjectCloneDataSnapshot SnapshotObjectCloneData(ObjectCloneProbe &animation) {
         if (!controllers[i]) continue;
         const int bytes = controllers[i]->DumpKeysTo(nullptr);
         Check(bytes > 0 && !(bytes & 3), "Object Clone fixture has invalid wire state");
-        snapshot.Payloads[i].resize(bytes / 4);
-        Check(controllers[i]->DumpKeysTo(snapshot.Payloads[i].data()) == bytes, "Cannot snapshot Object Clone controller");
+        snapshot.Payloads[i].Resize(bytes / 4);
+        Check(controllers[i]->DumpKeysTo(snapshot.Payloads[i].Data()) == bytes, "Cannot snapshot Object Clone controller");
     }
     return snapshot;
 }
@@ -1605,9 +1605,9 @@ void CheckObjectCloneData(ObjectCloneProbe &animation, const ObjectCloneDataSnap
     for (int i = 0; i < 5; ++i) {
         Check(controllers[i] == before.Controllers[i], "Object Clone replaced a shared controller");
         if (!controllers[i]) continue;
-        WireWords after(before.Payloads[i].size(), 0u);
-        Check(controllers[i]->DumpKeysTo(nullptr) == static_cast<int>(after.size() * 4) &&
-              controllers[i]->DumpKeysTo(after.data()) == static_cast<int>(after.size() * 4) && after == before.Payloads[i],
+        WireWords after(before.Payloads[i].Size(), 0u);
+        Check(controllers[i]->DumpKeysTo(nullptr) == static_cast<int>(after.Size() * 4) &&
+              controllers[i]->DumpKeysTo(after.Data()) == static_cast<int>(after.Size() * 4) && after == before.Payloads[i],
               "Object Clone changed source controller bytes");
     }
 }
@@ -2309,7 +2309,7 @@ void MorphReadRejectsInvalidHeaderOrTimes() {
     if (InvalidKind == 0) { input[0] = 0xFFFFFFFFu; input[1] = 0; }
     if (InvalidKind == 1) { input[0] = 0; input[1] = 0xFFFFFFFFu; }
     if (InvalidKind == 2) input[3] = 0x7FC00000u;
-    Check(controller->ReadKeysFrom(input.data()) == 0, "Morph reader accepted invalid header/key times");
+    Check(controller->ReadKeysFrom(input.Data()) == 0, "Morph reader accepted invalid header/key times");
     Check(controller->GetKey(0) == first && first->PosArray == position, "Rejected Morph read changed old key/payload addresses");
     CheckResizedMorphKeys(*controller, 3, 3, true);
 }
@@ -2323,7 +2323,7 @@ void MorphDumpRejectsInconsistentState() {
     };
     MorphSizeProbe controller;
     WireWords input = MorphWire<true>();
-    Check(controller.ReadKeysFrom(input.data()) == static_cast<int>(input.size() * 4), "Morph dump fixture read failed");
+    Check(controller.ReadKeysFrom(input.Data()) == static_cast<int>(input.Size() * 4), "Morph dump fixture read failed");
     CKMorphKey *first = static_cast<CKMorphKey *>(controller.GetKey(0));
     CKMorphKey *last = static_cast<CKMorphKey *>(controller.GetKey(1));
     if (InvalidKind == 0) controller.SetRawVertexCount(INT_MAX);
@@ -2370,9 +2370,9 @@ void LoadedMorphRespectsControllerRecordBoundaries() {
     for (int i = 0; i < 7; ++i) chunk->WriteFloat(0.0f);
     chunk->WriteDword(0); chunk->WriteObject(nullptr); chunk->WriteFloat(20.0f);
     chunk->WriteDword(CKANIMATION_MORPH_CONTROL);
-    const CKDWORD declared = InvalidKind == 0 ? 2u : (InvalidKind == 1 ? 3u : (InvalidKind == 2 ? 0xFFFFFFFFu : static_cast<CKDWORD>(input.size())));
+    const CKDWORD declared = InvalidKind == 0 ? 2u : (InvalidKind == 1 ? 3u : (InvalidKind == 2 ? 0xFFFFFFFFu : static_cast<CKDWORD>(input.Size())));
     chunk->WriteDword(declared);
-    chunk->WriteBufferNoSize_LEndian(static_cast<int>(input.size() * 4), input.data());
+    chunk->WriteBufferNoSize_LEndian(static_cast<int>(input.Size() * 4), input.Data());
     if (InvalidKind != 3) chunk->WriteDword(0);
     chunk->WriteIdentifier(0x7FFFFFFFu);
     for (int i = 0; i < 64; ++i) chunk->WriteDword(0);
@@ -2427,19 +2427,19 @@ void MorphReplacementPreservesStateOnAllocationFailure() {
         AddMorphRequestKeys(animation);
         RCKMorphController *target = static_cast<RCKMorphController *>(animation.GetMorphController());
         RCKMorphController *source = static_cast<RCKMorphController *>(sourceAnimation.CreateController(CKANIMATION_MORPH_CONTROL));
-        Check(source->ReadKeysFrom(expected.data()) == static_cast<int>(expected.size() * 4), "Morph source read failed");
+        Check(source->ReadKeysFrom(expected.Data()) == static_cast<int>(expected.Size() * 4), "Morph source read failed");
         sourceAnimation.SetLength(27.0f);
         CKMorphKey *oldKey = static_cast<CKMorphKey *>(target->GetKey(0));
         VxVector *oldPosition = oldKey->PosArray;
         VxCompressedVector *oldNormal = oldKey->NormArray;
         s_MorphArrayAllocationFailure = failedAllocation;
-        const int result = Clone ? target->Clone(source) : target->ReadKeysFrom(expected.data());
+        const int result = Clone ? target->Clone(source) : target->ReadKeysFrom(expected.Data());
         s_MorphArrayAllocationFailure = -1;
         if (result) {
-            Check(result == (Clone ? TRUE : static_cast<int>(expected.size() * 4)), "Replacement returned an incorrect result");
+            Check(result == (Clone ? TRUE : static_cast<int>(expected.Size() * 4)), "Replacement returned an incorrect result");
             Check(target->GetLength() == (Clone ? 27.0f : 10.0f), "Replacing the controller changed its expected length");
-            WireWords output(expected.size(), 0u);
-            Check(target->DumpKeysTo(output.data()) == static_cast<int>(expected.size() * 4) && output == expected,
+            WireWords output(expected.Size(), 0u);
+            Check(target->DumpKeysTo(output.Data()) == static_cast<int>(expected.Size() * 4) && output == expected,
                   "Replacement did not retain independent expected bytes");
             Check(target->GetKey(0) != source->GetKey(0) &&
                   static_cast<CKMorphKey *>(target->GetKey(0))->PosArray != static_cast<CKMorphKey *>(source->GetKey(0))->PosArray,
@@ -2451,8 +2451,8 @@ void MorphReplacementPreservesStateOnAllocationFailure() {
                   "Failed replacement changed destination pointers");
             CheckResizedMorphKeys(*target, 3, 3, true);
         }
-        WireWords sourceOutput(expected.size(), 0u);
-        Check(source->DumpKeysTo(sourceOutput.data()) == static_cast<int>(expected.size() * 4) && sourceOutput == expected && source->GetLength() == 27.0f,
+        WireWords sourceOutput(expected.Size(), 0u);
+        Check(source->DumpKeysTo(sourceOutput.Data()) == static_cast<int>(expected.Size() * 4) && sourceOutput == expected && source->GetLength() == 27.0f,
               "Morph replacement changed source data");
         if (succeeded) break;
     }
@@ -2461,13 +2461,13 @@ void MorphReplacementPreservesStateOnAllocationFailure() {
 
 void MorphReadAndDumpAcceptUnalignedBuffers() {
     WireWords expected = MorphWire<true>();
-    std::vector<unsigned char> input(expected.size() * 4 + 2, 0xCD);
-    std::vector<unsigned char> output(input.size(), 0xCD);
-    memcpy(input.data() + 1, expected.data(), expected.size() * 4);
+    XBuffer<unsigned char> input(expected.Size() * 4 + 2, 0xCD);
+    XBuffer<unsigned char> output(input.Size(), 0xCD);
+    memcpy(input.Data() + 1, expected.Data(), expected.Size() * 4);
     RCKMorphController controller;
-    Check(controller.ReadKeysFrom(input.data() + 1) == static_cast<int>(expected.size() * 4) &&
-          controller.DumpKeysTo(output.data() + 1) == static_cast<int>(expected.size() * 4), "Unaligned Morph buffer failed");
-    Check(input == output && output.front() == 0xCD && output.back() == 0xCD, "Unaligned Morph bytes/guards changed");
+    Check(controller.ReadKeysFrom(input.Data() + 1) == static_cast<int>(expected.Size() * 4) &&
+          controller.DumpKeysTo(output.Data() + 1) == static_cast<int>(expected.Size() * 4), "Unaligned Morph buffer failed");
+    Check(input == output && output.Front() == 0xCD && output.Back() == 0xCD, "Unaligned Morph bytes/guards changed");
 }
 
 template<int InvalidKind>
@@ -2504,8 +2504,8 @@ void LoadedMorphSkipsRecordPaddingAndUnknownControllers() {
     chunk->WriteIdentifier(CK_STATESAVE_OBJANIMCONTROLLERS);
     for (int i = 0; i < 7; ++i) chunk->WriteFloat(0.0f);
     chunk->WriteDword(0); chunk->WriteObject(nullptr); chunk->WriteFloat(20.0f);
-    chunk->WriteDword(CKANIMATION_MORPH_CONTROL); chunk->WriteDword(static_cast<CKDWORD>(words.size() + 2));
-    chunk->WriteBufferNoSize_LEndian(static_cast<int>(words.size() * 4), words.data());
+    chunk->WriteDword(CKANIMATION_MORPH_CONTROL); chunk->WriteDword(static_cast<CKDWORD>(words.Size() + 2));
+    chunk->WriteBufferNoSize_LEndian(static_cast<int>(words.Size() * 4), words.Data());
     chunk->WriteDword(0xABCDEF12u); chunk->WriteDword(0x12345678u);
     chunk->WriteDword(0x7FFF0000u); chunk->WriteDword(2);
     chunk->WriteDword(0x87654321u); chunk->WriteDword(0x12345678u);
@@ -2514,8 +2514,8 @@ void LoadedMorphSkipsRecordPaddingAndUnknownControllers() {
     chunk->WriteFloat(9.0f); chunk->WriteFloat(8.0f); chunk->WriteFloat(7.0f);
     chunk->WriteDword(0);
     LoadChunk(animation, chunk.get());
-    WireWords output(words.size(), 0u);
-    Check(animation.GetMorphController() && animation.GetMorphController()->DumpKeysTo(output.data()) == static_cast<int>(words.size() * 4) && output == words,
+    WireWords output(words.Size(), 0u);
+    Check(animation.GetMorphController() && animation.GetMorphController()->DumpKeysTo(output.Data()) == static_cast<int>(words.Size() * 4) && output == words,
           "Padded Morph record changed keys");
     VxVector position;
     Check(animation.EvaluatePosition(5.0f, position) && Equal(position, VxVector(9.0f, 8.0f, 7.0f)),
@@ -2548,8 +2548,8 @@ void MorphReadRejectsOverflowAndUnorderedTimes() {
     RCKMorphController *controller = static_cast<RCKMorphController *>(animation.GetMorphController());
     WireWords input = MorphWire<true>();
     if (InvalidKind < 2) { input[0] = INT_MAX; input[1] = InvalidKind == 0 ? INT_MAX : 0; }
-    if (InvalidKind == 2) { const float time = -1.0f; memcpy(input.data() + 12, &time, sizeof(time)); }
-    Check(controller->ReadKeysFrom(input.data()) == 0, "Morph reader accepted overflowing size or descending times");
+    if (InvalidKind == 2) { const float time = -1.0f; memcpy(input.Data() + 12, &time, sizeof(time)); }
+    Check(controller->ReadKeysFrom(input.Data()) == 0, "Morph reader accepted overflowing size or descending times");
     CheckResizedMorphKeys(*controller, 3, 3, true);
 }
 
@@ -3513,8 +3513,8 @@ CKAnimController *TransformController(RCKObjectAnimation &animation, CKANIMATION
 
 // Fixture metadata is independent of the production reader. The Bezier
 // fixture covers neither, in-only, out-only and both explicit tangents.
-std::vector<size_t> TransformWireTimeOffsets(CKANIMATION_CONTROLLER type, const WireWords &words) {
-    std::vector<size_t> offsets;
+XBuffer<size_t> TransformWireTimeOffsets(CKANIMATION_CONTROLLER type, const WireWords &words) {
+    XBuffer<size_t> offsets;
     const bool bezier = type == CKANIMATION_BEZIERPOS_CONTROL || type == CKANIMATION_BEZIERSCL_CONTROL;
     const bool rotation = (type & CKANIMATION_CONTROLLER_MASK) == CKANIMATION_CONTROLLER_ROT ||
                           (type & CKANIMATION_CONTROLLER_MASK) == CKANIMATION_CONTROLLER_SCLAXIS;
@@ -3522,10 +3522,10 @@ std::vector<size_t> TransformWireTimeOffsets(CKANIMATION_CONTROLLER type, const 
                      type == CKANIMATION_TCBSCL_CONTROL || type == CKANIMATION_TCBSCLAXIS_CONTROL;
     size_t offset = 1;
     for (CKDWORD i = 0; i < words[0]; ++i) {
-        offsets.push_back(offset);
+        offsets.PushBack(offset);
         if (bezier) {
             CKBezierKeyFlags flags;
-            std::memcpy(&flags, words.data() + offset + 4, sizeof(flags));
+            std::memcpy(&flags, words.Data() + offset + 4, sizeof(flags));
             offset += 5;
             if (flags.GetInTangentMode() & BEZIER_KEY_TANGENTS) offset += 3;
             if (flags.GetOutTangentMode() & BEZIER_KEY_TANGENTS) offset += 3;
@@ -3534,7 +3534,7 @@ std::vector<size_t> TransformWireTimeOffsets(CKANIMATION_CONTROLLER type, const 
             if (tcb) offset += 5;
         }
     }
-    Check(offset == words.size(), "Transform fixture has an incorrect independent layout");
+    Check(offset == words.Size(), "Transform fixture has an incorrect independent layout");
     return offsets;
 }
 
@@ -3544,7 +3544,7 @@ Chunk TransformRecordWithDeclaredSize(CKANIMATION_CONTROLLER type, const WireWor
     for (int i = 0; i < 7; ++i) chunk->WriteFloat(0.0f);
     chunk->WriteDword(0); chunk->WriteObject(nullptr); chunk->WriteFloat(20.0f);
     chunk->WriteDword(type); chunk->WriteDword(declared);
-    chunk->WriteBufferNoSize_LEndian(static_cast<int>(words.size() * 4), const_cast<CKDWORD *>(words.data()));
+    chunk->WriteBufferNoSize_LEndian(static_cast<int>(words.Size() * 4), const_cast<CKDWORD *>(words.Data()));
     chunk->WriteDword(0);
     // Retain a complete physical backing while varying the record's logical
     // capacity; pre-fix readers need not touch unallocated memory.
@@ -3565,7 +3565,7 @@ void LoadedTransformRespectsEveryRecordBoundary() {
         Check(animation.Load(chunk.get(), nullptr) == CKERR_INVALIDFILE,
               "Transform Load accepted a header-only record with nonempty keys");
     }
-    for (CKDWORD declared = 0; declared < words.size(); ++declared) {
+    for (CKDWORD declared = 0; declared < words.Size(); ++declared) {
         RCKObjectAnimation animation(&context, "TransformTruncatedRecord");
         Chunk chunk = TransformRecordWithDeclaredSize(Type, words, declared);
         Check(animation.Load(chunk.get(), nullptr) == CKERR_INVALIDFILE,
@@ -3576,7 +3576,7 @@ void LoadedTransformRespectsEveryRecordBoundary() {
         // Only reached after bounded-load rejection above succeeds.
         WireWords invalid = words; invalid[0] = count;
         RCKObjectAnimation animation(&context, "TransformInvalidCount");
-        Chunk chunk = TransformRecordWithDeclaredSize(Type, invalid, static_cast<CKDWORD>(invalid.size()));
+        Chunk chunk = TransformRecordWithDeclaredSize(Type, invalid, static_cast<CKDWORD>(invalid.Size()));
         Check(animation.Load(chunk.get(), nullptr) == CKERR_INVALIDFILE, "Transform Load accepted an invalid inner key count");
         Check(!TransformController(animation, Type), "Failed transform reader left a partial controller attached");
     }
@@ -3592,14 +3592,14 @@ void TransformRawReadRejectsInvalidStateAtomically() {
     CKKey *oldKey = controller->GetKey(0);
     VxQuaternion before, after;
     Check(controller->Evaluate(5.0f, &before), "Cannot prime transform tangent cache");
-    const std::vector<size_t> offsets = TransformWireTimeOffsets(Type, words);
+    const XBuffer<size_t> offsets = TransformWireTimeOffsets(Type, words);
     for (int invalidKind = 0; invalidKind < 5; ++invalidKind) {
         WireWords invalid = words;
         if (invalidKind == 0) invalid[0] = 0xFFFFFFFFu;
         if (invalidKind == 1) invalid[offsets[0]] = 0x7FC00000u;
         if (invalidKind == 2) invalid[offsets[0]] = 0x7F800000u;
         if (invalidKind == 3) invalid[offsets[1]] = 0xBF800000u;
-        Check(controller->ReadKeysFrom(invalidKind == 4 ? nullptr : invalid.data()) == 0,
+        Check(controller->ReadKeysFrom(invalidKind == 4 ? nullptr : invalid.Data()) == 0,
               "Transform raw reader accepted a negative count or invalid key time");
         Check(controller->GetKey(0) == oldKey && controller->GetKeyCount() == static_cast<int>(words[0]) &&
               controller->GetLength() == 20.0f, "Rejected transform read changed key storage or length");
@@ -3621,7 +3621,7 @@ void TransformRawReadPreservesStateOnAllocationFailure() {
     WireWords replacement = words;
     replacement[TransformWireTimeOffsets(Type, words)[0]] = 0xBF800000u;
     s_MorphArrayAllocationFailure = 0;
-    const int result = controller->ReadKeysFrom(replacement.data());
+    const int result = controller->ReadKeysFrom(replacement.Data());
     const bool injected = s_MorphArrayAllocationFailure == -1;
     s_MorphArrayAllocationFailure = -1;
     Check(!result && injected, "Transform reader ignored allocation failure");
@@ -3629,7 +3629,7 @@ void TransformRawReadPreservesStateOnAllocationFailure() {
           controller->GetLength() == 20.0f, "Failed transform read changed owned keys");
     Check(controller->Evaluate(5.0f, &after) && after == before, "Failed transform read changed cached evaluation");
     CheckSavedController(animation, Type, words);
-    Check(controller->ReadKeysFrom(replacement.data()) == static_cast<int>(replacement.size() * 4),
+    Check(controller->ReadKeysFrom(replacement.Data()) == static_cast<int>(replacement.Size() * 4),
           "Transform read did not recover after allocation failure");
     CheckSavedController(animation, Type, replacement);
 }
@@ -3640,25 +3640,25 @@ void TransformReadRestoresKeyFieldsAndControllerLength() {
     RCKObjectAnimation animation(&context, "TransformValidRead");
     WireWords words = TransformControllerWire(Type);
     // Padding belongs to the envelope rather than the controller's wire data.
-    WireWords padded = words; padded.push_back(0xAABBCCDDu); padded.push_back(0u);
-    Chunk chunk = TransformRecordWithDeclaredSize(Type, padded, static_cast<CKDWORD>(padded.size()));
+    WireWords padded = words; padded.PushBack(0xAABBCCDDu); padded.PushBack(0u);
+    Chunk chunk = TransformRecordWithDeclaredSize(Type, padded, static_cast<CKDWORD>(padded.Size()));
     Check(animation.Load(chunk.get(), nullptr) == CK_OK, "Transform Load rejected valid record padding");
     CheckSavedController(animation, Type, words);
     CKAnimController *controller = TransformController(animation, Type);
     controller->SetLength(37.0f);
-    std::vector<unsigned char> unaligned(words.size() * 4 + 1);
-    std::memcpy(unaligned.data() + 1, words.data(), words.size() * 4);
-    Check(controller->ReadKeysFrom(unaligned.data() + 1) == static_cast<int>(words.size() * 4) &&
+    XBuffer<unsigned char> unaligned(words.Size() * 4 + 1);
+    std::memcpy(unaligned.Data() + 1, words.Data(), words.Size() * 4);
+    Check(controller->ReadKeysFrom(unaligned.Data() + 1) == static_cast<int>(words.Size() * 4) &&
           controller->GetLength() == 37.0f, "Transform read changed byte count or length on unaligned input");
-    WireWords output(words.size(), 0u);
-    Check(controller->DumpKeysTo(output.data()) == static_cast<int>(output.size() * 4) && output == words,
+    WireWords output(words.Size(), 0u);
+    Check(controller->DumpKeysTo(output.Data()) == static_cast<int>(output.Size() * 4) && output == words,
           "Unaligned transform read changed original wire bytes");
     WireWords duplicates = words;
-    const std::vector<size_t> offsets = TransformWireTimeOffsets(Type, words);
+    const XBuffer<size_t> offsets = TransformWireTimeOffsets(Type, words);
     duplicates[offsets[1]] = duplicates[offsets[0]];
-    Check(controller->ReadKeysFrom(duplicates.data()) == static_cast<int>(duplicates.size() * 4),
+    Check(controller->ReadKeysFrom(duplicates.Data()) == static_cast<int>(duplicates.Size() * 4),
           "Transform reader rejected native-compatible duplicate key times");
-    Check(controller->DumpKeysTo(output.data()) == static_cast<int>(output.size() * 4) && output == duplicates,
+    Check(controller->DumpKeysTo(output.Data()) == static_cast<int>(output.Size() * 4) && output == duplicates,
           "Transform read changed duplicate-time wire bytes");
     CKDWORD empty = 0;
     Check(controller->ReadKeysFrom(&empty) == 4 && controller->GetKeyCount() == 0 &&
@@ -3726,14 +3726,14 @@ void LoadedTransformSkipsUnknownRecordsAndPadding() {
     for (int i = 0; i < 7; ++i) chunk->WriteFloat(0.0f);
     chunk->WriteDword(0); chunk->WriteObject(nullptr); chunk->WriteFloat(20.0f);
     chunk->WriteDword(CKANIMATION_BEZIERPOS_CONTROL);
-    chunk->WriteDword(static_cast<CKDWORD>(position.size() + 2));
-    chunk->WriteBufferNoSize_LEndian(static_cast<int>(position.size() * 4), position.data());
+    chunk->WriteDword(static_cast<CKDWORD>(position.Size() + 2));
+    chunk->WriteBufferNoSize_LEndian(static_cast<int>(position.Size() * 4), position.Data());
     chunk->WriteDword(0); chunk->WriteDword(CKANIMATION_LINROT_CONTROL);
     chunk->WriteDword(0x7FFF1234u); chunk->WriteDword(3);
     chunk->WriteDword(0); chunk->WriteDword(CKANIMATION_TCBROT_CONTROL); chunk->WriteDword(0xAABBCCDDu);
     chunk->WriteDword(CKANIMATION_LINSCL_CONTROL);
-    chunk->WriteDword(static_cast<CKDWORD>(scale.size()));
-    chunk->WriteBufferNoSize_LEndian(static_cast<int>(scale.size() * 4), scale.data());
+    chunk->WriteDword(static_cast<CKDWORD>(scale.Size()));
+    chunk->WriteBufferNoSize_LEndian(static_cast<int>(scale.Size() * 4), scale.Data());
     chunk->WriteDword(0);
     LoadChunk(animation, chunk.get());
     CKAnimController *first = animation.GetPositionController();
@@ -3741,22 +3741,22 @@ void LoadedTransformSkipsUnknownRecordsAndPadding() {
     Check(first && first->GetType() == CKANIMATION_BEZIERPOS_CONTROL &&
           next && next->GetType() == CKANIMATION_LINSCL_CONTROL &&
           !animation.GetRotationController(), "Transform envelope did not skip padding and unknown records");
-    WireWords output(position.size(), 0u);
-    Check(first->DumpKeysTo(output.data()) == static_cast<int>(position.size() * 4) && output == position,
+    WireWords output(position.Size(), 0u);
+    Check(first->DumpKeysTo(output.Data()) == static_cast<int>(position.Size() * 4) && output == position,
           "Padding changed the first transform payload");
-    output.assign(scale.size(), 0u);
-    Check(next->DumpKeysTo(output.data()) == static_cast<int>(scale.size() * 4) && output == scale,
+    output.Assign(scale.Size(), 0u);
+    Check(next->DumpKeysTo(output.Data()) == static_cast<int>(scale.Size() * 4) && output == scale,
           "Unknown record changed the following transform payload");
     Chunk saved(animation.Save(nullptr, CK_STATESAVE_OBJANIMALL), &DeleteCKStateChunk);
     saved->StartRead();
     Check(saved->SeekIdentifier(CK_STATESAVE_OBJANIMCONTROLLERS), "Missing saved transform envelope");
     saved->Skip(10);
-    Check(saved->ReadDword() == CKANIMATION_BEZIERPOS_CONTROL && saved->ReadDword() == position.size(),
+    Check(saved->ReadDword() == CKANIMATION_BEZIERPOS_CONTROL && saved->ReadDword() == position.Size(),
           "Save retained position padding in the controller size");
-    saved->Skip(static_cast<int>(position.size()));
-    Check(saved->ReadDword() == CKANIMATION_LINSCL_CONTROL && saved->ReadDword() == scale.size(),
+    saved->Skip(static_cast<int>(position.Size()));
+    Check(saved->ReadDword() == CKANIMATION_LINSCL_CONTROL && saved->ReadDword() == scale.Size(),
           "Save retained the unknown transform record");
-    saved->Skip(static_cast<int>(scale.size()));
+    saved->Skip(static_cast<int>(scale.Size()));
     Check(saved->ReadDword() == 0, "Saved transform envelope lost its terminator");
 }
 
@@ -3764,7 +3764,7 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TransformDumpRejectsInvalidStateBeforeWriting() {
     Controller controller;
     WireWords words = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(words.data()) == static_cast<int>(words.size() * 4), "Cannot prepare transform dump fixture");
+    Check(controller.ReadKeysFrom(words.Data()) == static_cast<int>(words.Size() * 4), "Cannot prepare transform dump fixture");
     controller.SetLength(37.0f);
     const int count = controller.GetKeyCount();
     CKKey *first = controller.GetKey(0), *last = controller.GetKey(count - 1);
@@ -3792,14 +3792,14 @@ void TransformDumpRejectsInvalidStateBeforeWriting() {
     }
     controller.m_NbKeys = count; first->TimeStep = firstTime; last->TimeStep = lastTime;
     Check(controller.GetKey(0) == first && controller.GetKey(count - 1) == last, "Transform dump replaced key storage");
-    WireWords output(words.size(), 0u);
-    Check(controller.DumpKeysTo(output.data()) == static_cast<int>(words.size() * 4) && output == words,
+    WireWords output(words.Size(), 0u);
+    Check(controller.DumpKeysTo(output.Data()) == static_cast<int>(words.Size() * 4) && output == words,
           "Rejected transform dump corrupted valid keys");
     Controller missing;
     missing.m_NbKeys = 1;
     Check(missing.DumpKeysTo(nullptr) == 0, "Transform dump accepted absent nonempty storage");
     for (CKDWORD &word : output) word = 0xAABBCCDDu;
-    Check(missing.DumpKeysTo(output.data()) == 0, "Transform dump wrote absent key storage");
+    Check(missing.DumpKeysTo(output.Data()) == 0, "Transform dump wrote absent key storage");
     for (CKDWORD word : output) Check(word == 0xAABBCCDDu, "Missing-key dump changed caller bytes");
 }
 
@@ -3807,24 +3807,24 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TransformDumpPreservesValidWireAndOutputBounds() {
     Controller controller;
     WireWords words = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(words.data()) == static_cast<int>(words.size() * 4), "Cannot read valid dump fixture");
+    Check(controller.ReadKeysFrom(words.Data()) == static_cast<int>(words.Size() * 4), "Cannot read valid dump fixture");
     controller.SetLength(37.0f);
     CKKey *first = controller.GetKey(0);
     VxQuaternion before, after;
     Check(controller.Evaluate(5.0f, &before), "Cannot prime transform dump cache");
-    std::vector<unsigned char> output(words.size() * 4 + 2, 0xCD);
+    XBuffer<unsigned char> output(words.Size() * 4 + 2, 0xCD);
     const int size = controller.DumpKeysTo(nullptr);
-    Check(size == static_cast<int>(words.size() * 4) && controller.DumpKeysTo(output.data() + 1) == size &&
-          !std::memcmp(output.data() + 1, words.data(), words.size() * 4) && output.front() == 0xCD && output.back() == 0xCD,
+    Check(size == static_cast<int>(words.Size() * 4) && controller.DumpKeysTo(output.Data() + 1) == size &&
+          !std::memcmp(output.Data() + 1, words.Data(), words.Size() * 4) && output.Front() == 0xCD && output.Back() == 0xCD,
           "Transform dump changed native bytes or unaligned output guards");
     Check(controller.GetKey(0) == first && controller.GetLength() == 37.0f &&
           controller.Evaluate(5.0f, &after) && before == after, "Transform dump changed playback or its cache");
     // Preserve duplicate-time and unrelated value bits accepted by Read.
-    const std::vector<size_t> offsets = TransformWireTimeOffsets(Type, words);
+    const XBuffer<size_t> offsets = TransformWireTimeOffsets(Type, words);
     words[offsets[1]] = words[offsets[0]];
     words[offsets[0] + 1] = 0x7FC00000u;
-    Check(controller.ReadKeysFrom(words.data()) == size && controller.DumpKeysTo(output.data() + 1) == size &&
-          !std::memcmp(output.data() + 1, words.data(), words.size() * 4), "Transform dump changed valid duplicate-time/value bits");
+    Check(controller.ReadKeysFrom(words.Data()) == size && controller.DumpKeysTo(output.Data() + 1) == size &&
+          !std::memcmp(output.Data() + 1, words.Data(), words.Size() * 4), "Transform dump changed valid duplicate-time/value bits");
     CKDWORD empty = 0;
     Check(controller.ReadKeysFrom(&empty) == 4, "Cannot clear transform dump fixture");
     unsigned char emptyOutput[6] = {0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD};
@@ -3984,7 +3984,7 @@ void LinearEditAllocationFailuresPreserveState() {
     controller.SetLength(37.0f);
     CKKey *first = controller.GetKey(0);
     WireWords before((4 + sizeof(Key)) / 4, 0);
-    Check(controller.DumpKeysTo(before.data()) == static_cast<int>(before.size() * 4), "Cannot snapshot Linear edit fixture");
+    Check(controller.DumpKeysTo(before.Data()) == static_cast<int>(before.Size() * 4), "Cannot snapshot Linear edit fixture");
     key.TimeStep = 5.0f;
     s_MorphArrayAllocationFailure = 0;
     const int added = controller.AddKey(&key);
@@ -3993,21 +3993,21 @@ void LinearEditAllocationFailuresPreserveState() {
     Check(added == -1 && injected, "Linear AddKey did not propagate allocation failure");
     Check(controller.GetKeyCount() == 1 && controller.GetKey(0) == first && controller.GetLength() == 37.0f,
           "Failed Linear AddKey changed owned state");
-    WireWords after(before.size(), 0);
-    Check(controller.DumpKeysTo(after.data()) == static_cast<int>(after.size() * 4) && after == before,
+    WireWords after(before.Size(), 0);
+    Check(controller.DumpKeysTo(after.Data()) == static_cast<int>(after.Size() * 4) && after == before,
           "Failed Linear AddKey changed key bytes");
     Check(controller.AddKey(&key) == 1, "Cannot prepare Linear removal fixture");
     first = controller.GetKey(0);
-    before.resize((4 + 2 * sizeof(Key)) / 4);
-    controller.DumpKeysTo(before.data());
+    before.Resize((4 + 2 * sizeof(Key)) / 4);
+    controller.DumpKeysTo(before.Data());
     s_MorphArrayAllocationFailure = 0;
     controller.RemoveKey(0);
     const bool removalInjected = s_MorphArrayAllocationFailure == -1;
     s_MorphArrayAllocationFailure = -1;
     Check(removalInjected && controller.GetKeyCount() == 2 && controller.GetKey(0) == first && controller.GetLength() == 37.0f,
           "Failed Linear RemoveKey changed owned state");
-    after.resize(before.size());
-    Check(controller.DumpKeysTo(after.data()) == static_cast<int>(after.size() * 4) && after == before,
+    after.Resize(before.Size());
+    Check(controller.DumpKeysTo(after.Data()) == static_cast<int>(after.Size() * 4) && after == before,
           "Failed Linear RemoveKey changed key bytes");
 }
 
@@ -4021,9 +4021,9 @@ void LinearEditUpdatesFirstLoadedDuplicateAndPreservesPayload() {
     }
     WireWords words((4 + sizeof(expected)) / 4);
     words[0] = 3;
-    std::memcpy(words.data() + 1, expected, sizeof(expected));
+    std::memcpy(words.Data() + 1, expected, sizeof(expected));
     Controller controller;
-    Check(controller.ReadKeysFrom(words.data()) == static_cast<int>(words.size() * 4),
+    Check(controller.ReadKeysFrom(words.Data()) == static_cast<int>(words.Size() * 4),
           "Cannot load Linear duplicate-time fixture");
     controller.SetLength(37.0f);
     CKKey *first = controller.GetKey(0), *second = controller.GetKey(1);
@@ -4040,18 +4040,18 @@ void LinearEditUpdatesFirstLoadedDuplicateAndPreservesPayload() {
           "Linear owned duplicate update changed storage or metadata");
     std::memcpy(reinterpret_cast<char *>(&expected[0]) + 4,
                 reinterpret_cast<char *>(&expected[1]) + 4, sizeof(Key) - 4);
-    std::memcpy(words.data() + 1, expected, sizeof(expected));
-    WireWords output(words.size());
-    Check(controller.DumpKeysTo(output.data()) == static_cast<int>(output.size() * 4) && output == words,
+    std::memcpy(words.Data() + 1, expected, sizeof(expected));
+    WireWords output(words.Size());
+    Check(controller.DumpKeysTo(output.Data()) == static_cast<int>(output.Size() * 4) && output == words,
           "Linear duplicate update lost value fields or modified another key");
     controller.RemoveKey(0);
     Check(controller.GetKeyCount() == 2 && std::memcmp(controller.GetKey(0), &expected[1], sizeof(Key)) == 0 &&
           std::memcmp(controller.GetKey(1), &expected[2], sizeof(Key)) == 0 && controller.GetLength() == 37.0f,
           "Linear removal lost surviving duplicate payloads");
     Controller reloaded;
-    output.resize((4 + 2 * sizeof(Key)) / 4);
-    Check(controller.DumpKeysTo(output.data()) == static_cast<int>(output.size() * 4) &&
-          reloaded.ReadKeysFrom(output.data()) == static_cast<int>(output.size() * 4) &&
+    output.Resize((4 + 2 * sizeof(Key)) / 4);
+    Check(controller.DumpKeysTo(output.Data()) == static_cast<int>(output.Size() * 4) &&
+          reloaded.ReadKeysFrom(output.Data()) == static_cast<int>(output.Size() * 4) &&
           std::memcmp(reloaded.GetKey(0), &expected[1], sizeof(Key)) == 0 &&
           std::memcmp(reloaded.GetKey(1), &expected[2], sizeof(Key)) == 0,
           "Linear edited payloads changed after wire reload");
@@ -4117,12 +4117,12 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TCBAddAllocationFailureIsAtomic() {
     TCBEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) == static_cast<int>(original.size()*4), "TCB fixture read failed");
+    Check(controller.ReadKeysFrom(original.Data()) == static_cast<int>(original.Size()*4), "TCB fixture read failed");
     controller.SetLength(37.0f);
     VxQuaternion before, after;
     Check(controller.Evaluate(5.0f, &before), "TCB cache prime failed");
     void *keys = controller.Keys(), *cache = controller.Tangents();
-    const size_t keySize = (original.size()*4-sizeof(int))/2;
+    const size_t keySize = (original.Size()*4-sizeof(int))/2;
     typename TCBEditTraits<Controller>::Key keyStorage;
     std::memcpy(&keyStorage, controller.GetKey(0), keySize);
     CKKey *input = &keyStorage; input->TimeStep = 6.0f;
@@ -4134,8 +4134,8 @@ void TCBAddAllocationFailureIsAtomic() {
     Check(controller.GetKeyCount() == 2 && controller.GetLength() == 37.0f && controller.Keys() == keys &&
           controller.Tangents() == cache, "Failed TCB Add changed complete state");
     Check(controller.Evaluate(5.0f, &after) && after == before, "Failed TCB Add changed sampled output");
-    WireWords actual(original.size());
-    Check(controller.DumpKeysTo(actual.data()) == static_cast<int>(actual.size()*4) && actual == original,
+    WireWords actual(original.Size());
+    Check(controller.DumpKeysTo(actual.Data()) == static_cast<int>(actual.Size()*4) && actual == original,
           "Failed TCB Add changed serialized keys");
 }
 
@@ -4143,7 +4143,7 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TCBRemoveAllocationFailureIsAtomic() {
     TCBEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) == static_cast<int>(original.size()*4), "TCB fixture read failed");
+    Check(controller.ReadKeysFrom(original.Data()) == static_cast<int>(original.Size()*4), "TCB fixture read failed");
     controller.SetLength(37.0f);
     VxQuaternion before, after;
     Check(controller.Evaluate(5.0f, &before), "TCB cache prime failed");
@@ -4158,8 +4158,8 @@ void TCBRemoveAllocationFailureIsAtomic() {
               controller.Tangents() == cache, "Failed TCB Remove changed complete state");
         Check(controller.Evaluate(5.0f, &after) && after == before, "Failed TCB Remove changed sampled output");
     }
-    WireWords actual(original.size());
-    Check(controller.DumpKeysTo(actual.data()) == static_cast<int>(actual.size()*4) && actual == original,
+    WireWords actual(original.Size());
+    Check(controller.DumpKeysTo(actual.Data()) == static_cast<int>(actual.Size()*4) && actual == original,
           "Failed TCB Remove changed serialized keys");
 }
 
@@ -4167,9 +4167,9 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TCBValidEditsPreserveNativeDuplicateParametersAndLength() {
     TCBEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) == static_cast<int>(original.size()*4), "TCB fixture read failed");
+    Check(controller.ReadKeysFrom(original.Data()) == static_cast<int>(original.Size()*4), "TCB fixture read failed");
     controller.SetLength(37.0f);
-    const size_t keySize = (original.size()*4-sizeof(int))/2;
+    const size_t keySize = (original.Size()*4-sizeof(int))/2;
     typename TCBEditTraits<Controller>::Key keyStorage;
     std::memcpy(&keyStorage, controller.GetKey(0), keySize);
     CKKey *input = &keyStorage;
@@ -4202,8 +4202,8 @@ void TCBValidEditsPreserveNativeDuplicateParametersAndLength() {
     controller.RemoveKey(-1); controller.RemoveKey(3);
     Check(controller.GetKeyCount() == 3, "TCB invalid Remove index changed count");
     controller.RemoveKey(1);
-    WireWords actual(original.size());
-    Check(controller.DumpKeysTo(actual.data()) == static_cast<int>(actual.size()*4) && actual == original,
+    WireWords actual(original.Size());
+    Check(controller.DumpKeysTo(actual.Data()) == static_cast<int>(actual.Size()*4) && actual == original,
           "TCB insertion/removal did not restore wire keys");
     controller.RemoveKey(0);
     Check(controller.GetKeyCount() == 1 && controller.GetKey(0)->TimeStep == 10.0f,
@@ -4225,7 +4225,7 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TCBTangentRebuildAllocationFailurePreservesCache() {
     TCBEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) == static_cast<int>(original.size()*4), "TCB fixture read failed");
+    Check(controller.ReadKeysFrom(original.Data()) == static_cast<int>(original.Size()*4), "TCB fixture read failed");
     controller.SetLength(37.0f);
     VxQuaternion before, after;
     Check(controller.Evaluate(5.0f, &before), "TCB cache prime failed");
@@ -4244,7 +4244,7 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TCBEvaluatePropagatesTangentFailureWithoutWritingOutput() {
     TCBEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) == static_cast<int>(original.size()*4), "TCB fixture read failed");
+    Check(controller.ReadKeysFrom(original.Data()) == static_cast<int>(original.Size()*4), "TCB fixture read failed");
     controller.SetLength(37.0f);
     VxQuaternion output(11,12,13,14); const VxQuaternion sentinel = output;
     s_MorphArrayAllocationFailure = 0;
@@ -4265,8 +4265,8 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void TCBEvaluateRetainsFinitePhaseAcrossOverflowingTimeDifference() {
     TCBEditProbe<Controller> reference, wide;
     WireWords original = TransformControllerWire(Type);
-    Check(reference.ReadKeysFrom(original.data()) == static_cast<int>(original.size()*4) &&
-          wide.ReadKeysFrom(original.data()) == static_cast<int>(original.size()*4), "TCB affine-time fixture read failed");
+    Check(reference.ReadKeysFrom(original.Data()) == static_cast<int>(original.Size()*4) &&
+          wide.ReadKeysFrom(original.Data()) == static_cast<int>(original.Size()*4), "TCB affine-time fixture read failed");
     for (int i=0; i<2; ++i) {
         typename TCBEditTraits<Controller>::Key *a = static_cast<typename TCBEditTraits<Controller>::Key *>(reference.GetKey(i));
         typename TCBEditTraits<Controller>::Key *b = static_cast<typename TCBEditTraits<Controller>::Key *>(wide.GetKey(i));
@@ -4293,13 +4293,13 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void BezierAddAllocationFailurePreservesState() {
     BezierEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) > 0, "Cannot initialize Bezier Add failure test");
+    Check(controller.ReadKeysFrom(original.Data()) > 0, "Cannot initialize Bezier Add failure test");
     controller.SetLength(37.0f);
     VxVector sampled;
     Check(controller.Evaluate(5.0f, &sampled), "Cannot prime Bezier tangent cache");
     const int count = controller.GetKeyCount();
     CKBezierPositionKey *keys = controller.Keys();
-    std::vector<CKBezierPositionKey> snapshot(keys, keys + count);
+    XBuffer<CKBezierPositionKey> snapshot(keys, keys + count);
     const CKBOOL computed = controller.TangentsComputed();
     CKBezierPositionKey added = *keys; added.TimeStep = -2.0f;
     s_MorphArrayAllocationFailure = 0;
@@ -4308,7 +4308,7 @@ void BezierAddAllocationFailurePreservesState() {
     s_MorphArrayAllocationFailure = -1;
     Check(index == -1 && injected, "Bezier Add did not report injected allocation failure");
     Check(controller.GetKeyCount() == count && controller.Keys() == keys && controller.GetLength() == 37.0f &&
-          controller.TangentsComputed() == computed && !std::memcmp(keys, snapshot.data(), snapshot.size()*sizeof(*keys)),
+          controller.TangentsComputed() == computed && !std::memcmp(keys, snapshot.Data(), snapshot.Size()*sizeof(*keys)),
           "Failed Bezier Add changed key storage, length, or tangent cache");
 }
 
@@ -4316,12 +4316,12 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void BezierRemoveAllocationFailurePreservesState() {
     BezierEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) > 0, "Cannot initialize Bezier Remove failure test");
+    Check(controller.ReadKeysFrom(original.Data()) > 0, "Cannot initialize Bezier Remove failure test");
     controller.SetLength(37.0f);
     controller.ComputeBezierPts();
     const int count = controller.GetKeyCount();
     CKBezierPositionKey *keys = controller.Keys();
-    std::vector<CKBezierPositionKey> snapshot(keys, keys + count);
+    XBuffer<CKBezierPositionKey> snapshot(keys, keys + count);
     const CKBOOL computed = controller.TangentsComputed();
     s_MorphArrayAllocationFailure = 0;
     controller.RemoveKey(1);
@@ -4329,7 +4329,7 @@ void BezierRemoveAllocationFailurePreservesState() {
     s_MorphArrayAllocationFailure = -1;
     Check(injected && controller.GetKeyCount() == count && controller.Keys() == keys &&
           controller.GetLength() == 37.0f && controller.TangentsComputed() == computed &&
-          !std::memcmp(keys, snapshot.data(), snapshot.size()*sizeof(*keys)),
+          !std::memcmp(keys, snapshot.Data(), snapshot.Size()*sizeof(*keys)),
           "Failed Bezier Remove changed key storage, length, or tangent cache");
 }
 
@@ -4338,7 +4338,7 @@ template<class Controller, CKANIMATION_CONTROLLER Type>
 void BezierEditsPreserveNativeValuesAndTangents() {
     BezierEditProbe<Controller> controller;
     WireWords original = TransformControllerWire(Type);
-    Check(controller.ReadKeysFrom(original.data()) > 0, "Cannot initialize native Bezier edit test");
+    Check(controller.ReadKeysFrom(original.Data()) > 0, "Cannot initialize native Bezier edit test");
     controller.SetLength(37.0f);
     CKBezierPositionKey added = *controller.Keys(); added.TimeStep = -2.0f;
     Check(controller.AddKey(&added) == 0 && controller.GetKeyCount() == 5 && controller.GetLength() == 37.0f,
@@ -4390,7 +4390,7 @@ void MorphEditInsertionFailuresPreserveEveryOwnedArray() {
     for (int failedAllocation = 0; failedAllocation < 3; ++failedAllocation) {
         RCKMorphController controller;
         WireWords words = MorphWire<true>();
-        Check(controller.ReadKeysFrom(words.data()) == static_cast<int>(words.size() * 4), "Cannot prepare Morph edit fixture");
+        Check(controller.ReadKeysFrom(words.Data()) == static_cast<int>(words.Size() * 4), "Cannot prepare Morph edit fixture");
         controller.SetLength(37.0f);
         CKMorphKey *first = static_cast<CKMorphKey *>(controller.GetKey(0));
         VxVector *positions = first->PosArray;
@@ -4404,8 +4404,8 @@ void MorphEditInsertionFailuresPreserveEveryOwnedArray() {
         Check(controller.GetKeyCount() == 2 && controller.GetKey(0) == first && first->PosArray == positions &&
               first->NormArray == normals && controller.GetLength() == 37.0f && controller.GetMorphVertexCount() == 2,
               "Failed Morph insertion changed owned pointers or metadata");
-        WireWords after(words.size(), 0u);
-        Check(controller.DumpKeysTo(after.data()) == static_cast<int>(words.size() * 4) && after == words,
+        WireWords after(words.Size(), 0u);
+        Check(controller.DumpKeysTo(after.Data()) == static_cast<int>(words.Size() * 4) && after == words,
               "Failed Morph insertion changed payload bytes");
         Check(controller.AddKey(&source, FALSE) == 1, "Morph insertion could not recover after allocation failure");
         CKMorphKey *added = static_cast<CKMorphKey *>(controller.GetKey(1));
@@ -4418,7 +4418,7 @@ void MorphEditInsertionFailuresPreserveEveryOwnedArray() {
 void MorphEditRemovalFailurePreservesPayloads() {
     RCKMorphController controller;
     WireWords words = MorphWire<true>();
-    Check(controller.ReadKeysFrom(words.data()) == static_cast<int>(words.size() * 4), "Cannot prepare Morph removal fixture");
+    Check(controller.ReadKeysFrom(words.Data()) == static_cast<int>(words.Size() * 4), "Cannot prepare Morph removal fixture");
     controller.SetLength(37.0f);
     CKMorphKey *first = static_cast<CKMorphKey *>(controller.GetKey(0));
     VxVector *positions = first->PosArray; VxCompressedVector *normals = first->NormArray;
@@ -4429,8 +4429,8 @@ void MorphEditRemovalFailurePreservesPayloads() {
     Check(injected && controller.GetKeyCount() == 2 && controller.GetKey(0) == first &&
           first->PosArray == positions && first->NormArray == normals && controller.GetLength() == 37.0f,
           "Failed Morph removal released payloads or changed count");
-    WireWords after(words.size(), 0u);
-    Check(controller.DumpKeysTo(after.data()) == static_cast<int>(words.size() * 4) && after == words,
+    WireWords after(words.Size(), 0u);
+    Check(controller.DumpKeysTo(after.Data()) == static_cast<int>(words.Size() * 4) && after == words,
           "Failed Morph removal changed payload bytes");
     controller.RemoveKey(0);
     Check(controller.GetKeyCount() == 1 && controller.GetKey(0)->TimeStep == 10.0f, "Morph removal recovery lost surviving key");
@@ -4445,7 +4445,7 @@ void MorphEditRemovalFailurePreservesPayloads() {
 void MorphEditsPreserveDuplicateTimesAndMixedVertexPayloads() {
     RCKMorphController controller;
     WireWords words = MorphWire<true>();
-    Check(controller.ReadKeysFrom(words.data()) == static_cast<int>(words.size() * 4), "Cannot prepare Morph functional edit fixture");
+    Check(controller.ReadKeysFrom(words.Data()) == static_cast<int>(words.Size() * 4), "Cannot prepare Morph functional edit fixture");
     controller.SetLength(37.0f);
     CKMorphKey *first = static_cast<CKMorphKey *>(controller.GetKey(0));
     CKMorphKey duplicate; duplicate.TimeStep = first->TimeStep; duplicate.PosArray = nullptr; duplicate.NormArray = nullptr;
@@ -4453,9 +4453,9 @@ void MorphEditsPreserveDuplicateTimesAndMixedVertexPayloads() {
     const int existing = controller.AddKey(&duplicate, FALSE);
     const bool noAllocation = s_MorphArrayAllocationFailure == 0;
     s_MorphArrayAllocationFailure = -1;
-    WireWords after(words.size(), 0u);
+    WireWords after(words.Size(), 0u);
     Check(existing == 0 && noAllocation && controller.GetKey(0) == first &&
-          controller.DumpKeysTo(after.data()) == static_cast<int>(words.size() * 4) && after == words,
+          controller.DumpKeysTo(after.Data()) == static_cast<int>(words.Size() * 4) && after == words,
           "Morph duplicate changed the existing key or payload presence");
     Check(controller.AddKey(controller.GetKey(1), FALSE) == 1, "Morph owned-key duplicate changed its index");
     Check(controller.AddKey(-5.0f, FALSE) == 0, "Morph prepend changed native time ordering");
@@ -4465,7 +4465,7 @@ void MorphEditsPreserveDuplicateTimesAndMixedVertexPayloads() {
     controller.RemoveKey(-1); controller.RemoveKey(3);
     Check(controller.GetKeyCount() == 3, "Invalid Morph removal index changed state");
     controller.RemoveKey(0);
-    Check(controller.DumpKeysTo(after.data()) == static_cast<int>(words.size() * 4) && after == words,
+    Check(controller.DumpKeysTo(after.Data()) == static_cast<int>(words.Size() * 4) && after == words,
           "Morph prepend/remove changed surviving payloads");
 }
 
@@ -4648,7 +4648,7 @@ void LoadedLinearMatchesOriginalRuntime() {
         CheckLinearReference(controller, fixture);
         CheckSavedController(animation, Type, words);
         auto *copyController = copy.CreateController(Type);
-        copyController->ReadKeysFrom(words.data());
+        copyController->ReadKeysFrom(words.Data());
         copyController->GetKey(0)->TimeStep = -99.0f;
         Check(copyController->Clone(controller), "Linear reference Clone failed");
         Check(copyController->GetKey(0) != controller->GetKey(0), "Linear Clone aliases key storage");
@@ -4773,25 +4773,25 @@ void LoadedBezierMatchesOriginalRuntime() {
 void CheckMorphReference(RCKObjectAnimation &animation, const MorphReference::Fixture &fixture) {
     for (int sampleIndex = 0; sampleIndex < fixture.sampleCount; ++sampleIndex) {
         const auto &sample = fixture.samples[sampleIndex];
-        std::vector<float> vertices(fixture.vertexCount * fixture.stride / sizeof(float) + 8, -12345.0f);
-        std::vector<VxCompressedVector> normals(fixture.vertexCount + 2);
+        XBuffer<float> vertices(fixture.vertexCount * fixture.stride / sizeof(float) + 8, -12345.0f);
+        XBuffer<VxCompressedVector> normals(fixture.vertexCount + 2);
         const CKDWORD sentinel = 0x13572468;
         for (auto &normal : normals) std::memcpy(&normal, &sentinel, sizeof(normal));
         const CKBOOL result = animation.EvaluateMorphTarget(sample.time, fixture.vertexCount,
-            (fixture.outputMask & 1) ? reinterpret_cast<VxVector *>(vertices.data() + 4) : nullptr,
-            fixture.stride, (fixture.outputMask & 2) ? normals.data() + 1 : nullptr);
+            (fixture.outputMask & 1) ? reinterpret_cast<VxVector *>(vertices.Data() + 4) : nullptr,
+            fixture.stride, (fixture.outputMask & 2) ? normals.Data() + 1 : nullptr);
         Check(result == sample.success, "Morph evaluation return value differs from original runtime");
-        for (size_t i = 0; i < vertices.size(); ++i) {
+        for (size_t i = 0; i < vertices.Size(); ++i) {
             if (!(std::fabs(vertices[i] - sample.vertices[i]) < 5.0e-5f)) {
                 std::printf("Morph %s time %.9g vertex buffer[%zu]: %.9g != %.9g\n",
                             fixture.name, sample.time, i, vertices[i], sample.vertices[i]);
                 Check(false, "Morph vertex output or stride padding differs from original runtime");
             }
         }
-        std::vector<CKDWORD> expectedNormals(normals.size());
-        for (size_t i = 0; i < expectedNormals.size(); ++i)
+        XBuffer<CKDWORD> expectedNormals(normals.Size());
+        for (size_t i = 0; i < expectedNormals.Size(); ++i)
             expectedNormals[i] = MorphReference::ExpectedNormalWord(fixture, sampleIndex, static_cast<int>(i));
-        if (std::memcmp(normals.data(), expectedNormals.data(), normals.size() * sizeof(VxCompressedVector))) {
+        if (std::memcmp(normals.Data(), expectedNormals.Data(), normals.Size() * sizeof(VxCompressedVector))) {
             std::printf("Morph %s time %.9g\n", fixture.name, sample.time);
             Check(false, "Morph packed normal output differs beyond the known yaw-wrap correction");
         }
@@ -4836,9 +4836,9 @@ void MorphEditingMatchesOriginalRuntime() {
     for (int step = 0; step < fixture.operationCount; ++step) {
         const auto &op = fixture.operations[step];
         const auto &expected = fixture.states[step];
-        std::vector<CKMorphKey> before;
+        XBuffer<CKMorphKey> before;
         for (int i = 0; i < controller->GetKeyCount(); ++i)
-            before.push_back(*static_cast<CKMorphKey *>(controller->GetKey(i)));
+            before.PushBack(*static_cast<CKMorphKey *>(controller->GetKey(i)));
         std::unique_ptr<VxVector[]> positions(new VxVector[3]);
         std::unique_ptr<VxCompressedVector[]> normals(new VxCompressedVector[3]);
         std::memcpy(positions.get(), op.positions, sizeof(op.positions));
@@ -4870,10 +4870,10 @@ void MorphEditingMatchesOriginalRuntime() {
             break;
         case 6: {
             WireWords sourceWords(controller->DumpKeysTo(nullptr) / sizeof(CKDWORD));
-            controller->DumpKeysTo(sourceWords.data());
+            controller->DumpKeysTo(sourceWords.Data());
             RCKMorphController copy;
             copy.SetLength(controller->GetLength());
-            copy.ReadKeysFrom(sourceWords.data());
+            copy.ReadKeysFrom(sourceWords.Data());
             result = controller->Clone(&copy);
             for (int i = 0; i < controller->GetKeyCount(); ++i) {
                 const auto *a = static_cast<CKMorphKey *>(controller->GetKey(i));
@@ -4917,7 +4917,7 @@ void MorphEditingMatchesOriginalRuntime() {
 
         // The original leaves new, unsupplied position components unspecified.
         // Follow the caller's editing workflow and populate them before Save.
-        if (controller->GetKeyCount() > static_cast<int>(before.size()) &&
+        if (controller->GetKeyCount() > static_cast<int>(before.Size()) &&
             (op.kind == 2 || (op.kind == 1 && !(op.flags & 2)))) {
             auto *key = static_cast<CKMorphKey *>(controller->GetKey(result));
             std::memcpy(key->PosArray, op.positions, controller->GetMorphVertexCount() * sizeof(VxVector));
@@ -4999,8 +4999,8 @@ void MergedMorphPreservesNormalOutputs() {
     const CKDWORD *secondKey = firstKey + 17;
     WireWords firstWords = {1, 4, FirstNormals ? 1u : 0u};
     WireWords secondWords = {1, 4, SecondNormals ? 1u : 0u};
-    firstWords.insert(firstWords.end(), firstKey, firstKey + (FirstNormals ? 17 : 13));
-    secondWords.insert(secondWords.end(), secondKey, secondKey + (SecondNormals ? 17 : 13));
+    firstWords.Append(firstKey, firstKey + (FirstNormals ? 17 : 13));
+    secondWords.Append(secondKey, secondKey + (SecondNormals ? 17 : 13));
     Chunk firstChunk = AnimationWithController(CKANIMATION_MORPH_CONTROL, firstWords);
     Chunk secondChunk = AnimationWithController(CKANIMATION_MORPH_CONTROL, secondWords);
     LoadChunk(first, firstChunk.get());
@@ -5809,8 +5809,8 @@ void ObjectAnimationCopyUsesCharacterOptionAndCopiesNativePlaybackFields() {
         for (int i = 0; i < 5; ++i) {
             Check(controllers[i] && controllers[i] != sourceData.Controllers[i] &&
                   controllers[i]->GetKey(0) != sourceData.Controllers[i]->GetKey(0), "Deep Copy aliases source controllers/keys");
-            WireWords words(sourceData.Payloads[i].size());
-            Check(controllers[i]->DumpKeysTo(words.data()) == static_cast<int>(words.size() * 4) && words == sourceData.Payloads[i],
+            WireWords words(sourceData.Payloads[i].Size());
+            Check(controllers[i]->DumpKeysTo(words.Data()) == static_cast<int>(words.Size() * 4) && words == sourceData.Payloads[i],
                   "Deep Copy changed typed controller payload");
         }
         CKMorphKey *srcKey = static_cast<CKMorphKey *>(source.GetMorphController()->GetKey(0));
@@ -5899,7 +5899,7 @@ void ObjectAnimationCopyRetainsOriginalControllerFixtures() {
             ObjectLifecycleProbe source(&context, "NativeLinearCopySource"), destination(&context, "NativeLinearCopyTarget");
             source.SetLength(20.0f);
             CKAnimController *controller = source.CreateController(linearTypes[category]);
-            Check(controller && controller->ReadKeysFrom(words.data()) > 0, "Cannot load original Linear Copy fixture");
+            Check(controller && controller->ReadKeysFrom(words.Data()) > 0, "Cannot load original Linear Copy fixture");
             Check(destination.Copy(source, dependencies) == CK_OK, "Native Linear fixture Copy failed");
             CheckLinearReference(ObjectLifecycleController(destination, linearTypes[category]), fixture);
         }
@@ -5910,7 +5910,7 @@ void ObjectAnimationCopyRetainsOriginalControllerFixtures() {
             ObjectLifecycleProbe source(&context, "NativeTCBCopySource"), destination(&context, "NativeTCBCopyTarget");
             source.SetLength(20.0f);
             CKAnimController *controller = source.CreateController(tcbTypes[category]);
-            Check(controller && controller->ReadKeysFrom(words.data()) > 0, "Cannot load original TCB Copy fixture");
+            Check(controller && controller->ReadKeysFrom(words.Data()) > 0, "Cannot load original TCB Copy fixture");
             Check(destination.Copy(source, dependencies) == CK_OK, "Native TCB fixture Copy failed");
             CheckTCBReference(ObjectLifecycleController(destination, tcbTypes[category]), fixture);
         }
@@ -5922,7 +5922,7 @@ void ObjectAnimationCopyRetainsOriginalControllerFixtures() {
             ObjectLifecycleProbe source(&context, "NativeBezierCopySource"), destination(&context, "NativeBezierCopyTarget");
             source.SetLength(20.0f);
             CKAnimController *controller = source.CreateController(type);
-            Check(controller && controller->ReadKeysFrom(words.data()) > 0, "Cannot load original Bezier Copy fixture");
+            Check(controller && controller->ReadKeysFrom(words.Data()) > 0, "Cannot load original Bezier Copy fixture");
             Check(destination.Copy(source, dependencies) == CK_OK, "Native Bezier fixture Copy failed");
             CheckBezierReference(ObjectLifecycleController(destination, type), fixture);
         }
@@ -5932,7 +5932,7 @@ void ObjectAnimationCopyRetainsOriginalControllerFixtures() {
         ObjectLifecycleProbe source(&context, "NativeMorphCopySource"), destination(&context, "NativeMorphCopyTarget");
         source.SetLength(20.0f);
         CKAnimController *controller = source.CreateController(CKANIMATION_MORPH_CONTROL);
-        Check(controller && controller->ReadKeysFrom(words.data()) > 0, "Cannot load original Morph Copy fixture");
+        Check(controller && controller->ReadKeysFrom(words.Data()) > 0, "Cannot load original Morph Copy fixture");
         Check(destination.Copy(source, dependencies) == CK_OK, "Native Morph fixture Copy failed");
         CheckMorphReference(destination, fixture);
     }

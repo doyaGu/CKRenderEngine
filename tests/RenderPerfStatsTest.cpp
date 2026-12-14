@@ -1,3 +1,4 @@
+#include "XText.h"
 #include "../src/CKRenderContextDiagnostics.h"
 #include <memory>
 #include <gtest/gtest.h>
@@ -6,7 +7,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
-#include <string>
 
 extern void SetProcessorSpecific_FunctionsPtr();
 
@@ -114,14 +114,14 @@ protected:
         CKRenderSettingsSetOverrideForTests(CKRenderSettingsSection::DebugRenderStats, "Enabled", enabled ? "true" : "false",
             owner ? owner->Settings(owner->Owner) : nullptr);
     }
-    std::string Read() {
+    XText Read() {
         CKDebugLogger::Instance().Flush();
         FILE *file = std::fopen(Path, "rb");
-        if (!file) return std::string();
-        std::string result;
+        if (!file) return XText();
+        XText result;
         char buffer[2048];
         size_t count;
-        while ((count = std::fread(buffer, 1, sizeof(buffer), file)) != 0) result.append(buffer, count);
+        while ((count = std::fread(buffer, 1, sizeof(buffer), file)) != 0) result.Append(buffer, count);
         std::fclose(file);
         return result;
     }
@@ -151,7 +151,7 @@ TEST_F(RenderPerfStatsEnabledTest, RuntimeDisableFreezesCollectionAndLoggingUnti
     CKRenderPerfAddSection(CKRPS_FRAME_SETUP, 123);
     CKRenderPerfLogAndReset();
     Same(before, stats);
-    EXPECT_TRUE(Read().empty());
+    EXPECT_TRUE(Read().IsEmpty());
     Setting(true);
     EXPECT_TRUE(CKRenderPerfStatsEnabled());
     Same(before, stats); // Changing the setting alone does not begin a new frame.
@@ -178,20 +178,20 @@ TEST_F(RenderPerfStatsEnabledTest, LogReportsEveryFieldBeforeAdvancingAndBeginFr
     Seed(stats);
     const CKRenderPerfStats before = stats;
     CKRenderPerfLogAndReset();
-    const std::string line = Read() + " ";
-    EXPECT_NE(std::string::npos, line.find("[RenderStats]"));
+    const XText line = Read() + " ";
+    EXPECT_NE(XText::NPos, line.Find("[RenderStats]"));
     char expected[128];
     for (int i = 0; i < CountCount; ++i) {
         std::snprintf(expected, sizeof(expected), "%s=%u", Counts[i].LogKey, before.*Counts[i].Member);
-        EXPECT_NE(std::string::npos, line.find(expected)) << expected;
+        EXPECT_NE(XText::NPos, line.Find(expected)) << expected;
     }
     for (int i = 0; i < TimeCount; ++i) {
         std::snprintf(expected, sizeof(expected), "%s=%.1f", Times[i].LogKey, before.*Times[i].Member);
-        EXPECT_NE(std::string::npos, line.find(expected)) << expected;
+        EXPECT_NE(XText::NPos, line.Find(expected)) << expected;
     }
     for (int i = 0; i < CKRPS_SECTION_COUNT; ++i) {
         std::snprintf(expected, sizeof(expected), "%s=%.1f", Sections[i], before.SectionsUs[i]);
-        EXPECT_NE(std::string::npos, line.find(expected)) << expected;
+        EXPECT_NE(XText::NPos, line.Find(expected)) << expected;
     }
     EXPECT_EQ(before.FrameIndex + 1, stats.FrameIndex);
     CKRenderPerfStats expectedStats = before;

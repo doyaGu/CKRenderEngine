@@ -1,15 +1,15 @@
+#include "XBuffer.h"
+#include "XSortedArray.h"
 #include <gtest/gtest.h>
 #include "VertexCacheOptimizer.h"
-
 #include <algorithm>
-#include <array>
-#include <deque>
-#include <map>
-#include <vector>
+
+
+
 
 namespace {
-typedef std::array<CKWORD, 3> Triangle;
-typedef std::map<Triangle, int> TriangleCounts;
+typedef XFixedArray<CKWORD, 3> Triangle;
+typedef XSortedMap<Triangle, int> TriangleCounts;
 
 XArray<CKWORD> Indices(const CKWORD *values, int count) {
     XArray<CKWORD> result;
@@ -27,8 +27,8 @@ TriangleCounts CountTriangles(const XArray<CKWORD> &indices) {
     return result;
 }
 
-void ExpectInput(const XArray<CKWORD> &input, const std::vector<CKWORD> &snapshot) {
-    ASSERT_EQ(static_cast<int>(snapshot.size()), input.Size());
+void ExpectInput(const XArray<CKWORD> &input, const XBuffer<CKWORD> &snapshot) {
+    ASSERT_EQ(static_cast<int>(snapshot.Size()), input.Size());
     for (int i = 0; i < input.Size(); ++i)
         EXPECT_EQ(snapshot[static_cast<std::size_t>(i)], input[i]);
 }
@@ -50,18 +50,18 @@ void ExpectCompleted(const VertexCacheOptimizer &optimizer,
 
     // Model chronological FIFO from the actual emitted stream, rather than
     // repeating the optimizer's active-face selection or scoring algorithm.
-    std::deque<int> fifo;
+    XBuffer<int> fifo;
     if (vertexCount > 0)
-        fifo.push_back(0); // The public processing operation seeds vertex0.
+        fifo.PushBack(0); // The public processing operation seeds vertex0.
     for (int i = 0; i < output.Size(); ++i) {
         const int vertex = output[i];
         if (std::find(fifo.begin(), fifo.end(), vertex) != fifo.end())
             continue;
-        if (static_cast<int>(fifo.size()) == cacheSize)
-            fifo.pop_front();
-        fifo.push_back(vertex);
+        if (static_cast<int>(fifo.Size()) == cacheSize)
+            fifo.PopFront();
+        fifo.PushBack(vertex);
     }
-    ASSERT_EQ(static_cast<int>(fifo.size()), optimizer.m_CacheEntries.Size());
+    ASSERT_EQ(static_cast<int>(fifo.Size()), optimizer.m_CacheEntries.Size());
     for (int i = 0; i < optimizer.m_CacheEntries.Size(); ++i)
         EXPECT_EQ(fifo[static_cast<std::size_t>(i)], optimizer.m_CacheEntries[i]);
     for (int vertex = 0; vertex < vertexCount; ++vertex) {
@@ -83,9 +83,9 @@ void ExpectCompleted(const VertexCacheOptimizer &optimizer,
 
 void OptimizeAndCheck(VertexCacheOptimizer &optimizer, const XArray<CKWORD> &input,
                       int vertexCount, int cacheSize) {
-    std::vector<CKWORD> snapshot;
+    XBuffer<CKWORD> snapshot;
     for (int i = 0; i < input.Size(); ++i)
-        snapshot.push_back(input[i]);
+        snapshot.PushBack(input[i]);
     optimizer.Initialize(vertexCount, input.Size() / 3, cacheSize);
     EXPECT_EQ(0, optimizer.m_ProcessedCount);
     EXPECT_EQ(0, optimizer.m_CacheEntries.Size());
