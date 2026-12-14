@@ -24,7 +24,7 @@
 #define CKRST_INTERFACE_REVISION 0x00090000u
 
 enum class CKRasterizerBackend : CKDWORD {
-    Unknown, SdlGpu, OpenGL, Null
+    Unknown, SdlGpu, OpenGL, Null, WebGPU
 };
 
 // ===========================================================================

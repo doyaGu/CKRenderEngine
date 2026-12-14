@@ -17,6 +17,9 @@
 #if defined(CKRE_STATIC_GL_RASTERIZER)
 #include "CKGLRasterizer.h"
 #endif
+#if defined(CKRE_STATIC_WEBGPU_RASTERIZER)
+#include "CKWebGPURasterizer.h"
+#endif
 #if defined(CKRE_STATIC_SDL_GPU_RASTERIZER)
 #include "CKSdlGpuRasterizer.h"
 #endif
@@ -168,6 +171,9 @@ void EnumerateRasterizers() {
 #endif
 #if defined(CKRE_STATIC_GL_RASTERIZER)
         RegisterStaticRasterizer(CKGLRasterizerGetInfo, "CKGLRasterizer");
+#endif
+#if defined(CKRE_STATIC_WEBGPU_RASTERIZER)
+        RegisterStaticRasterizer(CKWebGPURasterizerGetInfo, "CKWebGPURasterizer");
 #endif
 
 #if defined(CKRE_DYNAMIC_RENDER_ENGINE)

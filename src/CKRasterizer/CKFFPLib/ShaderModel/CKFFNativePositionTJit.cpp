@@ -45,7 +45,7 @@ bool ResolveUniforms(Uniforms &out) {
 bool CKFFCompileNativePositionTProgram(const CKFFNativeFragmentKey &input, CKFFSamplerLayout layout,
                                        CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out, bool clipping, bool depthPad) {
     if ((CKDWORD)layout >= CKFF_SAMPLER_LAYOUT_COUNT ||
-        (referenceFormat != CKRST_SHADER_FORMAT_DXIL && referenceFormat != CKRST_SHADER_FORMAT_SPIRV)) return false;
+        (referenceFormat != CKRST_SHADER_FORMAT_DXIL && referenceFormat != CKRST_SHADER_FORMAT_WGSL && referenceFormat != CKRST_SHADER_FORMAT_SPIRV)) return false;
     const bool dxil = referenceFormat == CKRST_SHADER_FORMAT_DXIL;
     Uniforms rows;
     if (!ResolveUniforms(rows)) return false;

@@ -81,7 +81,7 @@ bool CKFFNativeLitDraw(const CKFFConstantSet &constants) {
 static bool CompileNative3dProgram(const CKFFNativeFragmentKey &input, CKFFSamplerLayout layout,
                                   CK_SHADER_FORMAT referenceFormat, bool lighting, CKJitVertexShader &out, bool clipping) {
     if ((CKDWORD)layout >= CKFF_SAMPLER_LAYOUT_COUNT ||
-        (referenceFormat != CKRST_SHADER_FORMAT_DXIL && referenceFormat != CKRST_SHADER_FORMAT_SPIRV)) return false;
+        (referenceFormat != CKRST_SHADER_FORMAT_DXIL && referenceFormat != CKRST_SHADER_FORMAT_WGSL && referenceFormat != CKRST_SHADER_FORMAT_SPIRV)) return false;
     Uniforms rows;
     if (!ResolveUniforms(rows)) return false;
     CKFFNativeFragmentKey key = input;
@@ -93,7 +93,7 @@ static bool CompileNative3dProgram(const CKFFNativeFragmentKey &input, CKFFSampl
     // Mesa lowers its OpVectorTimesMatrix from W back to X with weak FMAs.
     // OpDot can choose different arithmetic, changing depth under EQUAL.
     const auto transformColumns = [&](const CKJitValue *columns, CKJitValue value, bool translate, bool homogeneous) {
-        if (referenceFormat == CKRST_SHADER_FORMAT_SPIRV) {
+        if (referenceFormat != CKRST_SHADER_FORMAT_DXIL) {
             const CKJitValue w = homogeneous ? c(value, 3) : b.Float(translate ? 1.0f : 0.0f);
             CKJitValue result = b.Mul(columns[3], w);
             for (int axis = 2; axis >= 0; --axis)

@@ -54,6 +54,7 @@ static const char *DriverName(const CKRasterizerDriverDesc &desc) {
     switch (desc.Backend) {
     case CKRasterizerBackend::SdlGpu: return "sdlgpu";
     case CKRasterizerBackend::OpenGL: return "opengl";
+    case CKRasterizerBackend::WebGPU: return "webgpu";
     case CKRasterizerBackend::Null: return "null";
     default: return desc.Description.CStr();
     }
@@ -338,7 +339,7 @@ RCKRenderManager::RCKRenderManager(CKContext *context) : CKRenderManager(context
 
     // Keep hardware drivers first. A newly installed GL plugin must not
     // steal driver zero from hosts that create a plain SDL window.
-    for (int gl = 0; gl < 2; ++gl) {
+    for (int rank = 0; rank < 3; ++rank) {
         for (int i = 0; i < rasterizerCount; ++i) {
             CKRasterizer *rasterizer = m_Rasterizers[i];
             int drvCount = rasterizer->GetDriverCount();
@@ -347,7 +348,7 @@ RCKRenderManager::RCKRenderManager(CKContext *context) : CKRenderManager(context
                 CKRasterizerDriver *rstDriver = rasterizer->GetDriver(k);
                 CKRasterizerDriverDesc desc = {};
                 if (rstDriver && rstDriver->GetDesc(&desc) && desc.Hardware &&
-                    (desc.Backend == CKRasterizerBackend::OpenGL) == (gl != 0)) {
+                    (desc.Backend == CKRasterizerBackend::WebGPU ? 2 : desc.Backend == CKRasterizerBackend::OpenGL ? 1 : 0) == rank) {
                     VxDriverDescEx *drvDesc = &m_Drivers[driverId];
                     drvDesc->Rasterizer = rasterizer;
                     drvDesc->RasterizerDriver = rstDriver;

@@ -421,6 +421,18 @@ if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AN
             ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
     endif ()
 endif ()
+if (TARGET ckre_scene_capture AND TARGET CKWebGPURasterizer AND CKRE_BUILD_SHARED AND CKRE_TEST_WEBGPU_RUNTIME)
+    add_custom_target(scene_capture_webgpu_golden DEPENDS ckre_scene_capture CK2_3D CKWebGPURasterizer)
+    add_test(NAME scene_capture_webgpu_golden
+        COMMAND "${CMAKE_COMMAND}"
+            -DTOOL=$<TARGET_FILE:ckre_scene_capture>
+            -DENGINE_DIR=$<TARGET_FILE_DIR:CK2_3D>
+            -DGOLDEN_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/golden
+            -DOUT_DIR=${CMAKE_BINARY_DIR}/scene_capture_webgpu_golden
+            -DRASTERIZER=webgpu
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_golden.cmake)
+    set_tests_properties(scene_capture_webgpu_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
+endif ()
 if (TARGET ckre_scene_capture AND TARGET CKSdlGpuRasterizer AND CKRE_BUILD_SHARED)
     ckre_add_dx8_scene_tests(sdlgpu)
     set_tests_properties(scene_capture_sdlgpu_sprites_text_dx8 scene_capture_sdlgpu_lighting_spotlight_dx8
@@ -531,8 +543,35 @@ ckre_add_ckff_test(ff_native_fragment_jit_tests
 ckre_add_spirv_validation(FFNativeFragmentJitSpirvValidation ff_native_fragment_jit_tests ff_native_fragment_jit_spirv)
 ckre_add_dxbc_validation(FFNativeFragmentJitDxbcValidation ff_native_fragment_jit_tests ff_native_fragment_jit_dxbc)
 
-# Real-backend pixel gate: fixed-function semantics driven through the public
-# rasterizer interface on the SDL_gpu plugin (env-gated, see test_rasterizer3_pixels.cpp).
+if (TARGET CKWebGPURasterizer)
+    ckre_add_ckff_test(ShaderJitWGSLTest ShaderJitWGSLTest.cpp)
+    target_compile_features(ShaderJitWGSLTest PRIVATE cxx_std_20)
+endif ()
+
+if (TARGET CKWebGPURasterizerStatic AND TARGET SDL3::SDL3 AND CKRE_TEST_WEBGPU_RUNTIME)
+    ckre_add_recording_context_white_box_executable(webgpu_ffp_pixel_tests test_rasterizer3_pixels.cpp)
+    target_include_directories(webgpu_ffp_pixel_tests PRIVATE
+        ../src/CKRasterizer/CKWebGPURasterizer/Native
+        ../src/CKRasterizer/CKWebGPURasterizer/Rasterizer)
+    target_compile_definitions(webgpu_ffp_pixel_tests PRIVATE
+        CKRE_PIXEL_WEBGPU=1
+        $<$<PLATFORM_ID:Windows>:NOMINMAX>)
+    target_link_libraries(webgpu_ffp_pixel_tests PRIVATE CKWebGPURasterizerStatic SDL3::SDL3)
+    target_compile_features(webgpu_ffp_pixel_tests PRIVATE cxx_std_20)
+    if (EMSCRIPTEN)
+        target_link_options(webgpu_ffp_pixel_tests PRIVATE -sASYNCIFY_STACK_SIZE=1048576
+            -sSTACK_SIZE=4194304 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)
+        # A browser with a canvas is required. The default Node emulator cannot present.
+    else ()
+        ckre_register_test(webgpu_ffp_pixel_tests)
+        set_tests_properties(webgpu_ffp_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
+        foreach (pixel_case IN ITEMS interop samplers cube clipping readbacks buffers)
+            add_test(NAME webgpu_${pixel_case}_pixel_tests COMMAND webgpu_ffp_pixel_tests --${pixel_case})
+            set_tests_properties(webgpu_${pixel_case}_pixel_tests PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
+        endforeach ()
+    endif ()
+endif ()
+
 if (TARGET CKGLRasterizerStatic AND TARGET SDL3::SDL3 AND CKRE_TEST_GL_RUNTIME)
     ckre_add_recording_context_white_box_test(opengl_ffp_pixel_tests test_rasterizer3_pixels.cpp)
     target_include_directories(opengl_ffp_pixel_tests PRIVATE
@@ -628,6 +667,7 @@ if (TARGET CK2_3DStatic)
         test_static_rasterizer_registration.cpp
     )
     target_compile_definitions(static_rasterizer_registration_tests PRIVATE
+        CKRE_EXPECT_WEBGPU=$<BOOL:$<TARGET_EXISTS:CKWebGPURasterizerStatic>>
         CKRE_EXPECT_GL=$<BOOL:$<TARGET_EXISTS:CKGLRasterizerStatic>>
         CKRE_EXPECT_SDL_GPU=$<BOOL:$<TARGET_EXISTS:CKSdlGpuRasterizerStatic>>)
 

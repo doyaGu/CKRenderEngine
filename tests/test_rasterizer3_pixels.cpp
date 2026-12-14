@@ -12,6 +12,11 @@
 #include "CKSdlGpuRasterizerContext.h"
 #include "CKSdlGpuRasterizer.h"
 #include "CKFFNativeFragmentJit.h"
+#elif defined(CKRE_PIXEL_WEBGPU)
+#include "CKWebGPURasterizerContext.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #else
 #include "CKGLRasterizerContext.h"
 #include "CKGLProgramCache.h"
@@ -104,7 +109,11 @@ struct Backend {
 };
 
 CKBOOL OpenBackend(Backend &b, int width, int height,
+#ifdef CKRE_PIXEL_WEBGPU
+                   CKWebGPUHostDevice *externalDevice = nullptr)
+#else
                    SDL_GPUDevice *externalDevice = NULL)
+#endif
 {
 #ifdef CKRE_PIXEL_SDL_GPU
     b.Window = SDL_CreateWindow("rasterizer3-pixels", 640, 480, SDL_WINDOW_RESIZABLE);
@@ -120,6 +129,14 @@ CKBOOL OpenBackend(Backend &b, int width, int height,
         return FALSE;
     }
     CKSdlGpuRasterizerGetInfo(&b.Info);
+#elif defined(CKRE_PIXEL_WEBGPU)
+    b.Window = SDL_CreateWindow("WebGPU pixels", width, height, SDL_WINDOW_HIDDEN);
+    TestCheckf(b.Window != nullptr, "WebGPU window creation failed: %s", SDL_GetError());
+    if (!b.Window) return FALSE;
+    if (externalDevice)
+        TestCheck(SDL_SetPointerProperty(SDL_GetWindowProperties(b.Window), CKWEBGPU_DEVICE_PROPERTY,
+                                         externalDevice), "provide host device");
+    CKWebGPURasterizerGetInfo(&b.Info);
 #else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
 #ifdef __APPLE__
@@ -4017,7 +4034,11 @@ void CheckFilteredDepthComparison(Backend &b)
     TestCheck(backend->Submit(CKRST_PRESENT_UNCHANGED, FALSE, &submitted) == CK_OK,
               "submit the PCF depth pattern");
 #else
+#ifdef CKRE_PIXEL_WEBGPU
+    auto *backend = static_cast<CKWebGPURasterizerContext *>(b.Context);
+#else
     auto *backend = static_cast<CKGLRasterizerContext *>(b.Context);
+#endif
     CKRasterizerContext *ctx = b.Context;
     CKTextureDesc color;
     VxPixelFormat2ImageDesc(_32_ARGB8888, color.Format);
@@ -4505,6 +4526,10 @@ void CheckResizeAndReadback(Backend &b)
     TestCheck(ctx->EndScene(), "EndScene");
     // The callback arrives at a frame boundary once the backend has the pixels.
     for (int i = 0; i < 16 && capture.Calls == 0; ++i) {
+#if defined(CKRE_PIXEL_WEBGPU) && defined(__EMSCRIPTEN__)
+        // A real browser frame yields to the event loop before the next present.
+        emscripten_sleep(10);
+#endif
         TestCheck(ctx->BackToFront(FALSE), "BackToFront while waiting for the readback");
         if (capture.Calls == 0) {
             BeginFrame(ctx, CKRST_CTXCLEAR_COLOR);
@@ -5560,8 +5585,17 @@ void BackendDepthClipping()
     RunBackendPixelCheck(CheckClippingDisablesUserPlanes);
 #ifdef CKRE_PIXEL_SDL_GPU
     RunBackendPixelCheck(CheckShaderDepthClipping);
+#elif defined(CKRE_PIXEL_WEBGPU)
+    RunBackendPixelCheck([](Backend &backend) {
+        static_cast<CKWebGPURasterizerContext *>(backend.Context)->UseShaderClippingForTests();
+        CheckClippingDisablesUserPlanes(backend);
+    });
 #endif
 }
+
+#ifdef CKRE_PIXEL_WEBGPU
+#include "TestWebGPUInterop.inl"
+#endif
 
 #ifdef CKRE_PIXEL_OPENGL
 #include "TestGLInterop.inl"
@@ -5617,8 +5651,10 @@ int main(int argc, char **argv)
         tests.Run("OpenGL program binary cache validation", &CheckGLProgramCache);
         return tests.ExitCode();
     }
+#endif
+#if defined(CKRE_PIXEL_WEBGPU) || defined(CKRE_PIXEL_OPENGL)
     if (strcmp(selection, "--buffers") == 0) {
-        tests.Run("OpenGL persistent and streamed buffer switching", [] {
+        tests.Run("Backend persistent and streamed buffer switching", [] {
             RunBackendPixelCheck([](Backend &backend) {
                 CheckOrderedBufferUpdates(backend);
                 CheckVertexBufferWrapPixels(backend);
@@ -5628,6 +5664,14 @@ int main(int argc, char **argv)
         });
         return tests.ExitCode();
     }
+#endif
+#ifdef CKRE_PIXEL_WEBGPU
+    if (strcmp(selection, "--interop") == 0) {
+        tests.Run("WebGPU device and texture ownership", &BackendWebGPUInterop);
+        return tests.ExitCode();
+    }
+#endif
+#ifdef CKRE_PIXEL_OPENGL
     if (strcmp(selection, "--interop") == 0) {
         tests.Run("OpenGL host context and texture ownership", &BackendGLInterop);
         return tests.ExitCode();

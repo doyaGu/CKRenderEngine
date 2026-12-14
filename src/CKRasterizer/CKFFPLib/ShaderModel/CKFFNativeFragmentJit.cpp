@@ -797,7 +797,10 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     const CKJitValue native = m_B.And(m_B.And(unmodified, nativeAnisotropy), m_B.And(anisotropic, linearMag));
     const CKJitValue pointMip = m_B.And(m_B.And(unmodified, hasMips),
                                          m_B.And(nearest, m_B.Or(nearestMag, linearMag)));
-    const CKJitValue twoTap = m_B.And(native, m_B.And(hasMips, m_B.Equal(sampler.MaxAnisotropy, m_B.Float(2))));
+    // Explicit filtering can still use the two-tap footprint and face
+    // transitions. Only the hardware shortcut above needs native anisotropy.
+    const CKJitValue twoTap = m_B.And(m_B.And(unmodified, m_B.And(anisotropic, linearMag)),
+        m_B.And(hasMips, m_B.Equal(sampler.MaxAnisotropy, m_B.Float(2))));
     // Only uniform sampler state can guard the implicit lookup. Use the
     // result directly in the interior and skip the explicit mip loop.
     m_B.If(m_B.Or(native, pointMip));

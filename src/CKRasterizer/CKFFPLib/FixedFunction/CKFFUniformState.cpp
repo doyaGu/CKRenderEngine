@@ -136,7 +136,7 @@ CKFFSamplerShaderState CKFFBuildSamplerShaderState(
     // needs neither shader border evaluation nor a second depth comparison.
     const bool manualBorder = borderAxisMask != 0 &&
         (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_BORDER) != 0 &&
-        !depthCompare;
+        (!depthCompare || (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_COMPARE_BORDER) != 0);
     const bool manualAnisotropy = sampler.ShaderAnisotropy != 0 &&
         ((volume &&
           (shaderTargetFlags & CKRST_SHADER_TARGET_MANUAL_VOLUME_ANISO) != 0) ||
