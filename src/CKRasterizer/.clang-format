@@ -1,0 +1,35 @@
+# Shared rasterizer style, tested with clang-format 18.
+BasedOnStyle: LLVM
+ColumnLimit: 108
+IndentWidth: 4
+ContinuationIndentWidth: 4
+UseTab: Never
+AccessModifierOffset: -4
+NamespaceIndentation: None
+IndentCaseLabels: false
+PointerAlignment: Right
+DerivePointerAlignment: false
+AlignOperands: Align
+
+# Keep parameters on the first line while they fit. Align wrapped parameters
+# with the first one and keep the return type with the function name.
+BinPackParameters: true
+BinPackArguments: true
+AllowAllParametersOfDeclarationOnNextLine: false
+AlignAfterOpenBracket: Align
+PenaltyReturnTypeOnItsOwnLine: 6000
+AlwaysBreakTemplateDeclarations: Yes
+
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  SplitEmptyFunction: false
+AllowShortFunctionsOnASingleLine: InlineOnly
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+SeparateDefinitionBlocks: Always
+
+SortIncludes: Never
+FixNamespaceComments: false
