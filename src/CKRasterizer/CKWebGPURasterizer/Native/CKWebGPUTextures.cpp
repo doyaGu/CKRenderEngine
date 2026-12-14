@@ -5,14 +5,10 @@
 #include <algorithm>
 #include <cstring>
 
-CKWebGPURef<WGPUTexture> CKWebGPURasterizerContext::CreateNativeTexture(int width,
-                                                                        int height,
-                                                                        int layers,
-                                                                        int levels,
-                                                                        int samples,
+CKWebGPURef<WGPUTexture> CKWebGPURasterizerContext::CreateNativeTexture(int width, int height, int layers,
+                                                                        int levels, int samples,
                                                                         WGPUTextureFormat format,
-                                                                        WGPUTextureUsage usage,
-                                                                        bool volume)
+                                                                        WGPUTextureUsage usage, bool volume)
 {
     WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
     desc.dimension = volume ? WGPUTextureDimension_3D : WGPUTextureDimension_2D;
@@ -24,10 +20,8 @@ CKWebGPURef<WGPUTexture> CKWebGPURasterizerContext::CreateNativeTexture(int widt
     return {wgpuDeviceCreateTexture(m_Device.get(), &desc), wgpuTextureRelease};
 }
 
-CKWebGPURef<WGPUTextureView> CKWebGPURasterizerContext::CreateTextureView(WGPUTexture texture,
-                                                                          int level,
-                                                                          int slice,
-                                                                          bool cube)
+CKWebGPURef<WGPUTextureView> CKWebGPURasterizerContext::CreateTextureView(WGPUTexture texture, int level,
+                                                                          int slice, bool cube)
 {
     WGPUTextureViewDescriptor desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     desc.baseMipLevel = level;
@@ -47,8 +41,7 @@ CKBOOL CKWebGPURasterizerContext::CreateTexture(const CKTextureDesc *desc, CKDWO
 }
 
 CKBOOL CKWebGPURasterizerContext::ImportTexture(const CKTextureDesc *desc,
-                                                const CKTextureImportDesc *source,
-                                                CKDWORD *out)
+                                                const CKTextureImportDesc *source, CKDWORD *out)
 {
     if (out)
         *out = 0;
@@ -59,8 +52,7 @@ CKBOOL CKWebGPURasterizerContext::ImportTexture(const CKTextureDesc *desc,
 }
 
 bool CKWebGPURasterizerContext::StoreTexture(const CKTextureDesc *desc,
-                                             const CKWebGPUTextureImportData *external,
-                                             CKDWORD *out)
+                                             const CKWebGPUTextureImportData *external, CKDWORD *out)
 {
     if (out)
         *out = 0;
@@ -183,11 +175,8 @@ void CKWebGPURasterizerContext::GenerateMips(CKWebGPUTexture &texture)
     }
 }
 
-CKBOOL CKWebGPURasterizerContext::LoadTexture(CKDWORD handle,
-                                              const VxImageDescEx &image,
-                                              int mip,
-                                              CKRST_CUBEFACE face,
-                                              const CKRECT *region)
+CKBOOL CKWebGPURasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &image, int mip,
+                                              CKRST_CUBEFACE face, const CKRECT *region)
 {
     if (!Ready())
         return FALSE;

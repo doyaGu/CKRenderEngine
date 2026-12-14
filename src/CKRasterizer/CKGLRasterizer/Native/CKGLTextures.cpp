@@ -167,8 +167,7 @@ CKBOOL CKGLRasterizerContext::CreateTexture(const CKTextureDesc *desc, CKDWORD *
     return StoreTexture(desc, nullptr, out);
 }
 
-CKBOOL CKGLRasterizerContext::ImportTexture(const CKTextureDesc *desc,
-                                            const CKTextureImportDesc *source,
+CKBOOL CKGLRasterizerContext::ImportTexture(const CKTextureDesc *desc, const CKTextureImportDesc *source,
                                             CKDWORD *out)
 {
     if (out)
@@ -179,8 +178,7 @@ CKBOOL CKGLRasterizerContext::ImportTexture(const CKTextureDesc *desc,
     return StoreTexture(desc, static_cast<const CKGLTextureImportData *>(source->Data), out);
 }
 
-bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc,
-                                         const CKGLTextureImportData *external,
+bool CKGLRasterizerContext::StoreTexture(const CKTextureDesc *desc, const CKGLTextureImportData *external,
                                          CKDWORD *out)
 {
     if (out)
@@ -315,11 +313,8 @@ void CKGLRasterizerContext::GenerateMips(CKGLTexture &texture)
     m_GL.GenerateMipmap(texture.Target);
 }
 
-CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle,
-                                          const VxImageDescEx &image,
-                                          int mip,
-                                          CKRST_CUBEFACE face,
-                                          const CKRECT *region)
+CKBOOL CKGLRasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescEx &image, int mip,
+                                          CKRST_CUBEFACE face, const CKRECT *region)
 {
     Access access(*this);
     if (!access)

@@ -47,11 +47,8 @@ CKWebGPURef<WGPUSampler> CKWebGPURasterizerContext::Sampler(const CKSamplerDesc 
     return result;
 }
 
-unsigned CKWebGPURasterizerContext::Upload(CKWebGPUUploadStream &stream,
-                                           WGPUBufferUsage usage,
-                                           const void *data,
-                                           unsigned size,
-                                           unsigned alignment)
+unsigned CKWebGPURasterizerContext::Upload(CKWebGPUUploadStream &stream, WGPUBufferUsage usage,
+                                           const void *data, unsigned size, unsigned alignment)
 {
     size_t offset = (stream.Offset + alignment - 1) & ~size_t(alignment - 1);
     unsigned bytes = (size + 3) & ~3u;

@@ -1,9 +1,7 @@
 #include "CKWebGPURasterizerContext.h"
 #include "CKFFImage.h"
 
-CKBOOL CKWebGPURasterizerContext::CopyToTexture(CKDWORD handle,
-                                                const VxRect *src,
-                                                const VxRect *dst,
+CKBOOL CKWebGPURasterizerContext::CopyToTexture(CKDWORD handle, const VxRect *src, const VxRect *dst,
                                                 CKRST_CUBEFACE face)
 {
     auto it = m_Textures.find(handle);
@@ -59,8 +57,7 @@ CKBOOL CKWebGPURasterizerContext::CopyToTexture(CKDWORD handle,
     return TRUE;
 }
 
-int CKWebGPURasterizerContext::CopyFromMemoryBuffer(const CKRECT *rect,
-                                                    VXBUFFER_TYPE buffer,
+int CKWebGPURasterizerContext::CopyFromMemoryBuffer(const CKRECT *rect, VXBUFFER_TYPE buffer,
                                                     const VxImageDescEx &image)
 {
     CKFFMemoryBufferCopy copy;

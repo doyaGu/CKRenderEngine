@@ -2,11 +2,7 @@
 
 #include <algorithm>
 
-CKBOOL CKWebGPURasterizerContext::Clear(CKDWORD flags,
-                                        CKDWORD color,
-                                        float z,
-                                        CKDWORD stencil,
-                                        int count,
+CKBOOL CKWebGPURasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, CKDWORD stencil, int count,
                                         CKRECT *rects)
 {
     if (!Ready() || (count > 0 && !rects) || !EnsureDrawPass())

@@ -23,11 +23,8 @@ struct CKWebGPUTextureImportData {
     WGPUTexture Texture;
 };
 
-inline CKBOOL CKWebGPUImportTexture(CKRasterizerContext *Context,
-                                    const CKTextureDesc *Desc,
-                                    WGPUDevice Device,
-                                    WGPUTexture Texture,
-                                    CKDWORD *OutTexture)
+inline CKBOOL CKWebGPUImportTexture(CKRasterizerContext *Context, const CKTextureDesc *Desc,
+                                    WGPUDevice Device, WGPUTexture Texture, CKDWORD *OutTexture)
 {
     if (OutTexture)
         *OutTexture = 0;

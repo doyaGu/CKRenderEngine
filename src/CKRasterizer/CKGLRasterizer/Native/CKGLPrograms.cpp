@@ -9,9 +9,7 @@
 
 namespace {
 
-uint64_t CacheKey(const std::string &driver,
-                  const std::string &vertex,
-                  const std::string &fragment,
+uint64_t CacheKey(const std::string &driver, const std::string &vertex, const std::string &fragment,
                   const std::string &geometry)
 {
     uint64_t hash = 14695981039346656037ull;
@@ -27,10 +25,7 @@ uint64_t CacheKey(const std::string &driver,
     return hash;
 }
 
-bool LoadBinary(CKGLFunctions &gl,
-                GLuint program,
-                const std::string &path,
-                uint64_t key,
+bool LoadBinary(CKGLFunctions &gl, GLuint program, const std::string &path, uint64_t key,
                 const std::vector<GLint> &formats)
 {
     using namespace CKGLProgramCache;
@@ -106,10 +101,8 @@ void CKGLRasterizerContext::BindProgram(GLuint program)
     m_Bound.Program = program;
 }
 
-bool CKGLRasterizerContext::Link(CKGLProgram &program,
-                                 const std::string &vertex,
-                                 const std::string &fragment,
-                                 const std::string &geometry)
+bool CKGLRasterizerContext::Link(CKGLProgram &program, const std::string &vertex,
+                                 const std::string &fragment, const std::string &geometry)
 {
     const Uint64 start = SDL_GetTicksNS();
     const uint64_t key =
@@ -216,11 +209,9 @@ bool CKGLRasterizerContext::ConfigureProgram(CKGLProgram &program, GLuint name)
     return true;
 }
 
-CKGLProgram *CKGLRasterizerContext::SelectProgram(bool positionT,
-                                                  bool clip,
+CKGLProgram *CKGLRasterizerContext::SelectProgram(bool positionT, bool clip,
                                                   const CKFFTextureBindingSet &textures,
-                                                  const CKFFShaderKey *drawKey,
-                                                  bool shaderScissor,
+                                                  const CKFFShaderKey *drawKey, bool shaderScissor,
                                                   bool shaderTriangleClip)
 {
     const auto &plan = textures.SamplerLayoutPlan;

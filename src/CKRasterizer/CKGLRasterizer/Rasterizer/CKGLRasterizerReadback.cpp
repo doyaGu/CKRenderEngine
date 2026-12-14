@@ -39,8 +39,7 @@ bool CKGLRasterizerContext::ReadRegion(const CKRECT *requested, CKRECT &region)
     return true;
 }
 
-int CKGLRasterizerContext::CopyToMemoryBuffer(const CKRECT *rect,
-                                              VXBUFFER_TYPE buffer,
+int CKGLRasterizerContext::CopyToMemoryBuffer(const CKRECT *rect, VXBUFFER_TYPE buffer,
                                               VxImageDescEx &image)
 {
     Access access(*this);
@@ -58,10 +57,8 @@ int CKGLRasterizerContext::CopyToMemoryBuffer(const CKRECT *rect,
     return bytes;
 }
 
-CKBOOL CKGLRasterizerContext::RequestReadback(const CKRECT *rect,
-                                              VXBUFFER_TYPE buffer,
-                                              CKReadbackCallback callback,
-                                              void *user)
+CKBOOL CKGLRasterizerContext::RequestReadback(const CKRECT *rect, VXBUFFER_TYPE buffer,
+                                              CKReadbackCallback callback, void *user)
 {
     Access access(*this);
     CKGLReadback item{};

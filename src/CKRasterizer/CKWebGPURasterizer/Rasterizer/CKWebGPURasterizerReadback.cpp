@@ -97,8 +97,7 @@ bool CKWebGPURasterizerContext::ReadPixels(CKWebGPUReadback &item, VxImageDescEx
     return true;
 }
 
-int CKWebGPURasterizerContext::CopyToMemoryBuffer(const CKRECT *rect,
-                                                  VXBUFFER_TYPE buffer,
+int CKWebGPURasterizerContext::CopyToMemoryBuffer(const CKRECT *rect, VXBUFFER_TYPE buffer,
                                                   VxImageDescEx &image)
 {
     if (!Ready() || buffer != VXBUFFER_BACKBUFFER || m_FrameState.Open)
@@ -126,10 +125,8 @@ int CKWebGPURasterizerContext::CopyToMemoryBuffer(const CKRECT *rect,
     return size;
 }
 
-CKBOOL CKWebGPURasterizerContext::RequestReadback(const CKRECT *rect,
-                                                  VXBUFFER_TYPE buffer,
-                                                  CKReadbackCallback cb,
-                                                  void *user)
+CKBOOL CKWebGPURasterizerContext::RequestReadback(const CKRECT *rect, VXBUFFER_TYPE buffer,
+                                                  CKReadbackCallback cb, void *user)
 {
     if (!Ready() || buffer != VXBUFFER_BACKBUFFER || !cb)
         return FALSE;

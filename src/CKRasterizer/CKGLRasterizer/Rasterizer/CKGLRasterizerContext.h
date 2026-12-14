@@ -43,16 +43,8 @@ public:
     void SetMakeCurrentForTests(decltype(&SDL_GL_MakeCurrent) fn) { m_MakeCurrent = fn; }
 
     // --- Lifecycle ---
-    CKBOOL Create(WIN_HANDLE Window,
-                  int PosX,
-                  int PosY,
-                  int Width,
-                  int Height,
-                  int Bpp,
-                  CKBOOL Fullscreen,
-                  int RefreshRate,
-                  int Zbpp,
-                  int StencilBpp) override;
+    CKBOOL Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height, int Bpp, CKBOOL Fullscreen,
+                  int RefreshRate, int Zbpp, int StencilBpp) override;
     CKBOOL Resize(int PosX, int PosY, int Width, int Height, CKDWORD Flags) override;
     CKBOOL SetOptions(const CKRasterizerOptions *Options) override;
     CKBOOL GetCaps(CKRasterizerCapsDesc *Caps) const override;
@@ -88,33 +80,18 @@ public:
     void InitDefaultRenderStatesValue() override;
 
     // --- Draw ---
-    CKBOOL DrawPrimitive(VXPRIMITIVETYPE Type,
-                         CKWORD *Indices,
-                         int IndexCount,
+    CKBOOL DrawPrimitive(VXPRIMITIVETYPE Type, CKWORD *Indices, int IndexCount,
                          VxDrawPrimitiveData *Data) override;
-    CKBOOL DrawPrimitiveVB(VXPRIMITIVETYPE Type,
-                           CKDWORD VB,
-                           CKDWORD StartVertex,
-                           CKDWORD VertexCount,
-                           CKWORD *Indices,
-                           int IndexCount) override;
-    CKBOOL DrawPrimitiveVBIB(VXPRIMITIVETYPE Type,
-                             CKDWORD VB,
-                             CKDWORD IB,
-                             CKDWORD MinVertexIndex,
-                             CKDWORD VertexCount,
-                             CKDWORD StartIndex,
-                             int IndexCount) override;
+    CKBOOL DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
+                           CKWORD *Indices, int IndexCount) override;
+    CKBOOL DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD IB, CKDWORD MinVertexIndex,
+                             CKDWORD VertexCount, CKDWORD StartIndex, int IndexCount) override;
 
     // --- Resources ---
     CKBOOL CreateTexture(const CKTextureDesc *Desc, CKDWORD *OutHandle) override;
-    CKBOOL ImportTexture(const CKTextureDesc *Desc,
-                         const CKTextureImportDesc *Import,
+    CKBOOL ImportTexture(const CKTextureDesc *Desc, const CKTextureImportDesc *Import,
                          CKDWORD *OutTexture) override;
-    CKBOOL LoadTexture(CKDWORD Texture,
-                       const VxImageDescEx &Image,
-                       int MipLevel,
-                       CKRST_CUBEFACE Face,
+    CKBOOL LoadTexture(CKDWORD Texture, const VxImageDescEx &Image, int MipLevel, CKRST_CUBEFACE Face,
                        const CKRECT *Region) override;
     CKBOOL GetTextureDesc(CKDWORD Texture, CKTextureDesc *Desc) const override;
     CKBOOL
@@ -122,14 +99,10 @@ public:
     CKBOOL GetVertexBufferDesc(CKDWORD VB, CKVertexBufferDesc *Desc) const override;
     CKBOOL CreateIndexBuffer(const CKIndexBufferDesc *Desc, const void *Data, CKDWORD *OutHandle) override;
     CKBOOL GetIndexBufferDesc(CKDWORD IB, CKIndexBufferDesc *Desc) const override;
-    void *LockVertexBuffer(CKDWORD VB,
-                           CKDWORD StartVertex,
-                           CKDWORD VertexCount,
+    void *LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
                            CKRST_LOCKFLAGS Flags) override;
     CKBOOL UnlockVertexBuffer(CKDWORD VB) override;
-    void *LockIndexBuffer(CKDWORD IB,
-                          CKDWORD StartIndex,
-                          CKDWORD IndexCount,
+    void *LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount,
                           CKRST_LOCKFLAGS Flags) override;
     CKBOOL UnlockIndexBuffer(CKDWORD IB) override;
     CKBOOL DeleteObject(CKRST_HANDLE Handle, CKRST_OBJECTTYPE Type) override;
@@ -143,9 +116,7 @@ public:
     CopyToTexture(CKDWORD Texture, const VxRect *Src, const VxRect *Dst, CKRST_CUBEFACE Face) override;
     int CopyToMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer, VxImageDescEx &Image) override;
     int CopyFromMemoryBuffer(const CKRECT *Rect, VXBUFFER_TYPE Buffer, const VxImageDescEx &Image) override;
-    CKBOOL RequestReadback(const CKRECT *Rect,
-                           VXBUFFER_TYPE Buffer,
-                           CKReadbackCallback Callback,
+    CKBOOL RequestReadback(const CKRECT *Rect, VXBUFFER_TYPE Buffer, CKReadbackCallback Callback,
                            void *User) override;
 
     void SetDiagnosticContext(const CKRenderDiagnosticHandle *context) override
@@ -186,13 +157,8 @@ private:
     // Frame targets and readback
     void RecordDiagnostic(CKRST_DIAGNOSTIC kind) { ++m_Stats.Diagnostics[kind]; }
 
-    bool CreateSurface(CKGLSurface &surface,
-                       int width,
-                       int height,
-                       int samples,
-                       const CKGLTexture *texture = nullptr,
-                       int layer = 0,
-                       bool backBuffer = false);
+    bool CreateSurface(CKGLSurface &surface, int width, int height, int samples,
+                       const CKGLTexture *texture = nullptr, int layer = 0, bool backBuffer = false);
     bool ConfigureWindowTargets(int width, int height, CKDWORD backBuffer);
     bool ProbeSamples(int maximum);
 
@@ -234,15 +200,9 @@ private:
     void CountDraw(VXPRIMITIVETYPE type, int count);
     CKRST_DIAGNOSTIC DrawRejectDiagnostic() const;
     void RecordDrawApproximations();
-    CKBOOL SubmitVertexBuffer(VXPRIMITIVETYPE Type,
-                              CKDWORD VBHandle,
-                              const VertexBufferData &VB,
-                              CKDWORD IBHandle,
-                              CKDWORD BaseVertex,
-                              CKDWORD VertexCount,
-                              CKDWORD StartIndex,
-                              CKDWORD IndexCount,
-                              const CKWORD *Indices = NULL);
+    CKBOOL SubmitVertexBuffer(VXPRIMITIVETYPE Type, CKDWORD VBHandle, const VertexBufferData &VB,
+                              CKDWORD IBHandle, CKDWORD BaseVertex, CKDWORD VertexCount, CKDWORD StartIndex,
+                              CKDWORD IndexCount, const CKWORD *Indices = NULL);
     CKBOOL SubmitPreparedDraw();
     bool Draw(const CKFFDraw &draw);
     bool WaitForPage(CKGLUploadPage &page, bool block);
@@ -252,16 +212,11 @@ private:
     void ApplyPipeline(const CKFFPipelineState &pipeline);
     void ApplyTextures(CKGLProgram &program, const CKFFTextureBindingSet &textures);
     GLuint Sampler(const CKSamplerDesc &desc);
-    CKGLProgram *SelectProgram(bool positionT,
-                               bool clip,
-                               const CKFFTextureBindingSet &textures,
-                               const CKFFShaderKey *drawKey = nullptr,
-                               bool shaderScissor = false,
+    CKGLProgram *SelectProgram(bool positionT, bool clip, const CKFFTextureBindingSet &textures,
+                               const CKFFShaderKey *drawKey = nullptr, bool shaderScissor = false,
                                bool shaderTriangleClip = false);
     bool ConfigureProgram(CKGLProgram &program, GLuint name);
-    bool Link(CKGLProgram &program,
-              const std::string &vertex,
-              const std::string &fragment,
+    bool Link(CKGLProgram &program, const std::string &vertex, const std::string &fragment,
               const std::string &geometry = {});
     bool BindConstants(const CKGLProgram &program, const CKFFConstantSet &constants);
     void BindProgram(GLuint program);

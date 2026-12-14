@@ -1,9 +1,7 @@
 #include "CKGLRasterizerContext.h"
 #include "CKFFImage.h"
 
-CKBOOL CKGLRasterizerContext::CopyToTexture(CKDWORD handle,
-                                            const VxRect *src,
-                                            const VxRect *dst,
+CKBOOL CKGLRasterizerContext::CopyToTexture(CKDWORD handle, const VxRect *src, const VxRect *dst,
                                             CKRST_CUBEFACE face)
 {
     Access access(*this);
@@ -58,8 +56,7 @@ CKBOOL CKGLRasterizerContext::CopyToTexture(CKDWORD handle,
     return ok;
 }
 
-int CKGLRasterizerContext::CopyFromMemoryBuffer(const CKRECT *rect,
-                                                VXBUFFER_TYPE buffer,
+int CKGLRasterizerContext::CopyFromMemoryBuffer(const CKRECT *rect, VXBUFFER_TYPE buffer,
                                                 const VxImageDescEx &image)
 {
     Access access(*this);

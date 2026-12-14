@@ -5,15 +5,8 @@ CKWebGPURasterizerContext::~CKWebGPURasterizerContext()
     BeginShutdown();
 }
 
-CKBOOL CKWebGPURasterizerContext::Create(WIN_HANDLE Window,
-                                         int PosX,
-                                         int PosY,
-                                         int Width,
-                                         int Height,
-                                         int Bpp,
-                                         CKBOOL Fullscreen,
-                                         int RefreshRate,
-                                         int Zbpp,
+CKBOOL CKWebGPURasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height,
+                                         int Bpp, CKBOOL Fullscreen, int RefreshRate, int Zbpp,
                                          int StencilBpp)
 {
     if (m_Device || !Window || Width <= 0 || Height <= 0 || !SDL_IsMainThread())

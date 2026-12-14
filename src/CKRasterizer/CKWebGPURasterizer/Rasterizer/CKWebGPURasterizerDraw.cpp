@@ -38,9 +38,7 @@ void CKWebGPURasterizerContext::RecordDrawApproximations()
     CKFFRecordDrawApproximations(m_Stats, m_FFP.GetLastDrawApproximationMask());
 }
 
-CKBOOL CKWebGPURasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type,
-                                                CKWORD *Indices,
-                                                int IndexCount,
+CKBOOL CKWebGPURasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type, CKWORD *Indices, int IndexCount,
                                                 VxDrawPrimitiveData *Data)
 {
     if (!CheckDeviceForDraw())
@@ -73,14 +71,10 @@ CKBOOL CKWebGPURasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type,
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type,
-                                                     CKDWORD VBHandle,
-                                                     const VertexBufferData &VB,
-                                                     CKDWORD IBHandle,
-                                                     CKDWORD BaseVertex,
-                                                     CKDWORD VertexCount,
-                                                     CKDWORD StartIndex,
-                                                     CKDWORD IndexCount,
+CKBOOL CKWebGPURasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type, CKDWORD VBHandle,
+                                                     const VertexBufferData &VB, CKDWORD IBHandle,
+                                                     CKDWORD BaseVertex, CKDWORD VertexCount,
+                                                     CKDWORD StartIndex, CKDWORD IndexCount,
                                                      const CKWORD *Indices)
 {
     if (!Ready() || !EnsureDrawPass())
@@ -107,12 +101,8 @@ CKBOOL CKWebGPURasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type,
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type,
-                                                  CKDWORD VB,
-                                                  CKDWORD StartVertex,
-                                                  CKDWORD VertexCount,
-                                                  CKWORD *Indices,
-                                                  int IndexCount)
+CKBOOL CKWebGPURasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD StartVertex,
+                                                  CKDWORD VertexCount, CKWORD *Indices, int IndexCount)
 {
     if (!CheckDeviceForDraw())
         return FALSE;
@@ -162,13 +152,9 @@ CKBOOL CKWebGPURasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type,
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::DrawPrimitiveVBIB(VXPRIMITIVETYPE Type,
-                                                    CKDWORD VB,
-                                                    CKDWORD IB,
-                                                    CKDWORD MinVertexIndex,
-                                                    CKDWORD VertexCount,
-                                                    CKDWORD StartIndex,
-                                                    int IndexCount)
+CKBOOL CKWebGPURasterizerContext::DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD IB,
+                                                    CKDWORD MinVertexIndex, CKDWORD VertexCount,
+                                                    CKDWORD StartIndex, int IndexCount)
 {
     if (!CheckDeviceForDraw())
         return FALSE;

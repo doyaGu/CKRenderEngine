@@ -15,12 +15,8 @@ struct CKGLTextureImportData {
     uint32_t Target;
 };
 
-inline CKBOOL CKGLImportTexture(CKRasterizerContext *Context,
-                                const CKTextureDesc *Desc,
-                                SDL_GLContext Owner,
-                                uint32_t Name,
-                                uint32_t Target,
-                                CKDWORD *OutTexture)
+inline CKBOOL CKGLImportTexture(CKRasterizerContext *Context, const CKTextureDesc *Desc,
+                                SDL_GLContext Owner, uint32_t Name, uint32_t Target, CKDWORD *OutTexture)
 {
     if (OutTexture)
         *OutTexture = 0;

@@ -2,12 +2,8 @@
 
 #include <algorithm>
 
-bool CKWebGPURasterizerContext::CreateSurface(CKWebGPUSurface &surface,
-                                              int width,
-                                              int height,
-                                              int samples,
-                                              const CKWebGPUTexture *texture,
-                                              int layer)
+bool CKWebGPURasterizerContext::CreateSurface(CKWebGPUSurface &surface, int width, int height, int samples,
+                                              const CKWebGPUTexture *texture, int layer)
 {
     EndPass();
     CKWebGPUSurface next;
@@ -83,13 +79,9 @@ WGPURenderPassEncoder CKWebGPURasterizerContext::BeginPass(CKWebGPUSurface &surf
     return m_RenderPass.get();
 }
 
-bool CKWebGPURasterizerContext::DrawScreenPass(CKWebGPUSurface &surface,
-                                               WGPUTextureView source,
-                                               const char *entry,
-                                               const CKWebGPUScreenParams &params,
-                                               CKRECT rect,
-                                               unsigned flags,
-                                               unsigned stencil)
+bool CKWebGPURasterizerContext::DrawScreenPass(CKWebGPUSurface &surface, WGPUTextureView source,
+                                               const char *entry, const CKWebGPUScreenParams &params,
+                                               CKRECT rect, unsigned flags, unsigned stencil)
 {
     EndPass();
     const std::string entryPoint(entry);

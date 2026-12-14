@@ -66,13 +66,8 @@ void CKGLRasterizerContext::DeleteSurface(CKGLSurface &surface)
     surface = {};
 }
 
-bool CKGLRasterizerContext::CreateSurface(CKGLSurface &surface,
-                                          int width,
-                                          int height,
-                                          int samples,
-                                          const CKGLTexture *texture,
-                                          int layer,
-                                          bool backBuffer)
+bool CKGLRasterizerContext::CreateSurface(CKGLSurface &surface, int width, int height, int samples,
+                                          const CKGLTexture *texture, int layer, bool backBuffer)
 {
     if (width <= 0 || height <= 0 || width > m_MaxTargetSize || height > m_MaxTargetSize ||
         !SupportsSamples(samples))

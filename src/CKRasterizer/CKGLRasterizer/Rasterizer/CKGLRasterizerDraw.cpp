@@ -38,9 +38,7 @@ void CKGLRasterizerContext::RecordDrawApproximations()
     CKFFRecordDrawApproximations(m_Stats, m_FFP.GetLastDrawApproximationMask());
 }
 
-CKBOOL CKGLRasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type,
-                                            CKWORD *Indices,
-                                            int IndexCount,
+CKBOOL CKGLRasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type, CKWORD *Indices, int IndexCount,
                                             VxDrawPrimitiveData *Data)
 {
     if (!CheckDeviceForDraw())
@@ -74,14 +72,10 @@ CKBOOL CKGLRasterizerContext::DrawPrimitive(VXPRIMITIVETYPE Type,
     return TRUE;
 }
 
-CKBOOL CKGLRasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type,
-                                                 CKDWORD VBHandle,
-                                                 const VertexBufferData &VB,
-                                                 CKDWORD IBHandle,
-                                                 CKDWORD BaseVertex,
-                                                 CKDWORD VertexCount,
-                                                 CKDWORD StartIndex,
-                                                 CKDWORD IndexCount,
+CKBOOL CKGLRasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type, CKDWORD VBHandle,
+                                                 const VertexBufferData &VB, CKDWORD IBHandle,
+                                                 CKDWORD BaseVertex, CKDWORD VertexCount,
+                                                 CKDWORD StartIndex, CKDWORD IndexCount,
                                                  const CKWORD *Indices)
 {
     Access access(*this);
@@ -109,12 +103,8 @@ CKBOOL CKGLRasterizerContext::SubmitVertexBuffer(VXPRIMITIVETYPE Type,
     return TRUE;
 }
 
-CKBOOL CKGLRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type,
-                                              CKDWORD VB,
-                                              CKDWORD StartVertex,
-                                              CKDWORD VertexCount,
-                                              CKWORD *Indices,
-                                              int IndexCount)
+CKBOOL CKGLRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD StartVertex,
+                                              CKDWORD VertexCount, CKWORD *Indices, int IndexCount)
 {
     if (!CheckDeviceForDraw())
         return FALSE;
@@ -164,13 +154,9 @@ CKBOOL CKGLRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type,
     return TRUE;
 }
 
-CKBOOL CKGLRasterizerContext::DrawPrimitiveVBIB(VXPRIMITIVETYPE Type,
-                                                CKDWORD VB,
-                                                CKDWORD IB,
-                                                CKDWORD MinVertexIndex,
-                                                CKDWORD VertexCount,
-                                                CKDWORD StartIndex,
-                                                int IndexCount)
+CKBOOL CKGLRasterizerContext::DrawPrimitiveVBIB(VXPRIMITIVETYPE Type, CKDWORD VB, CKDWORD IB,
+                                                CKDWORD MinVertexIndex, CKDWORD VertexCount,
+                                                CKDWORD StartIndex, int IndexCount)
 {
     if (!CheckDeviceForDraw())
         return FALSE;

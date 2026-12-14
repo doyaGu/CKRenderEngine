@@ -115,8 +115,7 @@ CKBOOL CKGLRasterizerContext::GetTextureDesc(CKDWORD Texture, CKTextureDesc *Des
     return m_PublicResources.GetTextureDesc(Texture, Desc);
 }
 
-CKBOOL CKGLRasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc,
-                                                 const void *Data,
+CKBOOL CKGLRasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc, const void *Data,
                                                  CKDWORD *OutHandle)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
@@ -153,8 +152,7 @@ CKBOOL CKGLRasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc,
     return TRUE;
 }
 
-CKBOOL CKGLRasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc,
-                                                const void *Data,
+CKBOOL CKGLRasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc, const void *Data,
                                                 CKDWORD *OutHandle)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
@@ -190,9 +188,7 @@ CKBOOL CKGLRasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc,
     return TRUE;
 }
 
-void *CKGLRasterizerContext::LockVertexBuffer(CKDWORD VB,
-                                              CKDWORD StartVertex,
-                                              CKDWORD VertexCount,
+void *CKGLRasterizerContext::LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
                                               CKRST_LOCKFLAGS Flags)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
@@ -245,9 +241,7 @@ CKBOOL CKGLRasterizerContext::UnlockVertexBuffer(CKDWORD VB)
     return TRUE;
 }
 
-void *CKGLRasterizerContext::LockIndexBuffer(CKDWORD IB,
-                                             CKDWORD StartIndex,
-                                             CKDWORD IndexCount,
+void *CKGLRasterizerContext::LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount,
                                              CKRST_LOCKFLAGS Flags)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());

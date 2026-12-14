@@ -95,8 +95,7 @@ void CreateTextureBindings(WGPUDevice device, CKWebGPUProgram &program)
 
 } // namespace
 
-bool CKWebGPURasterizerContext::BuildPipeline(CKWebGPUProgram &program,
-                                              const CKFFDraw &draw,
+bool CKWebGPURasterizerContext::BuildPipeline(CKWebGPUProgram &program, const CKFFDraw &draw,
                                               const CKFFNativeFragmentKey &key,
                                               WGPUPrimitiveTopology topology)
 {

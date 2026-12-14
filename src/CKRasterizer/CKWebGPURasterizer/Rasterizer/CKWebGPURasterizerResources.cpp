@@ -86,8 +86,7 @@ CKBOOL CKWebGPURasterizerContext::GetTextureDesc(CKDWORD Texture, CKTextureDesc 
     return m_PublicResources.GetTextureDesc(Texture, Desc);
 }
 
-CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc,
-                                                     const void *Data,
+CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc, const void *Data,
                                                      CKDWORD *OutHandle)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
@@ -124,8 +123,7 @@ CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *D
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc,
-                                                    const void *Data,
+CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc, const void *Data,
                                                     CKDWORD *OutHandle)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
@@ -161,9 +159,7 @@ CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Des
     return TRUE;
 }
 
-void *CKWebGPURasterizerContext::LockVertexBuffer(CKDWORD VB,
-                                                  CKDWORD StartVertex,
-                                                  CKDWORD VertexCount,
+void *CKWebGPURasterizerContext::LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
                                                   CKRST_LOCKFLAGS Flags)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
@@ -214,9 +210,7 @@ CKBOOL CKWebGPURasterizerContext::UnlockVertexBuffer(CKDWORD VB)
     return TRUE;
 }
 
-void *CKWebGPURasterizerContext::LockIndexBuffer(CKDWORD IB,
-                                                 CKDWORD StartIndex,
-                                                 CKDWORD IndexCount,
+void *CKWebGPURasterizerContext::LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount,
                                                  CKRST_LOCKFLAGS Flags)
 {
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());

@@ -2,11 +2,7 @@
 
 #include <algorithm>
 
-CKBOOL CKGLRasterizerContext::Clear(CKDWORD flags,
-                                    CKDWORD color,
-                                    float z,
-                                    CKDWORD stencil,
-                                    int count,
+CKBOOL CKGLRasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, CKDWORD stencil, int count,
                                     CKRECT *rects)
 {
     Access access(*this);
