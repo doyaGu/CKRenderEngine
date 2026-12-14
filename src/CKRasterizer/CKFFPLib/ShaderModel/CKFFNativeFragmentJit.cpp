@@ -950,8 +950,9 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     const CKJitValue lastMip = m_B.IntToFloat(m_B.IntSub(levels, m_B.Int(1)));
     const CKJitValue coarse = m_B.Ceil(m_B.Min(plan[2], lastMip));
     const CKJitValue outerSpan = m_B.Mul(size, m_B.Max(axisSpan, span));
-    const CKJitValue tapMargin =
-        m_B.Add(m_B.Mul(m_B.Float(0.25f), outerSpan), m_B.Mul(half, m_B.Exp2(coarse)));
+    // Native cube taps can reach past the explicit pair. Bound the whole
+    // projected radius and the coarser mip's bilinear support, as in ckSampleCubeBias.
+    const CKJitValue tapMargin = m_B.Mul(half, m_B.Add(outerSpan, m_B.Exp2(coarse)));
     const CKJitValue margin = m_B.Select(twoTap, tapMargin, m_B.Add(one, footprint));
     // Select the mip and the point texel together. The explicit path
     // handles linear magnification and resolves face ties in Z/Y/X order.

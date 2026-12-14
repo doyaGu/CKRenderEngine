@@ -86,8 +86,12 @@ Other paths use 1/√2. For a major diameter L and perpendicular
 diameter S in texels, the ratio is R = clamp(L / max(S, 1), 1, 2).
 Each tap moves (R − 1) / 4 of the major gradient from the midpoint.
 At 1.5× this puts each center 3/16 texel away for a one-texel minor axis.
-SDL_GPU uses the native sampler when the outer tap and the bilinear radius
-of the coarser contributing mip fit on the face. For a power-of-two mip
+The explicit pair reaches at most a quarter of the major gradient. The
+native sampler can place taps farther out, including on Vulkan. SDL_GPU
+therefore reserves half the larger of the pixel and quad diameters plus
+the coarser mip's bilinear radius before using seamless hardware filtering.
+This guard only selects the sampling path. It leaves the explicit tap
+positions and the sampler's LOD unchanged. For a power-of-two mip
 chain in the Metal single-cube programs, this check uses the reach along
 each face axis. It includes the reoriented tap offset and retains the
 pixel gradient as a lower bound. Near the edge, a tap that

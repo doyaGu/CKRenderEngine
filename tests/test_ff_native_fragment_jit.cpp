@@ -704,7 +704,7 @@ struct Reference {
             const float footprint = span(gradients) * texture.Size[0];
             const float coarse = std::ceil(std::fmin(lod, float(texture.Levels - 1)));
             const float outerSpan = std::fmax(pixelSpan, span(gradients)) * texture.Size[0];
-            const float radius = 0.25f * outerSpan + 0.5f * std::exp2(coarse);
+            const float radius = 0.5f * outerSpan + 0.5f * std::exp2(coarse);
             if (margin * texture.Size[0] > (pair ? radius : 1 + footprint))
                 return sampleDirection();
         }
@@ -2688,9 +2688,11 @@ void TestCubeFiltering() {
             XArray<uint32_t> dxbc;
             TestCheck(CKJitEmitDxbc(shader, kLayout, dxbc) && dxbc.Size() > 0, "emit cube DXBC");
 #endif
-            // Cross a tie in both directions on each pair of faces.
+            // Cross each face tie and probe an interior footprint. For (1, -5/8, 0)
+            // lane zero is 24 texels from the edge. Its mip radius is 16 and
+            // projected diameter is about 19, so only the explicit pair fits.
             for (int axis = 0; axis < 3; ++axis) {
-                for (float minor : {-1.01f, -1.f, -0.99f, 0.f, 0.99f, 1.f, 1.01f}) {
+                for (float minor : {-1.01f, -1.f, -0.99f, -0.625f, 0.f, 0.99f, 1.f, 1.01f}) {
                     float *coord = fragment.Registers[REG_TEXCOORD0];
                     coord[axis] = 1;
                     coord[(axis + 1) % 3] = minor;

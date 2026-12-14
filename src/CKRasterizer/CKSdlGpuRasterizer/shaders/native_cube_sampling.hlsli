@@ -168,10 +168,11 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         float2 edge = min(uv, 1.0 - uv) * float(width);
         bool insideFace = all(edge > 1.0 + span * float(width));
         if (twoTap) {
-            // Bound the outer tap plus the bilinear radius of the coarser
-            // contributing mip. Keep native filtering inside this boundary.
+            // Hardware taps need not coincide with the explicit pair at +/-1/4.
+            // Reserve half the projected diameter plus the bilinear radius
+            // of the coarser mip before allowing seamless cube filtering.
             float coarse = ceil(clamp(lod, 0.0, float(levels - 1)));
-            float2 extent = 0.25 * max(pixelSpan, span);
+            float2 extent = 0.5 * max(pixelSpan, span);
 #if defined(CKFF_CUBE_COMPACT) || defined(CKFF_CUBE_NO_DISCARD)
             if (metalPowerOfTwo) {
                 // A footprint along the seam only needs its perpendicular reach
