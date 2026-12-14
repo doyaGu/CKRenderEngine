@@ -108,11 +108,23 @@ checker intensity difference at this silhouette pixel. Fragment-only JIT,
 the other checkpoints and comparisons against an external reference keep
 checking that pixel.
 
-The Direct3D 12 WARP comparison has a separate one-pixel mask at
-(320,371) in the same frame. The checker face matches, with an 8/255
-difference in red and blue at this silhouette pixel. The difference
-appears with full JIT on x86 and fragment-only JIT on ARM64. The mask
-applies to both internal JIT comparisons on WARP.
+Direct3D 12 WARP has a separate one-pixel mask at (320,371) in frame 90.
+It applies only to the two internal WARP JIT comparisons. Comparisons
+against external references still check that pixel.
+
+The pixel is on the checker texture's +Z face. The 2× anisotropic filter
+uses native sampling when the distance to the face edge exceeds the
+sampling footprint margin. On x64, switching the vertex shader in the JIT
+pipeline changes that distance by about 0.000153 base-level texels, enough
+to cross the threshold. The red and blue channels are 171 with JIT off or
+fragment-only JIT on x86 and x64, and 163 with full JIT. On ARM64, JIT off
+and full JIT give 163, while fragment-only JIT gives 171.
+
+Forcing the native path produced 163 in all three modes on x64 and ARM64.
+Forcing the explicit path produced 171 with two taps at mip levels 2 and 3.
+The mask keeps this measured sampling difference local to the parity test.
+[WARP x64 capture](https://github.com/doyaGu/NeMo2/actions/runs/49171899924) ·
+[WARP ARM64 capture](https://github.com/doyaGu/NeMo2/actions/runs/49172349021)
 
 The [static sphere](frames/oracle/cube_face_filter.png) shows six solid
 faces at frame 5. The [dynamic captures](frames/oracle/checkpoints) use the
