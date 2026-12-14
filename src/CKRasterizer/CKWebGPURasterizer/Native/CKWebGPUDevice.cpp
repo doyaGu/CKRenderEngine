@@ -7,96 +7,108 @@
 #endif
 
 namespace {
-void Report(WGPUStringView message) {
+
+void ReportError(WGPUStringView message)
+{
     if (message.data)
         SDL_LogError(SDL_LOG_CATEGORY_RENDER, "WebGPU: %.*s", int(message.length), message.data);
 }
-template <class T> struct Request {
-    std::atomic<bool> done{false};
-    T result = nullptr;
-    template <class Status> static void Callback(Status, T value, WGPUStringView message, void *u, void *) {
-        auto &r = *static_cast<Request *>(u);
+
+template <class T>
+struct DeviceRequest {
+    std::atomic<bool> Done{false};
+    T Result = nullptr;
+
+    template <class Status>
+    static void Callback(Status, T value, WGPUStringView message, void *user, void *)
+    {
+        auto &request = *static_cast<DeviceRequest *>(user);
         if (!value)
-            Report(message);
-        r.result = value;
-        r.done = true;
+            ReportError(message);
+        request.Result = value;
+        request.Done = true;
     }
 };
 } // namespace
 
-bool CKWebGPURasterizerContext::MakeSurface() {
-    auto props = SDL_GetWindowProperties(window);
-    WGPUSurfaceDescriptor d = WGPU_SURFACE_DESCRIPTOR_INIT;
+bool CKWebGPURasterizerContext::CreateWindowSurface()
+{
+    auto properties = SDL_GetWindowProperties(m_SdlWindow);
+    WGPUSurfaceDescriptor surfaceDesc = WGPU_SURFACE_DESCRIPTOR_INIT;
 #ifdef _WIN32
     WGPUSurfaceSourceWindowsHWND win = WGPU_SURFACE_SOURCE_WINDOWS_HWND_INIT;
-    win.hinstance = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr);
-    win.hwnd = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    win.hinstance = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr);
+    win.hwnd = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
     if (!win.hwnd)
         return false;
-    d.nextInChain = &win.chain;
+    surfaceDesc.nextInChain = &win.chain;
 #elif defined(__APPLE__)
-    if (!metalView)
-        metalView = SDL_Metal_CreateView(window);
-    if (!metalView)
+    if (!m_MetalView)
+        m_MetalView = SDL_Metal_CreateView(m_SdlWindow);
+    if (!m_MetalView)
         return false;
     WGPUSurfaceSourceMetalLayer layer = WGPU_SURFACE_SOURCE_METAL_LAYER_INIT;
-    layer.layer = SDL_Metal_GetLayer(metalView);
-    d.nextInChain = &layer.chain;
+    layer.layer = SDL_Metal_GetLayer(m_MetalView);
+    surfaceDesc.nextInChain = &layer.chain;
 #elif defined(__EMSCRIPTEN__)
-    WGPUEmscriptenSurfaceSourceCanvasHTMLSelector canvas = WGPU_EMSCRIPTEN_SURFACE_SOURCE_CANVAS_HTML_SELECTOR_INIT;
-    canvas.selector = StringView(SDL_GetStringProperty(props, SDL_PROP_WINDOW_EMSCRIPTEN_CANVAS_ID_STRING, "#canvas"));
-    d.nextInChain = &canvas.chain;
+    WGPUEmscriptenSurfaceSourceCanvasHTMLSelector canvas =
+        WGPU_EMSCRIPTEN_SURFACE_SOURCE_CANVAS_HTML_SELECTOR_INIT;
+    canvas.selector = CKWebGPUStringView(
+        SDL_GetStringProperty(properties, SDL_PROP_WINDOW_EMSCRIPTEN_CANVAS_ID_STRING, "#canvas"));
+    surfaceDesc.nextInChain = &canvas.chain;
 #else
-    WGPUSurfaceSourceWaylandSurface wl = WGPU_SURFACE_SOURCE_WAYLAND_SURFACE_INIT;
-    WGPUSurfaceSourceXlibWindow x = WGPU_SURFACE_SOURCE_XLIB_WINDOW_INIT;
-    wl.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
-    wl.surface = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
-    x.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
-    x.window = SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
-    if (!wl.surface && !x.window)
+    WGPUSurfaceSourceWaylandSurface wayland = WGPU_SURFACE_SOURCE_WAYLAND_SURFACE_INIT;
+    WGPUSurfaceSourceXlibWindow x11 = WGPU_SURFACE_SOURCE_XLIB_WINDOW_INIT;
+    wayland.display = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
+    wayland.surface = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+    x11.display = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+    x11.window = SDL_GetNumberProperty(properties, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    if (!wayland.surface && !x11.window)
         return false;
-    d.nextInChain = wl.surface ? &wl.chain : &x.chain;
+    surfaceDesc.nextInChain = wayland.surface ? &wayland.chain : &x11.chain;
 #endif
-    auto handle = wgpuInstanceCreateSurface(instance.get(), &d);
+    auto handle = wgpuInstanceCreateSurface(m_Instance.get(), &surfaceDesc);
     if (!handle)
         return false;
-    surface.reset(handle, wgpuSurfaceRelease);
+    m_Surface.reset(handle, wgpuSurfaceRelease);
     return true;
 }
 
-void CKWebGPURasterizerContext::Pump() {
+void CKWebGPURasterizerContext::ProcessDeviceEvents()
+{
 #ifdef CKWEBGPU_NATIVE
-    if (device)
-        wgpuDevicePoll(device.get(), false, nullptr);
+    if (m_Device)
+        wgpuDevicePoll(m_Device.get(), false, nullptr);
 #else
-    wgpuInstanceProcessEvents(instance.get());
+    wgpuInstanceProcessEvents(m_Instance.get());
 #endif
 }
 
-bool CKWebGPURasterizerContext::InitDevice() {
+bool CKWebGPURasterizerContext::InitDevice()
+{
     auto *host = static_cast<CKWebGPUHostDevice *>(
-        SDL_GetPointerProperty(SDL_GetWindowProperties(window), CKWEBGPU_DEVICE_PROPERTY, nullptr));
+        SDL_GetPointerProperty(SDL_GetWindowProperties(m_SdlWindow), CKWEBGPU_DEVICE_PROPERTY, nullptr));
     if (host) {
         if (!host->Instance || !host->Adapter || !host->Device)
             return SDL_SetError("Incomplete borrowed WebGPU device");
         wgpuInstanceAddRef(host->Instance);
         wgpuAdapterAddRef(host->Adapter);
         wgpuDeviceAddRef(host->Device);
-        instance.reset(host->Instance, wgpuInstanceRelease);
-        adapter.reset(host->Adapter, wgpuAdapterRelease);
-        device.reset(host->Device, wgpuDeviceRelease);
+        m_Instance.reset(host->Instance, wgpuInstanceRelease);
+        m_Adapter.reset(host->Adapter, wgpuAdapterRelease);
+        m_Device.reset(host->Device, wgpuDeviceRelease);
     } else {
-        auto i = wgpuCreateInstance(nullptr);
-        if (!i)
+        auto instance = wgpuCreateInstance(nullptr);
+        if (!instance)
             return SDL_SetError("Cannot create WebGPU instance");
-        instance.reset(i, wgpuInstanceRelease);
+        m_Instance.reset(instance, wgpuInstanceRelease);
     }
-    if (!MakeSurface())
+    if (!CreateWindowSurface())
         return SDL_SetError("Cannot create WebGPU surface");
-    if (!device) {
+    if (!m_Device) {
         auto wait = [&](auto &request) {
-            while (!request.done) {
-                Pump();
+            while (!request.Done) {
+                ProcessDeviceEvents();
 #ifdef __EMSCRIPTEN__
                 emscripten_sleep(1);
 #else
@@ -104,83 +116,85 @@ bool CKWebGPURasterizerContext::InitDevice() {
 #endif
             }
         };
-        Request<WGPUAdapter> a;
-        WGPURequestAdapterOptions opts = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
-        opts.compatibleSurface = surface.get();
-        WGPURequestAdapterCallbackInfo ai = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
-        ai.mode = WGPUCallbackMode_AllowSpontaneous;
-        ai.userdata1 = &a;
-        ai.callback = a.Callback<WGPURequestAdapterStatus>;
-        wgpuInstanceRequestAdapter(instance.get(), &opts, ai);
-        wait(a);
-        if (!a.result)
+        DeviceRequest<WGPUAdapter> adapterRequest;
+        WGPURequestAdapterOptions options = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
+        options.compatibleSurface = m_Surface.get();
+        WGPURequestAdapterCallbackInfo adapterCallback = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
+        adapterCallback.mode = WGPUCallbackMode_AllowSpontaneous;
+        adapterCallback.userdata1 = &adapterRequest;
+        adapterCallback.callback = adapterRequest.Callback<WGPURequestAdapterStatus>;
+        wgpuInstanceRequestAdapter(m_Instance.get(), &options, adapterCallback);
+        wait(adapterRequest);
+        if (!adapterRequest.Result)
             return SDL_SetError("No compatible WebGPU adapter");
-        adapter.reset(a.result, wgpuAdapterRelease);
+        m_Adapter.reset(adapterRequest.Result, wgpuAdapterRelease);
         std::vector<WGPUFeatureName> features;
-        for (auto f :
-             {WGPUFeatureName_DepthClipControl, WGPUFeatureName_TextureCompressionBC, WGPUFeatureName_ClipDistances})
-            if (wgpuAdapterHasFeature(adapter.get(), f))
-                features.push_back(f);
+        for (auto feature : {WGPUFeatureName_DepthClipControl, WGPUFeatureName_TextureCompressionBC,
+                             WGPUFeatureName_ClipDistances})
+            if (wgpuAdapterHasFeature(m_Adapter.get(), feature))
+                features.push_back(feature);
         WGPUDeviceDescriptor desc = WGPU_DEVICE_DESCRIPTOR_INIT;
         desc.requiredFeatureCount = features.size();
         desc.requiredFeatures = features.data();
-        desc.uncapturedErrorCallbackInfo.callback = [](WGPUDevice const *, WGPUErrorType, WGPUStringView msg, void *,
-                                                       void *) { Report(msg); };
+        desc.uncapturedErrorCallbackInfo.callback =
+            [](WGPUDevice const *, WGPUErrorType, WGPUStringView msg, void *, void *) { ReportError(msg); };
         desc.deviceLostCallbackInfo.mode = WGPUCallbackMode_AllowSpontaneous;
-        desc.deviceLostCallbackInfo.userdata1 = new std::shared_ptr<Events>(events);
-        desc.deviceLostCallbackInfo.callback = [](WGPUDevice const *, WGPUDeviceLostReason reason, WGPUStringView msg,
-                                                  void *ptr, void *) {
-            auto owner = static_cast<std::shared_ptr<Events> *>(ptr);
-            (*owner)->lost = true;
+        desc.deviceLostCallbackInfo.userdata1 = new std::shared_ptr<CKWebGPUDeviceEvents>(m_DeviceEvents);
+        desc.deviceLostCallbackInfo.callback = [](WGPUDevice const *, WGPUDeviceLostReason reason,
+                                                  WGPUStringView msg, void *ptr, void *) {
+            auto owner = static_cast<std::shared_ptr<CKWebGPUDeviceEvents> *>(ptr);
+            (*owner)->Lost = true;
             delete owner;
             if (reason != WGPUDeviceLostReason_Destroyed)
-                Report(msg);
+                ReportError(msg);
         };
-        Request<WGPUDevice> dev;
-        WGPURequestDeviceCallbackInfo di = WGPU_REQUEST_DEVICE_CALLBACK_INFO_INIT;
-        di.mode = WGPUCallbackMode_AllowSpontaneous;
-        di.userdata1 = &dev;
-        di.callback = dev.Callback<WGPURequestDeviceStatus>;
-        wgpuAdapterRequestDevice(adapter.get(), &desc, di);
-        wait(dev);
-        if (!dev.result)
+        DeviceRequest<WGPUDevice> deviceRequest;
+        WGPURequestDeviceCallbackInfo deviceCallback = WGPU_REQUEST_DEVICE_CALLBACK_INFO_INIT;
+        deviceCallback.mode = WGPUCallbackMode_AllowSpontaneous;
+        deviceCallback.userdata1 = &deviceRequest;
+        deviceCallback.callback = deviceRequest.Callback<WGPURequestDeviceStatus>;
+        wgpuAdapterRequestDevice(m_Adapter.get(), &desc, deviceCallback);
+        wait(deviceRequest);
+        if (!deviceRequest.Result)
             return SDL_SetError("WebGPU device request failed");
-        device.reset(dev.result, wgpuDeviceRelease);
+        m_Device.reset(deviceRequest.Result, wgpuDeviceRelease);
     }
-    queue.reset(wgpuDeviceGetQueue(device.get()), wgpuQueueRelease);
-    if (!queue)
+    m_Queue.reset(wgpuDeviceGetQueue(m_Device.get()), wgpuQueueRelease);
+    if (!m_Queue)
         return false;
-    nativeDepth = wgpuDeviceHasFeature(device.get(), WGPUFeatureName_DepthClipControl);
-    nativeClip = wgpuDeviceHasFeature(device.get(), WGPUFeatureName_ClipDistances);
-    bc = wgpuDeviceHasFeature(device.get(), WGPUFeatureName_TextureCompressionBC);
+    m_SupportsDepthClipControl = wgpuDeviceHasFeature(m_Device.get(), WGPUFeatureName_DepthClipControl);
+    m_SupportsClipDistances = wgpuDeviceHasFeature(m_Device.get(), WGPUFeatureName_ClipDistances);
+    m_SupportsBC = wgpuDeviceHasFeature(m_Device.get(), WGPUFeatureName_TextureCompressionBC);
     WGPULimits limits = WGPU_LIMITS_INIT;
-    if (wgpuDeviceGetLimits(device.get(), &limits) != WGPUStatus_Success)
+    if (wgpuDeviceGetLimits(m_Device.get(), &limits) != WGPUStatus_Success)
         return false;
-    maxTarget = maxCube = caps.MaxTextureSize = limits.maxTextureDimension2D;
-    maxVolume = limits.maxTextureDimension3D;
-    alignment = limits.minUniformBufferOffsetAlignment;
-    WGPUSurfaceCapabilities sc = WGPU_SURFACE_CAPABILITIES_INIT;
-    if (wgpuSurfaceGetCapabilities(surface.get(), adapter.get(), &sc) != WGPUStatus_Success)
+    m_MaxTargetSize = m_MaxCubeSize = m_Caps.MaxTextureSize = limits.maxTextureDimension2D;
+    m_MaxVolumeSize = limits.maxTextureDimension3D;
+    m_UniformAlignment = limits.minUniformBufferOffsetAlignment;
+    WGPUSurfaceCapabilities capabilities = WGPU_SURFACE_CAPABILITIES_INIT;
+    if (wgpuSurfaceGetCapabilities(m_Surface.get(), m_Adapter.get(), &capabilities) != WGPUStatus_Success)
         return false;
-    if (!sc.formatCount) {
-        wgpuSurfaceCapabilitiesFreeMembers(sc);
+    if (!capabilities.formatCount) {
+        wgpuSurfaceCapabilitiesFreeMembers(capabilities);
         return false;
     }
-    config.device = device.get();
-    config.format = sc.formats[0];
-    config.usage = WGPUTextureUsage_RenderAttachment;
-    for (size_t i = 0; i < sc.formatCount; i++)
-        if (sc.formats[i] == WGPUTextureFormat_BGRA8Unorm || sc.formats[i] == WGPUTextureFormat_RGBA8Unorm) {
-            config.format = sc.formats[i];
+    m_SurfaceConfig.device = m_Device.get();
+    m_SurfaceConfig.format = capabilities.formats[0];
+    m_SurfaceConfig.usage = WGPUTextureUsage_RenderAttachment;
+    for (size_t i = 0; i < capabilities.formatCount; i++)
+        if (capabilities.formats[i] == WGPUTextureFormat_BGRA8Unorm ||
+            capabilities.formats[i] == WGPUTextureFormat_RGBA8Unorm) {
+            m_SurfaceConfig.format = capabilities.formats[i];
             break;
         }
-    if (sc.alphaModeCount)
-        config.alphaMode = sc.alphaModes[0];
-    fastMode = WGPUPresentMode_Fifo;
-    for (size_t i = 0; i < sc.presentModeCount; i++)
-        if (sc.presentModes[i] == WGPUPresentMode_Immediate || sc.presentModes[i] == WGPUPresentMode_Mailbox)
-            fastMode = sc.presentModes[i];
-    wgpuSurfaceCapabilitiesFreeMembers(sc);
+    if (capabilities.alphaModeCount)
+        m_SurfaceConfig.alphaMode = capabilities.alphaModes[0];
+    m_FastPresentMode = WGPUPresentMode_Fifo;
+    for (size_t i = 0; i < capabilities.presentModeCount; i++)
+        if (capabilities.presentModes[i] == WGPUPresentMode_Immediate ||
+            capabilities.presentModes[i] == WGPUPresentMode_Mailbox)
+            m_FastPresentMode = capabilities.presentModes[i];
+    wgpuSurfaceCapabilitiesFreeMembers(capabilities);
     WGPUBindGroupLayoutEntry entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
     entry.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
     entry.buffer.type = WGPUBufferBindingType_Uniform;
@@ -188,45 +202,48 @@ bool CKWebGPURasterizerContext::InitDevice() {
     WGPUBindGroupLayoutDescriptor layout = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
     layout.entries = &entry;
     layout.entryCount = 1;
-    constantLayout.reset(wgpuDeviceCreateBindGroupLayout(device.get(), &layout), wgpuBindGroupLayoutRelease);
-    screen = Shader(screenShader);
-    return screen && constantLayout;
+    m_ConstantLayout.reset(wgpuDeviceCreateBindGroupLayout(m_Device.get(), &layout),
+                           wgpuBindGroupLayoutRelease);
+    m_ScreenShader = CreateShaderModule(screenShader);
+    return m_ScreenShader && m_ConstantLayout;
 }
 
-bool CKWebGPURasterizerContext::Present(bool sync) {
+bool CKWebGPURasterizerContext::Present(bool sync)
+{
     int width = 0, height = 0;
-    SDL_GetWindowSizeInPixels(window, &width, &height);
-    if (width <= 0 || height <= 0 || SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
+    SDL_GetWindowSizeInPixels(m_SdlWindow, &width, &height);
+    if (width <= 0 || height <= 0 || SDL_GetWindowFlags(m_SdlWindow) & SDL_WINDOW_MINIMIZED)
         return true;
-    if (!surface && !MakeSurface())
+    if (!m_Surface && !CreateWindowSurface())
         return false;
-    auto mode = sync ? WGPUPresentMode_Fifo : fastMode;
-    if (config.width != unsigned(width) || config.height != unsigned(height) || config.presentMode != mode) {
-        config.width = width;
-        config.height = height;
-        config.presentMode = mode;
-        wgpuSurfaceConfigure(surface.get(), &config);
+    auto mode = sync ? WGPUPresentMode_Fifo : m_FastPresentMode;
+    if (m_SurfaceConfig.width != unsigned(width) || m_SurfaceConfig.height != unsigned(height) ||
+        m_SurfaceConfig.presentMode != mode) {
+        m_SurfaceConfig.width = width;
+        m_SurfaceConfig.height = height;
+        m_SurfaceConfig.presentMode = mode;
+        wgpuSurfaceConfigure(m_Surface.get(), &m_SurfaceConfig);
     }
     WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
-    wgpuSurfaceGetCurrentTexture(surface.get(), &frame);
-    Surface dst;
+    wgpuSurfaceGetCurrentTexture(m_Surface.get(), &frame);
+    CKWebGPUSurface dst;
     if (frame.texture)
-        dst.color.reset(frame.texture, wgpuTextureRelease);
+        dst.Color.reset(frame.texture, wgpuTextureRelease);
     switch (frame.status) {
     case WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal:
         break;
     case WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal:
-        config.width = 0;
+        m_SurfaceConfig.width = 0;
         break;
     case WGPUSurfaceGetCurrentTextureStatus_Timeout:
         return true;
     case WGPUSurfaceGetCurrentTextureStatus_Outdated:
-        config.width = 0;
+        m_SurfaceConfig.width = 0;
         return true;
     case WGPUSurfaceGetCurrentTextureStatus_Lost:
-        config.width = 0;
-        surface.reset();
-        return MakeSurface();
+        m_SurfaceConfig.width = 0;
+        m_Surface.reset();
+        return CreateWindowSurface();
     default:
 #ifdef CKWEBGPU_NATIVE
         if (unsigned(frame.status) == unsigned(WGPUSurfaceGetCurrentTextureStatus_Occluded))
@@ -234,66 +251,77 @@ bool CKWebGPURasterizerContext::Present(bool sync) {
 #endif
         return SDL_SetError("WebGPU surface acquisition failed (%u)", unsigned(frame.status));
     }
-    dst.width = width;
-    dst.height = height;
-    dst.format = config.format;
-    dst.view = View(frame.texture);
-    if (!Screen(dst, native.view.get(), "present", {}, CKFFMakeRect(width, height)))
+    dst.Width = width;
+    dst.Height = height;
+    dst.Format = m_SurfaceConfig.format;
+    dst.View = CreateTextureView(frame.texture);
+    if (!DrawScreenPass(dst, m_BackBuffer.View.get(), "present", {}, CKFFMakeRect(width, height)))
         return false;
     Submit();
 #ifndef __EMSCRIPTEN__
-    wgpuSurfacePresent(surface.get());
+    wgpuSurfacePresent(m_Surface.get());
 #endif
     return true;
 }
 
-WGPUCommandEncoder CKWebGPURasterizerContext::Encoder() {
-    if (!encoder)
-        encoder.reset(wgpuDeviceCreateCommandEncoder(device.get(), nullptr), wgpuCommandEncoderRelease);
-    return encoder.get();
+WGPUCommandEncoder CKWebGPURasterizerContext::GetCommandEncoder()
+{
+    if (!m_CommandEncoder)
+        m_CommandEncoder.reset(wgpuDeviceCreateCommandEncoder(m_Device.get(), nullptr),
+                               wgpuCommandEncoderRelease);
+    return m_CommandEncoder.get();
 }
-void CKWebGPURasterizerContext::EndPass() {
-    if (pass) {
-        wgpuRenderPassEncoderEnd(pass.get());
-        pass.reset();
+
+void CKWebGPURasterizerContext::EndPass()
+{
+    if (m_RenderPass) {
+        wgpuRenderPassEncoderEnd(m_RenderPass.get());
+        m_RenderPass.reset();
     }
     m_FrameState.PassOpen = FALSE;
 }
-void CKWebGPURasterizerContext::Submit() {
+
+void CKWebGPURasterizerContext::Submit()
+{
     EndPass();
-    if (!encoder)
+    if (!m_CommandEncoder)
         return;
-    auto cmd = wgpuCommandEncoderFinish(encoder.get(), nullptr);
-    encoder.reset();
-    wgpuQueueSubmit(queue.get(), 1, &cmd);
-    wgpuCommandBufferRelease(cmd);
-    m_BufferUses.MarkSubmitted(++submitted);
-    using Fence = std::pair<std::shared_ptr<Events>, CKQWORD>;
-    WGPUQueueWorkDoneCallbackInfo cb = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
-    cb.mode = WGPUCallbackMode_AllowSpontaneous;
-    cb.userdata1 = new Fence(events, submitted);
-    cb.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView, void *ptr, void *) {
+    auto commands = wgpuCommandEncoderFinish(m_CommandEncoder.get(), nullptr);
+    m_CommandEncoder.reset();
+    wgpuQueueSubmit(m_Queue.get(), 1, &commands);
+    wgpuCommandBufferRelease(commands);
+    m_BufferUses.MarkSubmitted(++m_Submitted);
+    using Fence = std::pair<std::shared_ptr<CKWebGPUDeviceEvents>, CKQWORD>;
+    WGPUQueueWorkDoneCallbackInfo callback = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.userdata1 = new Fence(m_DeviceEvents, m_Submitted);
+    callback.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView, void *ptr, void *) {
         std::unique_ptr<Fence> f(static_cast<Fence *>(ptr));
         if (status != WGPUQueueWorkDoneStatus_Success)
-            f->first->lost = true;
-        auto &counter = f->first->completed;
+            f->first->Lost = true;
+        auto &counter = f->first->Completed;
         auto old = counter.load();
         while (old < f->second && !counter.compare_exchange_weak(old, f->second)) {
         }
     };
-    wgpuQueueOnSubmittedWorkDone(queue.get(), cb);
+    wgpuQueueOnSubmittedWorkDone(m_Queue.get(), callback);
 }
-Ref<WGPUShaderModule> CKWebGPURasterizerContext::Shader(const char *src, const char *label) {
+
+CKWebGPURef<WGPUShaderModule> CKWebGPURasterizerContext::CreateShaderModule(const char *source,
+                                                                            const char *label)
+{
     WGPUShaderSourceWGSL code = WGPU_SHADER_SOURCE_WGSL_INIT;
-    code.code = StringView(src);
-    WGPUShaderModuleDescriptor d = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
-    d.label = StringView(label);
-    d.nextInChain = &code.chain;
-    return {wgpuDeviceCreateShaderModule(device.get(), &d), wgpuShaderModuleRelease};
+    code.code = CKWebGPUStringView(source);
+    WGPUShaderModuleDescriptor desc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
+    desc.label = CKWebGPUStringView(label);
+    desc.nextInChain = &code.chain;
+    return {wgpuDeviceCreateShaderModule(m_Device.get(), &desc), wgpuShaderModuleRelease};
 }
-Ref<WGPUBuffer> CKWebGPURasterizerContext::NewBuffer(size_t size, WGPUBufferUsage usage) {
-    WGPUBufferDescriptor d = WGPU_BUFFER_DESCRIPTOR_INIT;
-    d.size = size;
-    d.usage = usage;
-    return {wgpuDeviceCreateBuffer(device.get(), &d), wgpuBufferRelease};
+
+CKWebGPURef<WGPUBuffer> CKWebGPURasterizerContext::CreateNativeBuffer(size_t size, WGPUBufferUsage usage)
+{
+    WGPUBufferDescriptor desc = WGPU_BUFFER_DESCRIPTOR_INIT;
+    desc.size = size;
+    desc.usage = usage;
+    return {wgpuDeviceCreateBuffer(m_Device.get(), &desc), wgpuBufferRelease};
 }

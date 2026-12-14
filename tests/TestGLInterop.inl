@@ -5,7 +5,7 @@ void CheckGLProgramCache()
     Header header{};
     std::vector<unsigned char> data(sizeof(Header) + 16, 0x5a);
     Seal(data, 123, 7);
-    TestCheck(Validate(data, 123, header) && header.length == 16 && header.format == 7, "valid binary");
+    TestCheck(Validate(data, 123, header) && header.Length == 16 && header.Format == 7, "valid binary");
     TestCheck(!Validate(data, 124, header), "binary moved to another shader key");
     for (size_t i = 0; i < data.size(); ++i) {
         data[i] ^= 1;

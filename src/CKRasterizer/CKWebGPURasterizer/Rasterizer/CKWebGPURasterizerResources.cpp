@@ -1,76 +1,95 @@
 #include "CKWebGPURasterizerContext.h"
 #include "CKRenderDiagnosticsContext.h"
 
-CKDWORD CKWebGPURasterizerContext::Allocate() { return nextHandle == UINT32_MAX ? 0 : ++nextHandle; }
-CKERROR CKWebGPURasterizerContext::CreateBuffer(const CKBufferDesc *desc, CKDWORD *handle) {
-    if (!desc->Size || !(*handle = Allocate()))
+CKDWORD CKWebGPURasterizerContext::AllocateHandle()
+{
+    return m_NextHandle == UINT32_MAX ? 0 : ++m_NextHandle;
+}
+
+CKERROR CKWebGPURasterizerContext::CreateBuffer(const CKBufferDesc *desc, CKDWORD *handle)
+{
+    if (!desc->Size || !(*handle = AllocateHandle()))
         return CKERR_INVALIDPARAMETER;
-    Buffer b;
-    b.bytes.resize((size_t(desc->Size) + 3) & ~size_t(3));
-    b.gpu = NewBuffer(b.bytes.size(),
-                      WGPUBufferUsage_CopyDst |
-                          (desc->Kind == CKRST_BUFFER_VERTEX ? WGPUBufferUsage_Vertex : WGPUBufferUsage_Index));
-    if (!b.gpu)
+    CKWebGPUBuffer buffer;
+    buffer.Bytes.resize((size_t(desc->Size) + 3) & ~size_t(3));
+    buffer.Handle =
+        CreateNativeBuffer(buffer.Bytes.size(), WGPUBufferUsage_CopyDst | (desc->Kind == CKRST_BUFFER_VERTEX
+                                                                               ? WGPUBufferUsage_Vertex
+                                                                               : WGPUBufferUsage_Index));
+    if (!buffer.Handle)
         return CKERR_OUTOFMEMORY;
     if (desc->InitialData) {
-        memcpy(b.bytes.data(), desc->InitialData, desc->Size);
-        wgpuQueueWriteBuffer(queue.get(), b.gpu.get(), 0, b.bytes.data(), b.bytes.size());
+        memcpy(buffer.Bytes.data(), desc->InitialData, desc->Size);
+        wgpuQueueWriteBuffer(m_Queue.get(), buffer.Handle.get(), 0, buffer.Bytes.data(),
+                             buffer.Bytes.size());
     }
-    buffers.emplace(*handle, std::move(b));
+    m_Buffers.emplace(*handle, std::move(buffer));
     return CK_OK;
 }
-CKERROR CKWebGPURasterizerContext::UpdateBuffer(const CKBufferUpdateDesc *u) {
-    auto &b = buffers.at(u->Buffer);
-    if (size_t(u->Offset) + u->Size > b.bytes.size())
+
+CKERROR CKWebGPURasterizerContext::UpdateBuffer(const CKBufferUpdateDesc *update)
+{
+    auto &buffer = m_Buffers.at(update->Buffer);
+    if (size_t(update->Offset) + update->Size > buffer.Bytes.size())
         return CKERR_INVALIDPARAMETER;
     Submit();
-    memcpy(b.bytes.data() + u->Offset, u->Data, u->Size);
-    auto first = u->Offset & ~3u;
-    wgpuQueueWriteBuffer(queue.get(), b.gpu.get(), first, b.bytes.data() + first,
-                         ((u->Offset + u->Size + 3) & ~3u) - first);
+    memcpy(buffer.Bytes.data() + update->Offset, update->Data, update->Size);
+    auto first = update->Offset & ~3u;
+    wgpuQueueWriteBuffer(m_Queue.get(), buffer.Handle.get(), first, buffer.Bytes.data() + first,
+                         ((update->Offset + update->Size + 3) & ~3u) - first);
     return CK_OK;
 }
-CKERROR CKWebGPURasterizerContext::DestroyObject(CKDWORD handle, CKRST_OBJECTTYPE type) {
+
+CKERROR CKWebGPURasterizerContext::DestroyObject(CKDWORD handle, CKRST_OBJECTTYPE type)
+{
     if (type == CKRST_OBJ_TEXTURE) {
         EndPass();
-        for (auto i = targets.lower_bound({handle, 0}); i != targets.end() && i->first.first == handle;)
-            i = targets.erase(i);
-        for (auto &[k, v] : programs)
-            v.groups.clear();
-        textures.erase(handle);
+        for (auto target = m_RenderTargets.lower_bound({handle, 0});
+             target != m_RenderTargets.end() && target->first.first == handle;)
+            target = m_RenderTargets.erase(target);
+        for (auto &[key, program] : m_Programs)
+            program.Groups.clear();
+        m_Textures.erase(handle);
     } else
-        buffers.erase(handle);
+        m_Buffers.erase(handle);
     return CK_OK;
 }
-CKBOOL CKWebGPURasterizerContext::SetResourceName(CKRST_HANDLE h, CKRST_OBJECTTYPE t, CKSTRING name) {
-    if (!Ready() || !name || !m_PublicResources.IsAlive(h, t))
+
+CKBOOL CKWebGPURasterizerContext::SetResourceName(CKRST_HANDLE handle, CKRST_OBJECTTYPE type, CKSTRING name)
+{
+    if (!Ready() || !name || !m_PublicResources.IsAlive(handle, type))
         return FALSE;
 #ifndef CKWEBGPU_NATIVE
-    if (t == CKRST_OBJ_TEXTURE)
-        wgpuTextureSetLabel(textures.at(h).name.get(), StringView(name));
+    if (type == CKRST_OBJ_TEXTURE)
+        wgpuTextureSetLabel(m_Textures.at(handle).Name.get(), CKWebGPUStringView(name));
     else
-        wgpuBufferSetLabel(buffers.at(h).gpu.get(), StringView(name));
+        wgpuBufferSetLabel(m_Buffers.at(handle).Handle.get(), CKWebGPUStringView(name));
 #endif
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::GetVertexBufferDesc(CKDWORD VB, CKVertexBufferDesc *Desc) const {
+CKBOOL CKWebGPURasterizerContext::GetVertexBufferDesc(CKDWORD VB, CKVertexBufferDesc *Desc) const
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     return m_PublicResources.GetVertexBufferDesc(VB, Desc);
 }
 
-CKBOOL CKWebGPURasterizerContext::GetIndexBufferDesc(CKDWORD IB, CKIndexBufferDesc *Desc) const {
+CKBOOL CKWebGPURasterizerContext::GetIndexBufferDesc(CKDWORD IB, CKIndexBufferDesc *Desc) const
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     return m_PublicResources.GetIndexBufferDesc(IB, Desc);
 }
 
-CKBOOL CKWebGPURasterizerContext::GetTextureDesc(CKDWORD Texture, CKTextureDesc *Desc) const {
+CKBOOL CKWebGPURasterizerContext::GetTextureDesc(CKDWORD Texture, CKTextureDesc *Desc) const
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     return m_PublicResources.GetTextureDesc(Texture, Desc);
 }
 
-CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc, const void *Data,
-                                                     CKDWORD *OutHandle) {
+CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *Desc,
+                                                     const void *Data,
+                                                     CKDWORD *OutHandle)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (OutHandle)
         *OutHandle = 0;
@@ -79,7 +98,7 @@ CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *D
     VertexBufferData buffer;
     XArray<CKBYTE> converted;
     if (buffer.Initialize(*Desc, Data, converted) != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     CKBufferDesc deviceDesc;
@@ -91,12 +110,12 @@ CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *D
     CKDWORD handle = 0;
     deviceDesc.InitialData = converted.IsEmpty() ? NULL : converted.Begin();
     if (CreateBuffer(&deviceDesc, &handle) != CK_OK || handle == 0) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     if (!m_PublicResources.InsertVertexBuffer(handle, buffer)) {
         DestroyObject(handle, CKRST_OBJ_VERTEXBUFFER);
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     if (Data)
@@ -105,8 +124,10 @@ CKBOOL CKWebGPURasterizerContext::CreateVertexBuffer(const CKVertexBufferDesc *D
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc, const void *Data,
-                                                    CKDWORD *OutHandle) {
+CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Desc,
+                                                    const void *Data,
+                                                    CKDWORD *OutHandle)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (OutHandle)
         *OutHandle = 0;
@@ -114,7 +135,7 @@ CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Des
         return FALSE;
     IndexBufferData buffer;
     if (buffer.Initialize(*Desc, Data) != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     CKBufferDesc deviceDesc;
@@ -125,7 +146,7 @@ CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Des
     deviceDesc.InitialData = Data;
     CKDWORD handle = 0;
     if (CreateBuffer(&deviceDesc, &handle) != CK_OK || handle == 0) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     if (Data) {
@@ -133,52 +154,57 @@ CKBOOL CKWebGPURasterizerContext::CreateIndexBuffer(const CKIndexBufferDesc *Des
     }
     if (!m_PublicResources.InsertIndexBuffer(handle, buffer)) {
         DestroyObject(handle, CKRST_OBJ_INDEXBUFFER);
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     *OutHandle = handle;
     return TRUE;
 }
 
-void *CKWebGPURasterizerContext::LockVertexBuffer(CKDWORD VB, CKDWORD StartVertex, CKDWORD VertexCount,
-                                                  CKRST_LOCKFLAGS Flags) {
+void *CKWebGPURasterizerContext::LockVertexBuffer(CKDWORD VB,
+                                                  CKDWORD StartVertex,
+                                                  CKDWORD VertexCount,
+                                                  CKRST_LOCKFLAGS Flags)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!Ready())
         return nullptr;
     VertexBufferData *buffer = m_PublicResources.FindVertexBuffer(VB);
     if (!buffer) {
-        Diag(CKRST_DIAG_REJECT_INVALID_HANDLE);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return NULL;
     }
     CKERROR error = CK_OK;
     void *data = buffer->Lock(StartVertex, VertexCount, Flags, error);
     if (error != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return NULL;
     }
     return data;
 }
 
-CKBOOL CKWebGPURasterizerContext::UnlockVertexBuffer(CKDWORD VB) {
+CKBOOL CKWebGPURasterizerContext::UnlockVertexBuffer(CKDWORD VB)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!Ready())
         return FALSE;
     VertexBufferData *buffer = m_PublicResources.FindVertexBuffer(VB);
     if (!buffer) {
-        Diag(CKRST_DIAG_REJECT_INVALID_HANDLE);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return FALSE;
     }
     CKFFBufferUpload source;
     if (buffer->PrepareUnlock(source) != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     CKBufferUpdateDesc update;
     const auto retired = GetCompletedSubmitId();
-    if (events->lost ||
+    if (m_DeviceEvents->Lost ||
         m_BufferUses.PrepareUpdate(retired, CKRST_BUFFER_VERTEX, VB,
-                                   buffer->Desc.m_MaxVertexCount * buffer->NativeStride, source, update) != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+                                   buffer->Desc.m_MaxVertexCount * buffer->NativeStride, source,
+                                   update) != CK_OK) {
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     if (UpdateBuffer(&update) != CK_OK)
@@ -188,44 +214,49 @@ CKBOOL CKWebGPURasterizerContext::UnlockVertexBuffer(CKDWORD VB) {
     return TRUE;
 }
 
-void *CKWebGPURasterizerContext::LockIndexBuffer(CKDWORD IB, CKDWORD StartIndex, CKDWORD IndexCount,
-                                                 CKRST_LOCKFLAGS Flags) {
+void *CKWebGPURasterizerContext::LockIndexBuffer(CKDWORD IB,
+                                                 CKDWORD StartIndex,
+                                                 CKDWORD IndexCount,
+                                                 CKRST_LOCKFLAGS Flags)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!Ready())
         return nullptr;
     IndexBufferData *buffer = m_PublicResources.FindIndexBuffer(IB);
     if (!buffer) {
-        Diag(CKRST_DIAG_REJECT_INVALID_HANDLE);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return NULL;
     }
     CKERROR error = CK_OK;
     void *data = buffer->Lock(StartIndex, IndexCount, Flags, error);
     if (error != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return NULL;
     }
     return data;
 }
 
-CKBOOL CKWebGPURasterizerContext::UnlockIndexBuffer(CKDWORD IB) {
+CKBOOL CKWebGPURasterizerContext::UnlockIndexBuffer(CKDWORD IB)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!Ready())
         return FALSE;
     IndexBufferData *buffer = m_PublicResources.FindIndexBuffer(IB);
     if (!buffer) {
-        Diag(CKRST_DIAG_REJECT_INVALID_HANDLE);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return FALSE;
     }
     CKFFBufferUpload source;
     if (buffer->PrepareUnlock(source) != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     CKBufferUpdateDesc update;
     const auto retired = GetCompletedSubmitId();
-    if (events->lost || m_BufferUses.PrepareUpdate(retired, CKRST_BUFFER_INDEX, IB, buffer->Desc.m_MaxIndexCount * 2,
-                                                   source, update) != CK_OK) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+    if (m_DeviceEvents->Lost ||
+        m_BufferUses.PrepareUpdate(retired, CKRST_BUFFER_INDEX, IB, buffer->Desc.m_MaxIndexCount * 2,
+                                   source, update) != CK_OK) {
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     if (UpdateBuffer(&update) != CK_OK)
@@ -235,20 +266,21 @@ CKBOOL CKWebGPURasterizerContext::UnlockIndexBuffer(CKDWORD IB) {
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::DeleteObject(CKRST_HANDLE Handle, CKRST_OBJECTTYPE Type) {
+CKBOOL CKWebGPURasterizerContext::DeleteObject(CKRST_HANDLE Handle, CKRST_OBJECTTYPE Type)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!Ready())
         return FALSE;
     if (!CKFFIsPublicResourceType(Type)) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     if (!m_PublicResources.IsAlive(Handle, Type)) {
-        Diag(CKRST_DIAG_REJECT_INVALID_HANDLE);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_HANDLE);
         return FALSE;
     }
     if (Type == CKRST_OBJ_TEXTURE && Handle == m_BackBufferTexture) {
-        Diag(CKRST_DIAG_INVALID_TARGET);
+        RecordDiagnostic(CKRST_DIAG_INVALID_TARGET);
         return FALSE;
     }
     const CKBOOL wasTarget = Type == CKRST_OBJ_TEXTURE && m_TargetState.Texture == Handle;
@@ -261,12 +293,13 @@ CKBOOL CKWebGPURasterizerContext::DeleteObject(CKRST_HANDLE Handle, CKRST_OBJECT
     return TRUE;
 }
 
-CKBOOL CKWebGPURasterizerContext::FlushObjects(CKRST_OBJECTMASK TypeMask) {
+CKBOOL CKWebGPURasterizerContext::FlushObjects(CKRST_OBJECTMASK TypeMask)
+{
     CK_DIAGNOSTIC_SCOPE(GetDiagnosticContext());
     if (!Ready())
         return FALSE;
     if (!CKFFIsPublicResourceMask(TypeMask)) {
-        Diag(CKRST_DIAG_REJECT_INVALID_PARAMETER);
+        RecordDiagnostic(CKRST_DIAG_REJECT_INVALID_PARAMETER);
         return FALSE;
     }
     XClassArray<CKFFResourceHandle> handles;

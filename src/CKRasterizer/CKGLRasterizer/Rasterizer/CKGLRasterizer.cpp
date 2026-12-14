@@ -1,5 +1,6 @@
 #include "CKGLRasterizerContext.h"
 #include "CKRasterizerDriverCaps.h"
+
 #include <new>
 
 CKGLRasterizerDriver::CKGLRasterizerDriver(CKRasterizer *owner)
@@ -14,7 +15,8 @@ CKGLRasterizerDriver::CKGLRasterizerDriver(CKRasterizer *owner)
 CKRasterizerContext *CKGLRasterizerDriver::CreateContext()
 {
     auto *context = new (std::nothrow) CKGLRasterizerContext(this);
-    if (context) AddContext(context);
+    if (context)
+        AddContext(context);
     return context;
 }
 
@@ -24,11 +26,13 @@ void CKGLRasterizerDriver::Publish(const CKRasterizerDeviceCaps &caps, unsigned 
     m_NativeCaps.MaxAnisotropy = anisotropy;
     m_NativeCaps.Features |= CKRST_CAPS_TEXTURE_DXT | CKRST_CAPS_BORDER_COLOR | CKRST_CAPS_POINT_SIZE;
     m_NativeCaps.MaxPointSize = 8192.0f;
-    if (caps.MaxMSAASamples > 1) m_NativeCaps.Features |= CKRST_CAPS_MSAA;
+    if (caps.MaxMSAASamples > 1)
+        m_NativeCaps.Features |= CKRST_CAPS_MSAA;
     m_CapsFinal = TRUE;
 }
 
 namespace {
+
 class CKGLRasterizer final : public CKRasterizer {
 public:
     CKBOOL Start(WIN_HANDLE window) override
@@ -56,6 +60,7 @@ CKRasterizer *StartRasterizer(WIN_HANDLE window)
     }
     return rasterizer;
 }
+
 void CloseRasterizer(CKRasterizer *rasterizer)
 {
     delete rasterizer;

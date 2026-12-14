@@ -51,20 +51,32 @@ if (WIN32 AND CKRE_WEBGPU_PROVIDER STREQUAL "dawn")
     endif ()
 endif ()
 
-set(CKWEBGPU_RASTERIZER_SOURCES
-    Native/CKWebGPUDevice.cpp
-    Native/CKWebGPUPipeline.cpp
-    Native/CKWebGPUCommands.cpp
-    Native/CKWebGPUTextures.cpp
-    Rasterizer/CKWebGPURasterizer.cpp
-    Rasterizer/CKWebGPURasterizerContext.cpp
-    Rasterizer/CKWebGPUFrame.cpp
-    Rasterizer/CKWebGPUResources.cpp
-    Rasterizer/CKWebGPUTransfer.cpp)
-set(CKWEBGPU_RASTERIZER_HEADERS CKWebGPURasterizer.h Rasterizer/CKWebGPURasterizerContext.h)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/screen.wgsl" CKWEBGPU_SCREEN)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS shaders/screen.wgsl)
 configure_file(shaders/screen.h.in CKWebGPUScreen.h @ONLY)
+
+set(CKWEBGPU_RASTERIZER_SOURCES
+    Native/CKWebGPUBindings.cpp
+    Native/CKWebGPUCommands.cpp
+    Native/CKWebGPUDevice.cpp
+    Native/CKWebGPUPipeline.cpp
+    Native/CKWebGPURenderPass.cpp
+    Native/CKWebGPUTextures.cpp
+    Rasterizer/CKWebGPURasterizer.cpp
+    Rasterizer/CKWebGPURasterizerContext.cpp
+    Rasterizer/CKWebGPURasterizerDraw.cpp
+    Rasterizer/CKWebGPURasterizerFrame.cpp
+    Rasterizer/CKWebGPURasterizerReadback.cpp
+    Rasterizer/CKWebGPURasterizerResources.cpp
+    Rasterizer/CKWebGPURasterizerTargets.cpp
+    Rasterizer/CKWebGPURasterizerTransfer.cpp
+)
+
+set(CKWEBGPU_RASTERIZER_HEADERS
+    CKWebGPURasterizer.h
+    Native/CKWebGPUInternal.h
+    Rasterizer/CKWebGPURasterizerContext.h
+)
 
 if (CKRE_INSTALL)
     install(FILES CKWebGPURasterizer.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/CKWebGPURasterizer)

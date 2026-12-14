@@ -1,23 +1,27 @@
 #include "CKWebGPURasterizerContext.h"
 #include "CKRasterizerDriverCaps.h"
+
 #include <new>
 
 CKWebGPURasterizerDriver::CKWebGPURasterizerDriver(CKRasterizer *owner)
-    : CKRasterizerDriver(owner, 0, "WebGPU Driver", TRUE, CKRasterizerBackend::WebGPU) {
+    : CKRasterizerDriver(owner, 0, "WebGPU Driver", TRUE, CKRasterizerBackend::WebGPU)
+{
     CKRSTInitializeDriverCaps(m_DisplayModes, m_TextureFormats, m_NativeCaps);
     m_NativeCaps.MaxTextureSize = 1024;
     m_NativeCaps.MaxMSAASamples = 1;
     m_NativeCaps.MaxAnisotropy = 1;
 }
 
-CKRasterizerContext *CKWebGPURasterizerDriver::CreateContext() {
+CKRasterizerContext *CKWebGPURasterizerDriver::CreateContext()
+{
     auto *context = new (std::nothrow) CKWebGPURasterizerContext(this);
     if (context)
         AddContext(context);
     return context;
 }
 
-void CKWebGPURasterizerDriver::Publish(const CKRasterizerDeviceCaps &caps, unsigned anisotropy) {
+void CKWebGPURasterizerDriver::Publish(const CKRasterizerDeviceCaps &caps, unsigned anisotropy)
+{
     CKFFUpdateDriverCaps(caps, m_NativeCaps);
     m_NativeCaps.MaxAnisotropy = anisotropy;
     m_NativeCaps.Features |= CKRST_CAPS_TEXTURE_DXT | CKRST_CAPS_BORDER_COLOR | CKRST_CAPS_POINT_SIZE;
@@ -28,9 +32,11 @@ void CKWebGPURasterizerDriver::Publish(const CKRasterizerDeviceCaps &caps, unsig
 }
 
 namespace {
+
 class CKWebGPURasterizer final : public CKRasterizer {
-  public:
-    CKBOOL Start(WIN_HANDLE window) override {
+public:
+    CKBOOL Start(WIN_HANDLE window) override
+    {
         if (GetDriverCount() != 0)
             return TRUE;
 
@@ -43,7 +49,8 @@ class CKWebGPURasterizer final : public CKRasterizer {
     }
 };
 
-CKRasterizer *StartRasterizer(WIN_HANDLE window) {
+CKRasterizer *StartRasterizer(WIN_HANDLE window)
+{
     CKWebGPURasterizer *rasterizer = new (std::nothrow) CKWebGPURasterizer();
     if (!rasterizer)
         return NULL;
@@ -53,7 +60,11 @@ CKRasterizer *StartRasterizer(WIN_HANDLE window) {
     }
     return rasterizer;
 }
-void CloseRasterizer(CKRasterizer *rasterizer) { delete rasterizer; }
+
+void CloseRasterizer(CKRasterizer *rasterizer)
+{
+    delete rasterizer;
+}
 
 } // namespace
 

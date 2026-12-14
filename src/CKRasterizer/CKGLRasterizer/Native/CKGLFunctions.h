@@ -1,4 +1,5 @@
-#pragma once
+#ifndef CKGLFUNCTIONS_H
+#define CKGLFUNCTIONS_H
 
 #include <SDL3/SDL.h>
 #define SDL_OPENGL_1_FUNCTION_TYPEDEFS
@@ -12,10 +13,13 @@ struct CKGLFunctions {
 #undef CKGL_OPTIONAL
 #undef CKGL_REQUIRED
 
-    bool Load() {
+    bool Load()
+    {
 #define CKGL_OPTIONAL(type, name) name = reinterpret_cast<type>(SDL_GL_GetProcAddress("gl" #name));
-#define CKGL_REQUIRED(type, name) CKGL_OPTIONAL(type, name) \
-        if (!name) return SDL_SetError("OpenGL entry point gl" #name " is missing");
+#define CKGL_REQUIRED(type, name)                                                                          \
+    CKGL_OPTIONAL(type, name)                                                                              \
+    if (!name)                                                                                             \
+        return SDL_SetError("OpenGL entry point gl" #name " is missing");
 #include "CKGLFunctions.def"
 #undef CKGL_OPTIONAL
 #undef CKGL_REQUIRED
@@ -25,7 +29,8 @@ struct CKGLFunctions {
         if (major < 4) {
             BlendFuncSeparatei = nullptr;
             BlendEquationSeparatei = nullptr;
-            if (!SDL_GL_ExtensionSupported("GL_ARB_draw_buffers_blend")) return true;
+            if (!SDL_GL_ExtensionSupported("GL_ARB_draw_buffers_blend"))
+                return true;
             BlendFuncSeparatei = reinterpret_cast<PFNGLBLENDFUNCSEPARATEIPROC>(
                 SDL_GL_GetProcAddress("glBlendFuncSeparateiARB"));
             BlendEquationSeparatei = reinterpret_cast<PFNGLBLENDEQUATIONSEPARATEIPROC>(
@@ -38,23 +43,37 @@ struct CKGLFunctions {
 
     // CK draws to attachment zero only. On basic 3.3 the blend factors
     // and equations are shared, while masks and enables are always indexed.
-    void SetBlendEnabled(bool enabled) const {
-        if (enabled) Enablei(GL_BLEND, 0);
-        else Disablei(GL_BLEND, 0);
+    void SetBlendEnabled(bool enabled) const
+    {
+        if (enabled)
+            Enablei(GL_BLEND, 0);
+        else
+            Disablei(GL_BLEND, 0);
     }
 
-    void SetBlendFactors(GLenum src, GLenum dst, GLenum srcAlpha, GLenum dstAlpha) const {
-        if (BlendFuncSeparatei) BlendFuncSeparatei(0, src, dst, srcAlpha, dstAlpha);
-        else BlendFuncSeparate(src, dst, srcAlpha, dstAlpha);
+    void SetBlendFactors(GLenum src, GLenum dst, GLenum srcAlpha, GLenum dstAlpha) const
+    {
+        if (BlendFuncSeparatei)
+            BlendFuncSeparatei(0, src, dst, srcAlpha, dstAlpha);
+        else
+            BlendFuncSeparate(src, dst, srcAlpha, dstAlpha);
     }
 
-    void SetBlendEquations(GLenum rgb, GLenum alpha) const {
-        if (BlendEquationSeparatei) BlendEquationSeparatei(0, rgb, alpha);
-        else BlendEquationSeparate(rgb, alpha);
+    void SetBlendEquations(GLenum rgb, GLenum alpha) const
+    {
+        if (BlendEquationSeparatei)
+            BlendEquationSeparatei(0, rgb, alpha);
+        else
+            BlendEquationSeparate(rgb, alpha);
     }
 
-    void Toggle(GLenum feature, bool enabled) const {
-        if (enabled) Enable(feature);
-        else Disable(feature);
+    void Toggle(GLenum feature, bool enabled) const
+    {
+        if (enabled)
+            Enable(feature);
+        else
+            Disable(feature);
     }
 };
+
+#endif // CKGLFUNCTIONS_H

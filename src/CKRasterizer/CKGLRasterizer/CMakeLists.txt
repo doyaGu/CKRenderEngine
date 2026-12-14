@@ -12,18 +12,30 @@ add_custom_command(OUTPUT "${_glsl}"
 add_custom_target(ckgl_shaders DEPENDS "${_glsl}")
 
 set(CKGL_RASTERIZER_SOURCES
-    Native/CKGLState.cpp
+    Native/CKGLCommands.cpp
+    Native/CKGLDevice.cpp
     Native/CKGLPrograms.cpp
-    Native/CKGLDraw.cpp
+    Native/CKGLRenderPass.cpp
+    Native/CKGLState.cpp
     Native/CKGLTextures.cpp
     Rasterizer/CKGLRasterizer.cpp
     Rasterizer/CKGLRasterizerContext.cpp
-    Rasterizer/CKGLFrame.cpp
-    Rasterizer/CKGLResources.cpp
-    Rasterizer/CKGLTransfer.cpp
+    Rasterizer/CKGLRasterizerDraw.cpp
+    Rasterizer/CKGLRasterizerFrame.cpp
+    Rasterizer/CKGLRasterizerReadback.cpp
+    Rasterizer/CKGLRasterizerResources.cpp
+    Rasterizer/CKGLRasterizerTargets.cpp
+    Rasterizer/CKGLRasterizerTransfer.cpp
 )
-set(CKGL_RASTERIZER_HEADERS CKGLRasterizer.h Native/CKGLFunctions.h
-    Native/CKGLState.h Native/CKGLProgramCache.h Rasterizer/CKGLRasterizerContext.h)
+
+set(CKGL_RASTERIZER_HEADERS
+    CKGLRasterizer.h
+    Native/CKGLFunctions.h
+    Native/CKGLInternal.h
+    Native/CKGLProgramCache.h
+    Native/CKGLState.h
+    Rasterizer/CKGLRasterizerContext.h
+)
 
 if (CKRE_INSTALL)
     install(FILES CKGLRasterizer.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/CKGLRasterizer)

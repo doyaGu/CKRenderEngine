@@ -2,6 +2,7 @@
 #define CKGLRASTERIZER_H
 
 #include "CKRasterizer.h"
+
 #include <SDL3/SDL_video.h>
 
 // The host keeps this context and its textures alive through CK teardown.
@@ -14,20 +15,23 @@ struct CKGLTextureImportData {
     uint32_t Target;
 };
 
-inline CKBOOL CKGLImportTexture(CKRasterizerContext *context, const CKTextureDesc *desc,
-                                SDL_GLContext owner, uint32_t name, uint32_t target,
-                                CKDWORD *out)
+inline CKBOOL CKGLImportTexture(CKRasterizerContext *Context,
+                                const CKTextureDesc *Desc,
+                                SDL_GLContext Owner,
+                                uint32_t Name,
+                                uint32_t Target,
+                                CKDWORD *OutTexture)
 {
-    if (out)
-        *out = 0;
-    if (!context || !desc || !owner || !name || !out)
+    if (OutTexture)
+        *OutTexture = 0;
+    if (!Context || !Desc || !Owner || !Name || !OutTexture)
         return FALSE;
-    CKGLTextureImportData data = {owner, name, target};
-    CKTextureImportDesc source = {CKGL_TEXTURE_GUID, &data, sizeof(data)};
-    return context->ImportTexture(desc, &source, out);
+    CKGLTextureImportData data = {Owner, Name, Target};
+    CKTextureImportDesc importDesc = {CKGL_TEXTURE_GUID, &data, sizeof(data)};
+    return Context->ImportTexture(Desc, &importDesc, OutTexture);
 }
 
-#ifdef CKGL_RASTERIZER_STATIC
-void CKGLRasterizerGetInfo(CKRasterizerInfo *info);
+#if defined(CKGL_RASTERIZER_STATIC)
+void CKGLRasterizerGetInfo(CKRasterizerInfo *Info);
 #endif
 #endif
