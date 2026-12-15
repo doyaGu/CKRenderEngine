@@ -739,8 +739,9 @@ static void IndexedPointSpritesUseSelectedVertices()
     TestCheck(harness.Geometry.Prepare(VX_POINTLIST, indices, 2, &data,
                                        0, TRUE, &params, NULL) == TRUE,
               "indexed point sprites should prepare selected vertices");
-    const CKBYTE *vertices = harness.VertexBytes().Data();
-    const size_t stride = harness.VertexBytes().Size() / 8;
+    const XBuffer<CKBYTE> &bytes = harness.VertexBytes();
+    const CKBYTE *vertices = bytes.Data();
+    const size_t stride = bytes.Size() / 8;
     TestCheck(stride > 0 &&
                   fabs(ReadFloat(vertices) - 29.0f) < 0.0001f &&
                   fabs(ReadFloat(vertices + stride * 4) - 0.0f) < 0.0001f,
@@ -777,10 +778,11 @@ static void PointSpritesReplaceEveryDeclaredTexcoord()
                                        0, TRUE, &params, NULL) == TRUE,
               "multistage point sprite should prepare");
     const CKDWORD stride = 52;
-    const CKBYTE *vertices = harness.VertexBytes().Data();
-    TestCheck(harness.VertexBytes().Size() == stride * 4,
+    const XBuffer<CKBYTE> &bytes = harness.VertexBytes();
+    TestCheck(bytes.Size() == stride * 4,
               "multistage point sprite must emit four complete vertices");
-    if (harness.VertexBytes().Size() == stride * 4) {
+    if (bytes.Size() == stride * 4) {
+        const CKBYTE *vertices = bytes.Data();
         TestCheck(ReadFloat(vertices + 12) == 0.0f &&
                       ReadFloat(vertices + 16) == 0.0f &&
                       ReadFloat(vertices + 28) == 0.0f &&
