@@ -422,6 +422,33 @@ static bool CheckGenericProgram(CKSdlGpuRasterizerContext &backend)
                            "fence-retired transient batch")) return false;
     std::puts("SDL_gpu transient reuse: 36 ordered batches across 12 submissions passed");
 
+#if defined(CKSDL_GPU_TEST_HOOKS)
+    // No readback, idle wait or swapchain request may hide lost Vulkan cleanups.
+    if (format == SDL_GPU_SHADERFORMAT_SPIRV) {
+        const CKQWORD before = backend.OffscreenCleanupsForTests();
+        constexpr unsigned frames = 512;
+        for (unsigned frame = 0; frame < frames; ++frame) {
+            CKTransientVertexData verts, coords;
+            CKTransientIndexData triangles;
+            if (!allocate(verts, coords, triangles)) return false;
+            CKDrawCommand offscreen = draw;
+            offscreen.TransientVertices = &verts;
+            offscreen.Stream1Transient = &coords;
+            offscreen.TransientIndices = &triangles;
+            if (backend.BeginPass(&pass) != CK_OK || submit(&offscreen) != CK_OK ||
+                backend.Submit(CKRST_PRESENT_UNCHANGED, FALSE, nullptr) != CK_OK) return false;
+        }
+        const Uint64 deadline = SDL_GetTicks() + 5000;
+        while (backend.GetCompletedSubmitId() < backend.GetLastSubmitId()) {
+            if (SDL_GetTicks() >= deadline) return false;
+            SDL_Delay(1);
+        }
+        if (backend.OffscreenCleanupsForTests() - before < frames || backend.GetDeviceStatus() != CK_OK)
+            return failGeometryStep("retire offscreen Vulkan submissions", CKERR_INVALIDOPERATION);
+        std::puts("Vulkan retired 512 offscreen submissions without readback or presentation");
+    }
+#endif
+
     // A draw snapshots both streams and indices immediately, even when the
     // caller changes the same allocation again before any native pass starts.
     CKTextureDesc sampleDesc = image;

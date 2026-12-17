@@ -598,6 +598,7 @@ struct CKSdlGpuSubmission {
     XClassArray<std::shared_ptr<CKSdlGpuGeometryBuffer>> Geometry;
     XClassArray<std::shared_ptr<CKSdlGpuBufferUploadPage>> BufferUploads;
     CKQWORD SubmitId = 0;
+    bool NeedsFenceCleanup = false;
 };
 
 struct CKSdlGpuReadback {

@@ -68,6 +68,14 @@ VSync and other drivers keep two slots. Borrowed devices keep their host's
 limit. SDL drains pending work when the limit changes, so the renderer only
 changes it when switching presentation modes.
 
+On owned Vulkan devices in immediate mode the renderer tries to acquire
+the slot once before blocking. Busy slots still wait for an image. When a
+submission has no swapchain image, the renderer asks SDL to recycle the
+completed command buffer before releasing its fence. This also covers
+long runs rendering into an external backbuffer without presentation.
+See [Vulkan presentation timing](../../../tests/vulkan_trace/README.md)
+for a separate diagnostic build with GPU and thread timestamps.
+
 INI booleans accept `0/1`, `false/true`, `off/on`, and `no/yes`. Unparseable
 booleans and worker counts use the environment default. Workers are clamped to
 one through four when started. `FFJitCache=0` disables the disk manifest;

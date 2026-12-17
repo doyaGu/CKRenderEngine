@@ -164,6 +164,7 @@ CKERROR CKSdlGpuRasterizerContext::Init(const CKRasterizerInitParameters *desc)
     Device = external ? external : SDL_CreateGPUDevice(allowedFormats, debug, driver);
     if (!Device)
         return Fail("CreateGPUDevice");
+    Vulkan = SDL_strcmp(SDL_GetGPUDeviceDriver(Device), "vulkan") == 0;
     PresentCopySupported = CKSdlGpuSupportsSwapchainCopy(SDL_GetGPUDeviceDriver(Device));
     FramesInFlight = CKSdlGpuFramesInFlight(OwnsDevice, SDL_GetGPUDeviceDriver(Device), PresentMode,
                                             m_Configuration.VulkanImmediateFrames);
@@ -353,6 +354,19 @@ void CKSdlGpuRasterizerContext::Collect()
         CKSdlGpuSubmission &submission = Submissions.Front();
         if (submission.Fence && !SDL_QueryGPUFence(Device, submission.Fence.get()))
             break;
+        // With a window claimed, SDL Vulkan skips command buffer recycling on
+        // submissions without a swapchain request. A query alone would return
+        // this fence to the pool while SDL still tracks its command buffer.
+        if (submission.NeedsFenceCleanup) {
+            SDL_GPUFence *done = submission.Fence.get();
+            if (!SDL_WaitForGPUFences(Device, true, &done, 1)) {
+                Fail("WaitForGPUFences.offscreen");
+                return;
+            }
+#if defined(CKSDL_GPU_TEST_HOOKS)
+            ++OffscreenCleanups;
+#endif
+        }
         for (auto &page : submission.Geometry) {
             // Bound idle retention after unusually large frames. Active pages
             // remain owned by their submission irrespective of this cache cap.
@@ -551,6 +565,7 @@ void CKSdlGpuRasterizerContext::Shutdown()
     if (OwnsDevice)
         SDL_DestroyGPUDevice(Device);
     OwnsDevice = true;
+    Vulkan = false;
     WindowClaimed = false;
     Device = nullptr;
     Window = nullptr;

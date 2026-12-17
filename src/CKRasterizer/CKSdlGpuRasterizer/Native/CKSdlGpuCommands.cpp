@@ -1230,7 +1230,14 @@ CKERROR CKSdlGpuRasterizerContext::AcquireSwapchain()
     const unsigned previousWidth = SwapWidth, previousHeight = SwapHeight;
     CKRE_PROFILE_SCOPE("CKRE.SDL.Acquire");
     ++FrameStats.SwapchainAcquires;
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(Commands, Window, &Swapchain, &SwapWidth, &SwapHeight))
+    // Most immediate frames reach a signaled slot. SDL Vulkan's blocking path
+    // waits and walks its submitted list even then. Try the slot once and let
+    // submit do the cleanup. A busy slot still blocks, never dropping a frame.
+    if (Vulkan && OwnsDevice && PresentMode == SDL_GPU_PRESENTMODE_IMMEDIATE &&
+        !SDL_AcquireGPUSwapchainTexture(Commands, Window, &Swapchain, &SwapWidth, &SwapHeight))
+        return Fail("AcquireGPUSwapchainTexture");
+    if (!Swapchain &&
+        !SDL_WaitAndAcquireGPUSwapchainTexture(Commands, Window, &Swapchain, &SwapWidth, &SwapHeight))
         return Fail("WaitAndAcquireGPUSwapchainTexture");
     if (Swapchain && (SwapWidth != previousWidth || SwapHeight != previousHeight))
         SDL_Log("SDL_gpu swapchain: window=%u drawable=%ux%u logical=%ux%u", SDL_GetWindowID(Window),
@@ -1469,6 +1476,7 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     const CKERROR error = Flush(presentWindow != FALSE);
     if (error != CK_OK)
         return error;
+    const bool needsFenceCleanup = Vulkan && Commands && !Swapchain;
     std::shared_ptr<SDL_GPUFence> fence;
     if (Commands) {
         fence = CKRE_PROFILE_CALL(
@@ -1490,6 +1498,7 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     submission.Geometry.Swap(PendingGeometry);
     submission.BufferUploads.Swap(PendingBufferUploads);
     submission.SubmitId = LastSubmitId;
+    submission.NeedsFenceCleanup = needsFenceCleanup;
     PassOpen = false;
     Target.reset();
     Pass = CKRenderPassDesc();
@@ -1514,6 +1523,8 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     if (number)
         *number = Submission;
     Collect();
+    if (Error != CK_OK)
+        return Error;
     // No pass is open, so completed jobs may change what later draws use.
     CollectJobs(kFrameJobBudgetNs);
     CKRE_PROFILE_VALUE("CKRE.Queue.PendingSubmissions", Submissions.Size());
@@ -1524,7 +1535,7 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
             return Fail("WaitForGPUFences.inflight");
         Collect();
     }
-    return CK_OK;
+    return Error;
 }
 
 CKQWORD CKSdlGpuRasterizerContext::GetLastSubmitId() const

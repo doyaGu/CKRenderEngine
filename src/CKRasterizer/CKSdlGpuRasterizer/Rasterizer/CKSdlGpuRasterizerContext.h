@@ -210,6 +210,8 @@ public:
 
     CKDWORD GetNativeTargetTextureForTests() const { return m_Present.NativeTarget().ColorTexture; }
 #if defined(CKSDL_GPU_TEST_HOOKS)
+    CKQWORD OffscreenCleanupsForTests() const { return OffscreenCleanups; }
+
     void DisablePresentResourcesForTests() { m_Present.DisableResourcesForTests(); }
 
     void RestorePresentResourcesForTests() { m_Present.RestoreResourcesForTests(); }
@@ -676,6 +678,7 @@ private:
     // Native SDL_GPU state is owned directly by this concrete Context.
     SDL_GPUDevice *Device = nullptr;
     bool OwnsDevice = true;
+    bool Vulkan = false;
     SDL_Window *Window = nullptr; // borrowed from Player
     bool WindowClaimed = false;
     SDL_ThreadID Thread = 0;
@@ -690,6 +693,9 @@ private:
     CKDWORD Submission = 0;
     CKQWORD LastSubmitId = 0;
     CKQWORD CompletedSubmitId = 0;
+#if defined(CKSDL_GPU_TEST_HOOKS)
+    CKQWORD OffscreenCleanups = 0;
+#endif
     uint64_t DrawApproximations = 0;
     unsigned Width = 0;
     unsigned Height = 0;
