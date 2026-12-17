@@ -439,6 +439,43 @@ public:
 
     CKSdlGpuBindingBatch() { ResetBuckets(); }
 
+    // Consecutive draws with zero or one ordinary texture can keep both the
+    // group and its packed sampler metadata. The batch owns the native objects.
+    bool Reuse(const CKSdlGpuProgram &program, CKDWORD mask, const CKFFTextureBindings *slots,
+               const CKSdlGpuTable<CKSdlGpuTexture> &textures, unsigned &index)
+    {
+        if (LastGroup != UINT32_MAX && Groups[LastGroup].Program == program.Identity && mask == LastMask) {
+            if (!mask) {
+                index = LastGroup;
+                return true;
+            }
+            const auto &slot = (*slots)[0];
+            if (slot.Texture == LastSlot.Texture && CKSdlGpuSameSampler(slot.Sampler, LastSlot.Sampler) &&
+                (!slot.Texture || textures.Borrow(slot.Texture).get() == Groups[LastGroup].Textures[0])) {
+                index = LastGroup;
+                return true;
+            }
+        }
+        // Even a rejected draw can partially update the metadata before failing.
+        LastGroup = UINT32_MAX;
+        return false;
+    }
+
+    void Remember(const CKSdlGpuProgram &program, CKDWORD mask, const CKFFTextureBindings *slots,
+                  unsigned index)
+    {
+        // Comparison samplers may require a per-draw depth border transform.
+        if (mask > 1 || program.CompareSamplerCount ||
+            (mask && (!program.Interface.Samplers.Size() || program.Interface.Samplers[0].Slot != 0))) {
+            LastGroup = UINT32_MAX;
+            return;
+        }
+        LastGroup = index;
+        LastMask = mask;
+        if (mask)
+            LastSlot = (*slots)[0];
+    }
+
     unsigned Intern(const CKSdlGpuProgram &program, const Inputs &inputs)
     {
         const size_t count = program.Interface.Samplers.Size();
@@ -500,10 +537,14 @@ public:
 private:
     void ResetBuckets()
     {
+        LastGroup = UINT32_MAX;
         for (int i = 0; i < 512; ++i)
             Buckets[i] = -1;
     }
 
+    unsigned LastGroup = UINT32_MAX;
+    CKDWORD LastMask = 0;
+    CKFFTextureSlot LastSlot;
     int Buckets[512];
     XClassArray<Group> Groups;
     XClassArray<std::shared_ptr<CKSdlGpuTexture>> RetainedTextures;

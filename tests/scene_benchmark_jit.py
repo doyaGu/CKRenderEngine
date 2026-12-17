@@ -100,7 +100,7 @@ def summarize_jit_interval(profile, mode, scene, measured_draws, require_steady=
     return result
 
 
-def summarize_profile(profile, stats, mode, scene, warmup, measured, require_steady=False):
+def validate_frames(profile, warmup, measured):
     frames = profile["frames"]
     if len(frames) != warmup + measured or profile["warmupFrames"] != warmup:
         raise ValueError("incomplete frame profile")
@@ -113,6 +113,11 @@ def summarize_profile(profile, stats, mode, scene, warmup, measured, require_ste
            f["height"] != profile["requestedHeight"] or not f["rasterizerStats"]
            for f in frames):
         raise ValueError("missing draw counters or unexpected render dimensions")
+    return frames
+
+
+def summarize_profile(profile, stats, mode, scene, warmup, measured, require_steady=False):
+    frames = validate_frames(profile, warmup, measured)
     if not stats or any(stats.get(k, 0) for k in
                         ("compile_failed", "vertex_failed", "pipeline_failed")):
         raise ValueError("missing JIT statistics or compilation failed")

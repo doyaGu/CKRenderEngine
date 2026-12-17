@@ -23,11 +23,15 @@ public:
     void Publish(const CKRasterizerDeviceCaps &caps, unsigned anisotropy);
 };
 
-class CKWebGPURasterizerContext final : public CKRasterizerContext {
+class CKWebGPURasterizerContext final : public CKRasterizerContext, public CKRasterizerStateView {
 public:
     explicit CKWebGPURasterizerContext(CKWebGPURasterizerDriver *driver) : CKRasterizerContext(driver) {}
 
     ~CKWebGPURasterizerContext() override;
+
+    const CKDWORD *RenderStateValues() const override { return m_FFP.RenderStateValues(); }
+
+    const CKDWORD *TextureStageValues(int stage) const override { return m_FFP.TextureStageValues(stage); }
 
     CKFixedFunctionPipeline *GetFFPipelineForTests() { return &m_FFP; }
 
@@ -40,6 +44,8 @@ public:
     CKWebGPUHostDevice HostForTests() const { return {m_Instance.get(), m_Adapter.get(), m_Device.get()}; }
 
     size_t PipelineCountForTests() const { return m_Programs.Size(); }
+
+    unsigned UploadWritesForTests() const { return m_UploadWrites; }
 
     // --- Lifecycle ---
     CKBOOL Create(WIN_HANDLE Window, int PosX, int PosY, int Width, int Height, int Bpp, CKBOOL Fullscreen,
@@ -140,7 +146,7 @@ private:
     bool Present(bool sync);
     void EndPass();
     WGPUCommandEncoder GetCommandEncoder();
-    WGPURenderPassEncoder BeginPass(CKWebGPUSurface &surface);
+    WGPURenderPassEncoder BeginPass(CKWebGPUSurface &surface, const CKWebGPUClear *clear = nullptr);
     void Submit();
 
     CKQWORD GetCompletedSubmitId() { return m_DeviceEvents->Completed; }
@@ -169,8 +175,11 @@ private:
 
     std::shared_ptr<CKWebGPUReadback> CaptureReadback(const CKRECT *rect);
     bool ReadPixels(CKWebGPUReadback &item, VxImageDescEx &image);
-    unsigned Upload(CKWebGPUUploadStream &stream, WGPUBufferUsage usage, const void *data, unsigned size,
-                    unsigned alignment);
+    void FlushUpload(CKWebGPUUploadStream &stream);
+    CKBYTE *ReserveUpload(CKWebGPUUploadStream &stream, WGPUBufferUsage usage, unsigned size,
+                          unsigned alignment, unsigned bindingSize, unsigned &offset);
+    bool Upload(CKWebGPUUploadStream &stream, WGPUBufferUsage usage, const void *data, unsigned size,
+                unsigned &offset);
     CKWebGPURef<WGPUSampler> Sampler(const CKSamplerDesc &desc, bool comparison);
     bool BuildPipeline(CKWebGPUProgram &program, const CKFFDraw &draw, const CKFFNativeFragmentKey &key,
                        WGPUPrimitiveTopology topology);
@@ -223,6 +232,7 @@ private:
     CKWebGPURef<WGPUQueue> m_Queue;
     CKWebGPURef<WGPUCommandEncoder> m_CommandEncoder;
     CKWebGPURef<WGPURenderPassEncoder> m_RenderPass;
+    CKWebGPUPassState m_PassState;
     CKWebGPURef<WGPUBindGroupLayout> m_ConstantLayout;
     CKWebGPURef<WGPUShaderModule> m_ScreenShader;
     WGPUSurfaceConfiguration m_SurfaceConfig = WGPU_SURFACE_CONFIGURATION_INIT;
@@ -233,10 +243,13 @@ private:
     bool m_SupportsBC = false;
 
     // Pipeline cache, resource handles and frame targets
+    CKWebGPUKey m_PipelineKey;
+    CKWebGPUKey m_GroupKey;
     XNHashTable<CKWebGPUProgram, CKWebGPUKey, CKWebGPUKey::Hash> m_Programs;
     XNHashTable<CKWebGPURef<WGPURenderPipeline>, XString> m_ScreenPipelines;
     XClassArray<CKWebGPUSampler> m_Samplers;
     CKWebGPUUploadPage m_UploadPages[3];
+    unsigned m_UploadWrites = 0;
     CKQWORD m_Submitted = 0;
     CKRasterizerDeviceCaps m_Caps;
     int m_MaxTargetSize = 0;

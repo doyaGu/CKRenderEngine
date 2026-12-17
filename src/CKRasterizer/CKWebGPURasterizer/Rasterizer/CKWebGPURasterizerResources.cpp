@@ -32,7 +32,10 @@ CKERROR CKWebGPURasterizerContext::UpdateBuffer(const CKBufferUpdateDesc *update
     auto *buffer = m_Buffers.FindPtr(update->Buffer);
     if (!buffer || CKQWORD(update->Offset) + update->Size > CKQWORD(buffer->Bytes.Size()))
         return CKERR_INVALIDPARAMETER;
-    Submit();
+    // Queue writes precede pending commands. Only split a pass if one of
+    // those commands still needs the old contents of this buffer.
+    if (buffer->LastRead > m_Submitted)
+        Submit();
     memcpy(buffer->Bytes.Begin() + update->Offset, update->Data, update->Size);
     auto first = update->Offset & ~3u;
     wgpuQueueWriteBuffer(m_Queue.get(), buffer->Handle.get(), first, buffer->Bytes.Begin() + first,

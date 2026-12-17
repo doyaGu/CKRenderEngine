@@ -1505,17 +1505,25 @@ void RCKRenderContext::DisableTextureStagesFrom(int FirstStage) {
 // ---------------------------------------------------------------------------
 
 CKRenderContextStateGuard::CKRenderContextStateGuard(CKRasterizerContext *Rst)
-    : m_Rst(Rst), m_RenderStateValid{}, m_StageStateValid{}, m_TextureValid{},
-      m_TextureMatrixValid{}, m_TransformValid{} {
+    : m_Rst(Rst), m_StateView(dynamic_cast<const CKRasterizerStateView *>(
+          CKObservedRasterizerContext::Identity(Rst))) {
     if (!m_Rst)
         return;
-    for (CKDWORD state = 0; state < (CKDWORD)VXRENDERSTATE_MAXSTATE; ++state)
-        m_RenderStateValid[state] = m_Rst->GetRenderState((VXRENDERSTATETYPE)state, &m_RenderStates[state]);
+    if (m_StateView) {
+        memcpy(m_RenderStates, m_StateView->RenderStateValues(), sizeof(m_RenderStates));
+    } else {
+        for (CKDWORD state = 0; state < (CKDWORD)VXRENDERSTATE_MAXSTATE; ++state)
+            m_RenderStateValid[state] = m_Rst->GetRenderState((VXRENDERSTATETYPE)state, &m_RenderStates[state]);
+    }
     for (int stage = 0; stage < CKRST_MAX_TEXTURE_STAGES; ++stage) {
         m_TextureValid[stage] = m_Rst->GetTexture(stage, &m_Textures[stage]);
-        for (CKDWORD tss = CKRST_TSS_OP; tss < (CKDWORD)CKRST_TSS_MAXSTATE; ++tss)
-            m_StageStateValid[stage][tss] = m_Rst->GetTextureStageState(
-                stage, (CKRST_TEXTURESTAGESTATETYPE)tss, &m_StageStates[stage][tss]);
+        if (m_StateView) {
+            memcpy(m_StageStates[stage], m_StateView->TextureStageValues(stage), sizeof(m_StageStates[stage]));
+        } else {
+            for (CKDWORD tss = CKRST_TSS_OP; tss < (CKDWORD)CKRST_TSS_MAXSTATE; ++tss)
+                m_StageStateValid[stage][tss] = m_Rst->GetTextureStageState(
+                    stage, (CKRST_TEXTURESTAGESTATETYPE)tss, &m_StageStates[stage][tss]);
+        }
         m_TextureMatrixValid[stage] = m_Rst->GetTransformMatrix(
             (VXMATRIX_TYPE)(VXMATRIX_TEXTURE0 + stage), m_TextureMatrices[stage]);
     }
@@ -1526,7 +1534,7 @@ CKRenderContextStateGuard::CKRenderContextStateGuard(CKRasterizerContext *Rst)
 
 CKBOOL CKRenderContextStateGuard::HasBoundStageBlend(int stage, CKDWORD blend) const {
     return m_Rst && stage >= 0 && stage < CKRST_MAX_TEXTURE_STAGES &&
-        m_TextureValid[stage] && m_Textures[stage] && m_StageStateValid[stage][CKRST_TSS_STAGEBLEND] &&
+        m_TextureValid[stage] && m_Textures[stage] && (m_StateView || m_StageStateValid[stage][CKRST_TSS_STAGEBLEND]) &&
         m_StageStates[stage][CKRST_TSS_STAGEBLEND] == blend;
 }
 
@@ -1542,11 +1550,13 @@ CKBOOL CKRenderContextStateGuard::Restore() {
         restored = FALSE;
     if (m_TransformValid[2] && !rst->SetTransformMatrix(VXMATRIX_PROJECTION, m_Projection))
         restored = FALSE;
+    const CKDWORD *values = m_StateView ? m_StateView->RenderStateValues() : nullptr;
     for (CKDWORD state = 0; state < (CKDWORD)VXRENDERSTATE_MAXSTATE; ++state) {
         CKDWORD current = 0;
-        if (m_RenderStateValid[state] &&
-            (!rst->GetRenderState((VXRENDERSTATETYPE)state, &current) || current != m_RenderStates[state]) &&
-            !rst->SetRenderState((VXRENDERSTATETYPE)state, m_RenderStates[state]))
+        const auto type = (VXRENDERSTATETYPE)state;
+        const bool changed = values ? values[state] != m_RenderStates[state] :
+            m_RenderStateValid[state] && (!rst->GetRenderState(type, &current) || current != m_RenderStates[state]);
+        if (changed && !rst->SetRenderState(type, m_RenderStates[state]))
             restored = FALSE;
     }
     if (!RestoreTextureStages(0, CKRST_MAX_TEXTURE_STAGES))
@@ -1567,25 +1577,26 @@ CKBOOL CKRenderContextStateGuard::RestoreTextureStages(int firstStage, int count
             (!rst->GetTexture(stage, &texture) || texture != m_Textures[stage]) &&
             !rst->SetTexture(m_Textures[stage], stage))
             restored = FALSE;
+        const CKDWORD *values = m_StateView ? m_StateView->TextureStageValues(stage) : nullptr;
+        auto restoreState = [&](CKRST_TEXTURESTAGESTATETYPE type) {
+            if (!values && !m_StageStateValid[stage][type])
+                return;
+            CKDWORD current = 0;
+            const CKDWORD saved = m_StageStates[stage][type];
+            const bool changed = values ? values[type] != saved :
+                !rst->GetTextureStageState(stage, type, &current) || current != saved;
+            if (changed && !rst->SetTextureStageState(stage, type, saved))
+                restored = FALSE;
+        };
         // Both legacy blend setters change the combine states. Replay them
         // before the captured explicit OP/ARG values, including manual overrides.
-        CKDWORD current = 0;
-        const CKRST_TEXTURESTAGESTATETYPE blends[] = {CKRST_TSS_TEXTUREMAPBLEND, CKRST_TSS_STAGEBLEND};
-        for (int i = 0; i < 2; ++i) {
-            const CKRST_TEXTURESTAGESTATETYPE blend = blends[i];
-            if (m_StageStateValid[stage][blend] &&
-                (!rst->GetTextureStageState(stage, blend, &current) || current != m_StageStates[stage][blend]) &&
-                !rst->SetTextureStageState(stage, blend, m_StageStates[stage][blend]))
-                restored = FALSE;
-        }
-        for (CKDWORD tss = CKRST_TSS_OP; tss < (CKDWORD)CKRST_TSS_MAXSTATE; ++tss) {
-            if (tss == (CKDWORD)CKRST_TSS_TEXTUREMAPBLEND || tss == (CKDWORD)CKRST_TSS_STAGEBLEND)
-                continue;
-            if (m_StageStateValid[stage][tss] &&
-                (!rst->GetTextureStageState(stage, (CKRST_TEXTURESTAGESTATETYPE)tss, &current) ||
-                 current != m_StageStates[stage][tss]) &&
-                !rst->SetTextureStageState(stage, (CKRST_TEXTURESTAGESTATETYPE)tss, m_StageStates[stage][tss]))
-                restored = FALSE;
+        if (!values || memcmp(values, m_StageStates[stage], sizeof(m_StageStates[stage]))) {
+            restoreState(CKRST_TSS_TEXTUREMAPBLEND);
+            restoreState(CKRST_TSS_STAGEBLEND);
+            for (CKDWORD tss = CKRST_TSS_OP; tss < (CKDWORD)CKRST_TSS_MAXSTATE; ++tss) {
+                if (tss != CKRST_TSS_TEXTUREMAPBLEND && tss != CKRST_TSS_STAGEBLEND)
+                    restoreState((CKRST_TEXTURESTAGESTATETYPE)tss);
+            }
         }
         if (m_TextureMatrixValid[stage] &&
             !rst->SetTransformMatrix((VXMATRIX_TYPE)(VXMATRIX_TEXTURE0 + stage), m_TextureMatrices[stage]))

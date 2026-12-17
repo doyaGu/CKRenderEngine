@@ -109,6 +109,8 @@ bool CKGLRasterizerContext::InitDevice()
     if (m_MaxTargetSize <= 0)
         return SDL_SetError("No usable OpenGL framebuffer size");
     m_GL.GetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &m_UniformAlignment);
+    if (major * 10 + minor < 44 && !SDL_GL_ExtensionSupported("GL_ARB_buffer_storage"))
+        m_GL.BufferStorage = nullptr;
     m_MaxAnisotropy = 1;
     if (SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") ||
         SDL_GL_ExtensionSupported("GL_ARB_texture_filter_anisotropic"))

@@ -97,6 +97,40 @@ public:
     CKBOOL RequestReadback(const CKRECT *Rect, VXBUFFER_TYPE Buffer, CKReadbackCallback Callback, void *User) override { ADD_FAILURE() << "Unexpected rasterizer call: RequestReadback"; return FALSE; }
 };
 
+TEST(RenderStateGuardTest, BulkQueriesObserveLegacyBlendSideEffects) {
+    class StateViewSpy : public Entity2dDrawSpy, public CKRasterizerStateView {
+    public:
+        const CKDWORD *RenderStateValues() const override { return States; }
+        const CKDWORD *TextureStageValues(int stage) const override { return StageStates[stage]; }
+        CKBOOL GetRenderState(VXRENDERSTATETYPE, CKDWORD *) override {
+            ADD_FAILURE() << "unexpected scalar render state query";
+            return FALSE;
+        }
+        CKBOOL GetTextureStageState(int, CKRST_TEXTURESTAGESTATETYPE, CKDWORD *) override {
+            ADD_FAILURE() << "unexpected scalar stage state query";
+            return FALSE;
+        }
+        CKBOOL SetTextureStageState(int stage, CKRST_TEXTURESTAGESTATETYPE type, CKDWORD value) override {
+            if (type == CKRST_TSS_TEXTUREMAPBLEND)
+                StageStates[stage][CKRST_TSS_OP] = 0;
+            return Entity2dDrawSpy::SetTextureStageState(stage, type, value);
+        }
+    } spy;
+    spy.StageStates[1][CKRST_TSS_OP] = CKRST_TOP_MODULATE;
+    spy.States[VXRENDERSTATE_ZWRITEENABLE] = TRUE;
+    CKRenderContextStateGuard guard(&spy);
+    spy.States[VXRENDERSTATE_ZWRITEENABLE] = FALSE;
+    spy.StageStates[1][CKRST_TSS_TEXTUREMAPBLEND] = 2;
+    ASSERT_TRUE(guard.RestoreTextureStages(1, 1));
+    EXPECT_EQ(CKRST_TOP_MODULATE, spy.StageStates[1][CKRST_TSS_OP]);
+    EXPECT_EQ(0u, spy.StageStates[1][CKRST_TSS_TEXTUREMAPBLEND]);
+    EXPECT_FALSE(spy.States[VXRENDERSTATE_ZWRITEENABLE]);
+    spy.StageStates[1][CKRST_TSS_OP] = CKRST_TOP_ADD;
+    ASSERT_TRUE(guard.Restore());
+    EXPECT_TRUE(spy.States[VXRENDERSTATE_ZWRITEENABLE]);
+    EXPECT_EQ(CKRST_TOP_MODULATE, spy.StageStates[1][CKRST_TSS_OP]);
+}
+
 class Inspect2d : public RCK2dEntity {
 public:
     explicit Inspect2d(CKContext *context):RCK2dEntity(context) {}

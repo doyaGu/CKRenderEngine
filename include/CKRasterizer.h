@@ -103,6 +103,18 @@ protected:
     XArray<CKRasterizerContext *> m_Contexts;
 };
 
+// Optional read-only access for state guards. The arrays expose the exact
+// getter values, indexed by state, and stay live for the context lifetime.
+// Keep this separate so existing plugins retain their context vtable.
+class CKRasterizerStateView {
+public:
+    virtual const CKDWORD *RenderStateValues() const = 0;
+    virtual const CKDWORD *TextureStageValues(int stage) const = 0;
+
+protected:
+    ~CKRasterizerStateView() = default;
+};
+
 // ===========================================================================
 // CKRasterizerContext: the D3D7-shaped device
 // ===========================================================================

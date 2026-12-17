@@ -33,6 +33,7 @@ private:
                       const CKFFTextureBindingSet *textures, CKDWORD activeTextureCount,
                       CKBOOL polygonDepthBias, CKBOOL patternedLines);
     void EmitObjectMatrixUniforms(const CKFFUniformEmissionContext *context);
+    const VxMatrix &NormalMatrix(const VxMatrix &transform);
     void EmitTextureMatrixUniforms(const CKFFUniformEmissionContext *context);
     void EmitStageAndFragmentProgramUniforms(const CKFFUniformEmissionContext *context);
     void EmitClipPlaneUniforms(const CKFFUniformEmissionContext *context);
@@ -42,6 +43,17 @@ private:
     const CKDrawStateCache &m_DrawState;
     const CKDWORD &m_ShaderTargetFlags;
     CKFFDrawProbes &m_Probes;
+
+    struct NormalTransform {
+        VxMatrix Basis;
+        VxMatrix InverseTranspose;
+        XWORD ControlWord = 0;
+    };
+
+    static constexpr unsigned NormalCacheSize = 8;
+    NormalTransform m_NormalCache[NormalCacheSize];
+    unsigned m_NormalCount = 0;
+    unsigned m_NextNormal = 0;
     CKBOOL m_ObjectUniformCacheValid;
     uint64_t m_LastObjectConstantsIdentity;
     uint64_t m_LastObjectUniformRevision;

@@ -71,6 +71,13 @@ public:
     CKBOOL NeedsVertexBufferEdgeAntialias(VXPRIMITIVETYPE type) const;
     CKBOOL NeedsVertexBufferBlendValidation(CKDWORD formatFlags) const;
 
+    const CKDWORD *RenderStateValues() const { return m_State.DrawState.RenderStateValues(); }
+
+    const CKDWORD *TextureStageValues(int stage) const
+    {
+        return unsigned(stage) < CKFF_MAX_TEXTURE_STAGES ? m_State.StageQueryStates[stage] : nullptr;
+    }
+
     CKDWORD QueryRenderState(VXRENDERSTATETYPE state) const
     {
         return m_State.DrawState.QueryRenderState(state);

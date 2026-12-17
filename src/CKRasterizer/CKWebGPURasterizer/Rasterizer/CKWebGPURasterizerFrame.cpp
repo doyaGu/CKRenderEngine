@@ -22,12 +22,21 @@ CKBOOL CKWebGPURasterizerContext::Clear(CKDWORD flags, CKDWORD color, float z, C
         if (rect.left >= rect.right || rect.top >= rect.bottom)
             continue;
         rect = CKFFScaleRect(rect, logical, CKFFMakeRect(surface.Width, surface.Height));
-        CKWebGPUScreenParams params{};
-        memcpy(params.Color, rgba, sizeof(rgba));
-        params.Extra[0] = z;
-        if (!DrawScreenPass(surface, nullptr, surface.DepthOnly ? "clearZ" : "clear", params, rect, flags,
-                            stencil))
-            return FALSE;
+        // A load operation covers the whole attachment. Keep this pass open
+        // for scene draws, but retain the shader for rectangles and 3D slices.
+        if (!rect.left && !rect.top && rect.right == surface.Width && rect.bottom == surface.Height &&
+            surface.Slice == WGPU_DEPTH_SLICE_UNDEFINED) {
+            const CKWebGPUClear clear{flags, {rgba[0], rgba[1], rgba[2], rgba[3]}, z, stencil};
+            if (!BeginPass(surface, &clear))
+                return FALSE;
+        } else {
+            CKWebGPUScreenParams params{};
+            memcpy(params.Color, rgba, sizeof(rgba));
+            params.Extra[0] = z;
+            if (!DrawScreenPass(surface, nullptr, surface.DepthOnly ? "clearZ" : "clear", params, rect,
+                                flags, stencil))
+                return FALSE;
+        }
         ++m_FrameClears;
     }
     return TRUE;
@@ -96,8 +105,6 @@ void CKWebGPURasterizerContext::FinishFrame()
     Submit();
     ProcessDeviceEvents();
     m_BufferUses.Retire(GetCompletedSubmitId());
-    auto &page = m_UploadPages[m_FrameNumber % 3];
-    page.Vertices.Offset = page.Indices.Offset = page.Constants.Offset = 0;
     m_FrameState.FinishFrame();
     m_FFP.SetFrameNumber(++m_FrameNumber);
     m_Stats.DrawCalls = m_FrameDrawCalls;

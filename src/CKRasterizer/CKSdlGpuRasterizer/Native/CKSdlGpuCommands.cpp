@@ -277,7 +277,7 @@ CKBOOL CKSdlGpuRasterizerContext::AllocTransientVertices(CKDWORD count, CKDWORD 
         *out = CKTransientVertexData();
     if (!Ready() || !out || !count || !NextTransientToken)
         return FALSE;
-    auto layout = Layouts.Get(handle);
+    const auto &layout = Layouts.Borrow(handle);
     if (!layout || uint64_t(count) * layout->Stride > 64u * 1024u * 1024u)
         return FALSE;
     const int index = TransientVertexInfo.Size();
@@ -526,7 +526,9 @@ CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
     float depthPadTransforms[CKFF_MAX_TEXTURE_STAGES][4];
     bool hasDepthPad = false;
     const CKDWORD boundSlots = desc->Textures ? desc->TextureSlots : 0u;
-    for (unsigned slot = 0; slot < (unsigned)draw.Program->Interface.Samplers.Size(); ++slot) {
+    const bool reuse = Bindings.Reuse(*draw.Program, boundSlots, desc->Textures, Textures, draw.Bindings);
+    const unsigned samplerCount = reuse ? 0u : unsigned(draw.Program->Interface.Samplers.Size());
+    for (unsigned slot = 0; slot < samplerCount; ++slot) {
         const auto &decl = draw.Program->Interface.Samplers[slot];
         const bool nativeComparisonSampler = slot < draw.Program->CompareSamplerCount;
         static const CKFFTextureSlot emptyBinding;
@@ -684,7 +686,10 @@ CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
     } else {
         Uniforms.Snapshot(uniforms, draw.Program->UniformCursor, draw.UniformOffsets);
     }
-    draw.Bindings = Bindings.Intern(*draw.Program, bindingInputs);
+    if (!reuse) {
+        draw.Bindings = Bindings.Intern(*draw.Program, bindingInputs);
+        Bindings.Remember(*draw.Program, boundSlots, desc->Textures, draw.Bindings);
+    }
     DrawResources.Retain(programOwner);
     DrawResources.Retain(layoutOwner);
     DrawResources.Retain(layout1Owner);
@@ -1458,8 +1463,15 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     PassOpen = false;
     Target.reset();
     Pass = CKRenderPassDesc();
-    TransientVertexInfo.Clear();
-    TransientIndexInfo.Clear();
+    // Keep token storage across ordinary frames, but release exceptional peaks.
+    auto resetTokens = [](auto &tokens) {
+        if (tokens.Allocated() > 4096)
+            tokens.Clear();
+        else
+            tokens.Resize(0);
+    };
+    resetTokens(TransientVertexInfo);
+    resetTokens(TransientIndexInfo);
     // Keep common CPU allocations warm, with a shared 16 MiB retention budget.
     // GPU uploads already own their snapshots; trimming cannot affect a fence.
     uint64_t retained = 0;

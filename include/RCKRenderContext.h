@@ -409,6 +409,7 @@ public:
 
 private:
     CKRasterizerContext *m_Rst;
+    const CKRasterizerStateView *m_StateView;
     CKDWORD m_RenderStates[VXRENDERSTATE_MAXSTATE];
     CKDWORD m_StageStates[CKRST_MAX_TEXTURE_STAGES][CKRST_TSS_MAXSTATE];
     CKDWORD m_Textures[CKRST_MAX_TEXTURE_STAGES];

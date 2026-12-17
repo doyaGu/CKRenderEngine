@@ -1,7 +1,13 @@
 """Checks reporting boundaries without a GPU or timing-sensitive assertions."""
 import copy
+import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
+import scene_benchmark_compare
 from scene_benchmark_jit import (aggregate, aggregate_comparisons, distribution, mode_order,
                                  paired_comparisons, paired_foreground, summarize_profile,
                                  SNAPSHOT_FIELDS, summarize_jit_interval)
@@ -220,6 +226,61 @@ class SceneBenchmarkTest(unittest.TestCase):
         after["CompileFailed"] = 1
         with self.assertRaisesRegex(ValueError, "failure"):
             summarize_jit_interval(self.profile, "on", "composite_2d", 40)
+
+
+class SceneBuildComparisonTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        self.out = root / "results"
+        self.args = ["compare", "--rasterizer", "sdlgpu", "--scenes", "composite_2d",
+                     "--warmup", "0", "--measured", "1", "--repeats", "2", "--out", str(self.out)]
+        for name in ("baseline", "candidate"):
+            tool = root / name / "capture"
+            tool.parent.mkdir()
+            tool.touch()
+            self.args.extend(["--" + name, str(tool)])
+        self.calls = []
+        self.driver = "vulkan"
+        self.draws = 1
+
+    def capture(self, command, stdout, **kwargs):
+        tool = Path(command[0])
+        self.calls.append(tool.parent.name)
+        profile = Path(command[command.index("--profile-json") + 1])
+        stdout.write(f"SDL_gpu ready: driver={self.driver} format=0x2\n")
+        stats = dict(drawCalls=self.draws if tool.parent.name == "candidate" else 1, primitives=2, passes=1)
+        frame = dict(index=0, warmup=False, width=1920, height=1080, rasterizerStats=stats,
+                     renderMilliseconds=99 if len(self.calls) == 1 else 1)
+        profile.write_text(json.dumps(dict(
+            warmupFrames=0, frames=[frame], presentEveryFrame=True, waitVBlankRequested=False,
+            driverName="sdlgpu", scene="composite_2d", renderEngineDll=str(tool.parent / "engine"),
+            requestedWidth=1920, requestedHeight=1080, drawableWidth=1920, drawableHeight=1080,
+            allMeasuredFramesFocused=len(self.calls) != 1)), encoding="utf-8")
+
+    def compare(self):
+        with patch("sys.argv", self.args), patch.dict(os.environ, CKRE_SDL_GPU_DRIVER="vulkan"), \
+                patch.object(scene_benchmark_compare.subprocess, "run", self.capture):
+            scene_benchmark_compare.main()
+
+    def test_unfocused_reference_is_preserved_and_excluded_from_balanced_runs(self):
+        self.compare()
+        self.assertEqual(self.calls, ["baseline", "baseline", "candidate", "candidate", "baseline"])
+        self.assertTrue((self.out / "composite_2d/1/baseline-unfocused-1/profile.json").is_file())
+        result = json.loads((self.out / "summary.json").read_text(encoding="utf-8"))["composite_2d"]
+        self.assertEqual(result["driver"], "vulkan")
+        self.assertEqual(result["medianOfRuns"]["baseline"]["median"], 1)
+
+    def test_driver_fallback_is_rejected(self):
+        self.driver = "direct3d12"
+        with self.assertRaisesRegex(ValueError, "driver"):
+            self.compare()
+
+    def test_changed_draw_count_is_rejected(self):
+        self.draws = 2
+        with self.assertRaisesRegex(ValueError, "draw"):
+            self.compare()
 
 
 if __name__ == "__main__":

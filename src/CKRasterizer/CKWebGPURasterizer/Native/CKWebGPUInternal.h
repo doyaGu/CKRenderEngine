@@ -31,6 +31,8 @@ struct CKWebGPUSampler {
 // byte sequence, including when two different descriptors have the same hash.
 class CKWebGPUKey {
 public:
+    void Reset() { m_Bytes.Resize(0); }
+
     template <class T>
     void Append(const T &value)
     {
@@ -92,6 +94,7 @@ struct CKWebGPUSurface {
 struct CKWebGPUBuffer {
     CKWebGPURef<WGPUBuffer> Handle;
     XArray<CKBYTE> Bytes;
+    CKQWORD LastRead = 0;
 };
 
 struct CKWebGPUReadback {
@@ -115,8 +118,8 @@ struct CKWebGPUProgram {
 
 struct CKWebGPUUploadStream {
     CKWebGPURef<WGPUBuffer> Buffer;
-    size_t Capacity = 0;
-    size_t Offset = 0;
+    unsigned Capacity = 0;
+    XArray<CKBYTE> Pending{0};
     CKWebGPURef<WGPUBindGroup> Group;
 };
 
@@ -129,6 +132,22 @@ struct CKWebGPUUploadPage {
 struct CKWebGPUDeviceEvents {
     std::atomic<bool> Lost{false};
     std::atomic<CKQWORD> Completed{0};
+};
+
+struct CKWebGPUPassState {
+    CKWebGPURef<WGPURenderPipeline> Pipeline;
+    CKWebGPURef<WGPUBindGroup> Textures;
+    CKRECT Scissor{};
+    float MinDepth = 0.f;
+    float MaxDepth = 1.f;
+    unsigned Stencil = 0;
+};
+
+struct CKWebGPUClear {
+    CKDWORD Flags;
+    WGPUColor Color;
+    float Depth;
+    CKDWORD Stencil;
 };
 
 struct CKWebGPUScreenParams {

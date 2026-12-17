@@ -21,13 +21,19 @@ public:
     void Publish(const CKRasterizerDeviceCaps &caps, unsigned anisotropy);
 };
 
-class CKGLRasterizerContext final : public CKRasterizerContext {
+class CKGLRasterizerContext final : public CKRasterizerContext, public CKRasterizerStateView {
 public:
     explicit CKGLRasterizerContext(CKGLRasterizerDriver *driver) : CKRasterizerContext(driver) {}
 
     ~CKGLRasterizerContext() override;
 
+    const CKDWORD *RenderStateValues() const override { return m_FFP.RenderStateValues(); }
+
+    const CKDWORD *TextureStageValues(int stage) const override { return m_FFP.TextureStageValues(stage); }
+
     CKFixedFunctionPipeline *GetFFPipelineForTests() { return &m_FFP; }
+
+    void UseMutableBuffersForTests() { m_GL.BufferStorage = nullptr; }
 
     void SetSyncForTests(PFNGLFENCESYNCPROC fence, PFNGLCLIENTWAITSYNCPROC wait)
     {

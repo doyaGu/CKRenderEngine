@@ -40,7 +40,7 @@ typedef void (*CKSdlGpuContextReadyFunction)(void *User, CKSdlGpuRasterizerConte
 // CKSdlGpuRasterizerContext
 // ===========================================================================
 
-class CKSdlGpuRasterizerContext final : public CKRasterizerContext {
+class CKSdlGpuRasterizerContext final : public CKRasterizerContext, public CKRasterizerStateView {
 public:
     using CKRasterizerContext::BackToFront;
 
@@ -48,6 +48,10 @@ public:
     CKSdlGpuRasterizerContext(CKRasterizerDriver *Driver, CKSdlGpuContextReadyFunction Ready = NULL,
                               void *ReadyUser = NULL);
     ~CKSdlGpuRasterizerContext() override;
+
+    const CKDWORD *RenderStateValues() const override { return m_FFP.RenderStateValues(); }
+
+    const CKDWORD *TextureStageValues(int stage) const override { return m_FFP.TextureStageValues(stage); }
 
     // Native SDL_GPU operations remain methods of the concrete Context.
     CKERROR Init(const CKRasterizerInitParameters *Desc);

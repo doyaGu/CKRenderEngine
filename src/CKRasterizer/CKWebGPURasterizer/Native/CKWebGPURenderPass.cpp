@@ -44,10 +44,14 @@ bool CKWebGPURasterizerContext::CreateSurface(CKWebGPUSurface &surface, int widt
     return true;
 }
 
-WGPURenderPassEncoder CKWebGPURasterizerContext::BeginPass(CKWebGPUSurface &surface)
+WGPURenderPassEncoder CKWebGPURasterizerContext::BeginPass(CKWebGPUSurface &surface,
+                                                           const CKWebGPUClear *clear)
 {
+    if (clear)
+        EndPass();
     if (m_RenderPass)
         return m_RenderPass.get();
+    const CKDWORD flags = clear ? clear->Flags : 0;
     WGPURenderPassDescriptor passDesc = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
     WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
     WGPURenderPassDepthStencilAttachment depthStencil = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
@@ -55,24 +59,29 @@ WGPURenderPassEncoder CKWebGPURasterizerContext::BeginPass(CKWebGPUSurface &surf
         color.view = surface.View.get();
         color.resolveTarget = surface.Resolve.get();
         color.depthSlice = surface.Slice;
-        color.loadOp = WGPULoadOp_Load;
+        color.loadOp = flags & CKRST_CTXCLEAR_COLOR ? WGPULoadOp_Clear : WGPULoadOp_Load;
+        if (clear)
+            color.clearValue = clear->Color;
         color.storeOp = WGPUStoreOp_Store;
         passDesc.colorAttachmentCount = 1;
         passDesc.colorAttachments = &color;
     }
     if (surface.DepthView) {
         depthStencil.view = surface.DepthView.get();
-        depthStencil.depthClearValue = 1.f;
-        depthStencil.depthLoadOp = WGPULoadOp_Load;
+        depthStencil.depthClearValue = flags & CKRST_CTXCLEAR_DEPTH ? clear->Depth : 1.f;
+        depthStencil.depthLoadOp = flags & CKRST_CTXCLEAR_DEPTH ? WGPULoadOp_Clear : WGPULoadOp_Load;
         depthStencil.depthStoreOp = WGPUStoreOp_Store;
         if (!surface.DepthOnly) {
-            depthStencil.stencilLoadOp = WGPULoadOp_Load;
+            depthStencil.stencilLoadOp =
+                flags & CKRST_CTXCLEAR_STENCIL ? WGPULoadOp_Clear : WGPULoadOp_Load;
+            depthStencil.stencilClearValue = clear ? clear->Stencil & 255 : 0;
             depthStencil.stencilStoreOp = WGPUStoreOp_Store;
         }
         passDesc.depthStencilAttachment = &depthStencil;
     }
     m_RenderPass.reset(wgpuCommandEncoderBeginRenderPass(GetCommandEncoder(), &passDesc),
                        wgpuRenderPassEncoderRelease);
+    m_PassState.Scissor = CKFFMakeRect(surface.Width, surface.Height);
     ++m_FramePasses;
     m_FrameState.PassOpen = TRUE;
     return m_RenderPass.get();
@@ -132,13 +141,18 @@ bool CKWebGPURasterizerContext::DrawScreenPass(CKWebGPUSurface &surface, WGPUTex
     WGPUBindGroupEntry entries[3] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
                                      WGPU_BIND_GROUP_ENTRY_INIT};
     unsigned count = 0;
-    CKWebGPURef<WGPUBuffer> buffer;
     if (needsUniform) {
-        buffer = CreateNativeBuffer(sizeof(params), WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
-        wgpuQueueWriteBuffer(m_Queue.get(), buffer.get(), 0, &params, sizeof(params));
+        auto &stream = m_UploadPages[m_FrameNumber % 3].Constants;
+        unsigned offset;
+        auto *bytes = ReserveUpload(stream, WGPUBufferUsage_Uniform, sizeof(params), m_UniformAlignment,
+                                    sizeof(params), offset);
+        if (!bytes)
+            return false;
+        memcpy(bytes, &params, sizeof(params));
         entries[count].binding = 0;
+        entries[count].offset = offset;
         entries[count].size = sizeof(params);
-        entries[count++].buffer = buffer.get();
+        entries[count++].buffer = stream.Buffer.get();
     }
     if (source) {
         entries[count].binding = volume ? 3 : 1;

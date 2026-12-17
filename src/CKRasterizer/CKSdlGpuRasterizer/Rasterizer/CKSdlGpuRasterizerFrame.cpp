@@ -402,7 +402,8 @@ CKBOOL CKSdlGpuRasterizerContext::BackToFront(CKBOOL VSync)
     if (status == CK_OK) {
         m_LastDeviceFrame = frameNumber;
         m_BufferUses.MarkSubmitted(GetLastSubmitId());
-        m_BufferUses.Retire(GetCompletedSubmitId());
+        // Submit has already polled the in-flight fences.
+        m_BufferUses.Retire(CompletedSubmitId);
     }
     FinishFrame();
     DeliverReadbacks();

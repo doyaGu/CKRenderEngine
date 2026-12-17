@@ -40,11 +40,13 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
     unsigned count = draw.IndexCount;
     WGPUBuffer vertexBuffer = nullptr, indexBuffer = nullptr;
     if (draw.Vertices) {
-        vertexOffset = Upload(page.Vertices, WGPUBufferUsage_Vertex, draw.Vertices,
-                              draw.VertexStride * draw.VertexCount, 4);
+        if (!Upload(page.Vertices, WGPUBufferUsage_Vertex, draw.Vertices,
+                    draw.VertexStride * draw.VertexCount, vertexOffset))
+            return false;
         vertexBuffer = page.Vertices.Buffer.get();
-    } else if (const auto *buffer = m_Buffers.FindPtr(draw.VertexBuffer)) {
+    } else if (auto *buffer = m_Buffers.FindPtr(draw.VertexBuffer)) {
         vertexBuffer = buffer->Handle.get();
+        buffer->LastRead = m_Submitted + 1;
     }
     if (!vertexBuffer)
         return false;
@@ -85,15 +87,18 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
         if (!count)
             return true;
         topology = fillMode == 1 ? WGPUPrimitiveTopology_LineList : WGPUPrimitiveTopology_TriangleList;
-        indexOffset =
-            Upload(page.Indices, WGPUBufferUsage_Index, converted.Begin(), count * indexStride, 4);
+        if (!Upload(page.Indices, WGPUBufferUsage_Index, converted.Begin(), count * indexStride,
+                    indexOffset))
+            return false;
         indexBuffer = page.Indices.Buffer.get();
     } else if (draw.Indices) {
         first = 0;
-        indexOffset = Upload(page.Indices, WGPUBufferUsage_Index, draw.Indices, count * indexStride, 4);
+        if (!Upload(page.Indices, WGPUBufferUsage_Index, draw.Indices, count * indexStride, indexOffset))
+            return false;
         indexBuffer = page.Indices.Buffer.get();
-    } else if (const auto *buffer = m_Buffers.FindPtr(draw.IndexBuffer)) {
+    } else if (auto *buffer = m_Buffers.FindPtr(draw.IndexBuffer)) {
         indexBuffer = buffer->Handle.get();
+        buffer->LastRead = m_Submitted + 1;
     }
     if (count && !indexBuffer)
         return false;
@@ -105,7 +110,8 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
         draw.Textures->RequiresShaderSampling || plan.CompareSamplerCount,
         plan.Layout == CKFF_SAMPLER_LAYOUT_WIDE_2D ? plan.CompareSamplerCount : 0);
     CKFFCanonicalizeNativeFragmentKey(key, plan.Layout);
-    CKWebGPUKey pipelineKey;
+    auto &pipelineKey = m_PipelineKey;
+    pipelineKey.Reset();
     pipelineKey.Append(key);
     pipelineKey.Append(plan.Layout);
     pipelineKey.Append(programContext.ShaderKey.VS.GetHasPositionT());
@@ -135,13 +141,24 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
     auto pass = BeginPass(surface);
     if (!pass)
         return false;
-    wgpuRenderPassEncoderSetPipeline(pass, program.Pipeline.get());
+    if (m_PassState.Pipeline != program.Pipeline) {
+        wgpuRenderPassEncoderSetPipeline(pass, program.Pipeline.get());
+        m_PassState.Pipeline = program.Pipeline;
+        m_PassState.Textures.reset();
+    }
     if (!BindDrawResources(program, draw))
         return SDL_SetError("WebGPU binding failed for vertex format %x", unsigned(draw.VertexFormat));
     auto &viewport = m_FFP.GetViewport();
-    wgpuRenderPassEncoderSetViewport(pass, 0, 0, float(surface.Width), float(surface.Height),
-                                     viewport.ViewZMin, viewport.ViewZMax);
-    wgpuRenderPassEncoderSetStencilReference(pass, state.StencilRef);
+    if (m_PassState.MinDepth != viewport.ViewZMin || m_PassState.MaxDepth != viewport.ViewZMax) {
+        wgpuRenderPassEncoderSetViewport(pass, 0, 0, float(surface.Width), float(surface.Height),
+                                         viewport.ViewZMin, viewport.ViewZMax);
+        m_PassState.MinDepth = viewport.ViewZMin;
+        m_PassState.MaxDepth = viewport.ViewZMax;
+    }
+    if (m_PassState.Stencil != state.StencilRef) {
+        wgpuRenderPassEncoderSetStencilReference(pass, state.StencilRef);
+        m_PassState.Stencil = state.StencilRef;
+    }
     wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertexBuffer, vertexOffset, WGPU_WHOLE_SIZE);
     if (indexBuffer)
         wgpuRenderPassEncoderSetIndexBuffer(
@@ -161,8 +178,13 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
         rect.bottom = XMin(rect.bottom, full.bottom);
         if (rect.left >= rect.right || rect.top >= rect.bottom)
             return false;
-        wgpuRenderPassEncoderSetScissorRect(pass, rect.left, rect.top, rect.right - rect.left,
-                                            rect.bottom - rect.top);
+        auto &last = m_PassState.Scissor;
+        if (rect.left != last.left || rect.top != last.top || rect.right != last.right ||
+            rect.bottom != last.bottom) {
+            wgpuRenderPassEncoderSetScissorRect(pass, rect.left, rect.top, rect.right - rect.left,
+                                                rect.bottom - rect.top);
+            last = rect;
+        }
         return true;
     };
     if (draw.VertexFormat & CKFF_VF_LINEPATTERN) {

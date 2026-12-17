@@ -19,6 +19,9 @@ public:
     void SetRenderState(VXRENDERSTATETYPE state, CKDWORD value);
     CKDWORD GetRenderState(VXRENDERSTATETYPE state) const;
     CKDWORD QueryRenderState(VXRENDERSTATETYPE state) const;
+
+    const CKDWORD *RenderStateValues() const { return m_QueryStates; }
+
     void ResetQueryDefaults();
 
     void SetColorWriteMask(CKBOOL r, CKBOOL g, CKBOOL b, CKBOOL a);

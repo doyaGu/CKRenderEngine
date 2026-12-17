@@ -280,6 +280,7 @@ void CKWebGPURasterizerContext::EndPass()
     if (m_RenderPass) {
         wgpuRenderPassEncoderEnd(m_RenderPass.get());
         m_RenderPass.reset();
+        m_PassState = {};
     }
     m_FrameState.PassOpen = FALSE;
 }
@@ -289,6 +290,12 @@ void CKWebGPURasterizerContext::Submit()
     EndPass();
     if (!m_CommandEncoder)
         return;
+    // Queue writes precede this submission. Only subsequent submissions may
+    // reuse the same offsets, including after a mid-frame readback/update.
+    auto &page = m_UploadPages[m_FrameNumber % 3];
+    FlushUpload(page.Vertices);
+    FlushUpload(page.Indices);
+    FlushUpload(page.Constants);
     auto commands = wgpuCommandEncoderFinish(m_CommandEncoder.get(), nullptr);
     m_CommandEncoder.reset();
     wgpuQueueSubmit(m_Queue.get(), 1, &commands);

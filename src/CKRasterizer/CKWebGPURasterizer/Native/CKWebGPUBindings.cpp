@@ -46,49 +46,90 @@ CKWebGPURef<WGPUSampler> CKWebGPURasterizerContext::Sampler(const CKSamplerDesc 
     return result;
 }
 
-unsigned CKWebGPURasterizerContext::Upload(CKWebGPUUploadStream &stream, WGPUBufferUsage usage,
-                                           const void *data, unsigned size, unsigned alignment)
+void CKWebGPURasterizerContext::FlushUpload(CKWebGPUUploadStream &stream)
 {
-    size_t offset = (stream.Offset + alignment - 1) & ~size_t(alignment - 1);
-    unsigned bytes = (size + 3) & ~3u;
-    if (offset + bytes > stream.Capacity) {
-        stream.Capacity = XMax(1u << 20, bytes);
-        stream.Buffer = CreateNativeBuffer(stream.Capacity, usage | WGPUBufferUsage_CopyDst);
+    if (!stream.Pending.Size())
+        return;
+    wgpuQueueWriteBuffer(m_Queue.get(), stream.Buffer.get(), 0, stream.Pending.Begin(),
+                         stream.Pending.Size());
+    stream.Pending.Resize(0);
+    ++m_UploadWrites;
+}
+
+CKBYTE *CKWebGPURasterizerContext::ReserveUpload(CKWebGPUUploadStream &stream, WGPUBufferUsage usage,
+                                                 unsigned size, unsigned alignment, unsigned bindingSize,
+                                                 unsigned &offset)
+{
+    if (size > INT_MAX - 3)
+        return nullptr;
+    const unsigned bytes = (size + 3) & ~3u;
+    // A dynamic uniform binding spans its entire declared range even when
+    // this shader only reads a prefix.
+    const unsigned required = XMax(bytes, bindingSize);
+    offset = (unsigned(stream.Pending.Size()) + alignment - 1) & ~(alignment - 1);
+    if (offset > stream.Capacity || required > stream.Capacity - offset) {
+        const unsigned capacity = XMax(1u << 20, required);
+        auto next = CreateNativeBuffer(capacity, usage | WGPUBufferUsage_CopyDst);
+        if (!next)
+            return nullptr;
+        // Encoded draws still reference the old buffer until submission.
+        FlushUpload(stream);
+        stream.Buffer = std::move(next);
+        stream.Capacity = capacity;
         stream.Group.reset();
         offset = 0;
     }
-    if (size & ~3u)
-        wgpuQueueWriteBuffer(m_Queue.get(), stream.Buffer.get(), offset, data, size & ~3u);
-    if (size % 4) {
-        unsigned tail = 0;
-        memcpy(&tail, static_cast<const char *>(data) + (size & ~3u), size % 4);
-        wgpuQueueWriteBuffer(m_Queue.get(), stream.Buffer.get(), offset + (size & ~3u), &tail, 4);
-    }
-    stream.Offset = offset + bytes;
-    return unsigned(offset);
+    const unsigned start = stream.Pending.Size();
+    const unsigned end = offset + bytes;
+    if (end > unsigned(stream.Pending.Allocated()))
+        stream.Pending.Reserve(int(XMin(stream.Capacity, end * 2)));
+    stream.Pending.Resize(int(end));
+    auto *base = stream.Pending.Begin();
+    if (offset > start)
+        memset(base + start, 0, offset - start);
+    if (bytes > size)
+        memset(base + offset + size, 0, bytes - size);
+    return base + offset;
+}
+
+bool CKWebGPURasterizerContext::Upload(CKWebGPUUploadStream &stream, WGPUBufferUsage usage,
+                                       const void *data, unsigned size, unsigned &offset)
+{
+    auto *dest = ReserveUpload(stream, usage, size, 4, 0, offset);
+    if (!dest)
+        return false;
+    memcpy(dest, data, size);
+    return true;
 }
 
 bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, const CKFFDraw &draw)
 {
     auto &stream = m_UploadPages[m_FrameNumber % 3].Constants;
     constexpr unsigned range = 8192;
-    if (program.Layout.totalRows * 16 > range)
+    const unsigned size = program.Layout.totalRows * 16;
+    if (size > range)
         return false;
-    unsigned char bytes[range]{};
+    unsigned offset;
+    auto *bytes = ReserveUpload(stream, WGPUBufferUsage_Uniform, size, m_UniformAlignment, range, offset);
+    if (!bytes)
+        return false;
+    memset(bytes, 0, size);
     for (const auto &uniform : program.Desc.Uniforms) {
         auto &data = (*draw.Constants)[uniform.Slot].Bytes;
-        size_t offset = 16 * program.Layout.rows[uniform.Stage == CKRST_SHADER_PIXEL][uniform.BufferSlot] +
-                        uniform.Offset;
-        if (offset + uniform.Size() > range)
+        const size_t dst =
+            16 * program.Layout.rows[uniform.Stage == CKRST_SHADER_PIXEL][uniform.BufferSlot] +
+            uniform.Offset;
+        if (dst + uniform.Size() > size)
             return false;
         if (data.Size())
-            memcpy(bytes + offset, data.Begin(), XMin(size_t(data.Size()), size_t(uniform.Size())));
+            memcpy(bytes + dst, data.Begin(), XMin(size_t(data.Size()), size_t(uniform.Size())));
     }
     // An insertion can evict samplers chosen for earlier slots of this draw.
     // Keep every handle alive until the bind group owns its references.
     CKWebGPURef<WGPUSampler> activeSamplers[16];
     WGPUBindGroupEntry entries[32];
-    CKWebGPUKey key;
+    auto &key = m_GroupKey;
+    key.Reset();
     unsigned count = 0;
     for (unsigned i = 0; i < 16; i++) {
         if (!(program.Layout.textures & (1u << i)))
@@ -142,7 +183,7 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
             key.Append(sampler);
         }
     }
-    if (program.Groups.Size() >= 128)
+    if (program.Groups.Size() >= 128 && !program.Groups.IsHere(key))
         program.Groups.Clear();
     auto &group = program.Groups[key];
     WGPUBindGroupDescriptor groupDesc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
@@ -152,11 +193,6 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
         groupDesc.entryCount = count;
         group.reset(wgpuDeviceCreateBindGroup(m_Device.get(), &groupDesc), wgpuBindGroupRelease);
     }
-    // The dynamic binding spans the full uniform range even for small draws.
-    if (stream.Offset + m_UniformAlignment + range > stream.Capacity)
-        stream.Capacity = 0;
-    auto offset =
-        Upload(stream, WGPUBufferUsage_Uniform, bytes, program.Layout.totalRows * 16, m_UniformAlignment);
     if (!stream.Group) {
         WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
         entry.binding = 0;
@@ -168,6 +204,9 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
         stream.Group.reset(wgpuDeviceCreateBindGroup(m_Device.get(), &groupDesc), wgpuBindGroupRelease);
     }
     wgpuRenderPassEncoderSetBindGroup(m_RenderPass.get(), 0, stream.Group.get(), 1, &offset);
-    wgpuRenderPassEncoderSetBindGroup(m_RenderPass.get(), 1, group.get(), 0, nullptr);
+    if (m_PassState.Textures != group) {
+        wgpuRenderPassEncoderSetBindGroup(m_RenderPass.get(), 1, group.get(), 0, nullptr);
+        m_PassState.Textures = group;
+    }
     return true;
 }

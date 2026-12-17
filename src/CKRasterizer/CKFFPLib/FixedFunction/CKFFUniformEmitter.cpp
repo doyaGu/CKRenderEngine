@@ -5,6 +5,7 @@
 #include "CKFFStageState.h"
 #include "CKFFStateResolver.h"
 #include "CKFFUniformState.h"
+#include "VxFPUControlWord.h"
 
 #include <string.h>
 
@@ -92,6 +93,7 @@ CKFFUniformEmitter::CKFFUniformEmitter(CKFFStateStore &state, const CKDrawStateC
 
 void CKFFUniformEmitter::ResetCache()
 {
+    m_NormalCount = m_NextNormal = 0;
     m_ObjectUniformCacheValid = FALSE;
     m_LastObjectConstantsIdentity = 0;
     m_LastObjectUniformRevision = 0;
@@ -126,41 +128,52 @@ CKBOOL CKFFUniformEmitter::Emit(CKFFUniformSink *sink, CKFFConstantBlock block, 
     return TRUE;
 }
 
+const VxMatrix &CKFFUniformEmitter::NormalMatrix(const VxMatrix &transform)
+{
+    // All vertex paths transform normals as directions and consume xyz only.
+    // Translated instances share the same inverse transpose, including when
+    // their common basis contains nonuniform scaling or shear.
+    const XWORD control = VxGetFPUControlWord();
+    for (unsigned i = 0; i < m_NormalCount; ++i) {
+        const auto &entry = m_NormalCache[i];
+        if (entry.ControlWord == control && !memcmp(&entry.Basis, &transform, 3 * 4 * sizeof(float)))
+            return entry.InverseTranspose;
+    }
+    auto &entry = m_NormalCache[m_NextNormal];
+    m_NextNormal = (m_NextNormal + 1) % NormalCacheSize;
+    if (m_NormalCount < NormalCacheSize)
+        ++m_NormalCount;
+    entry.ControlWord = control;
+    entry.Basis = transform;
+    entry.Basis[3][0] = entry.Basis[3][1] = entry.Basis[3][2] = 0.f;
+    // The inverse leaves its destination untouched for a singular basis.
+    VxMatrix inverse;
+    Vx3DInverseMatrix(inverse, entry.Basis);
+    Vx3DTransposeMatrix(entry.InverseTranspose, inverse);
+    return entry.InverseTranspose;
+}
+
 void CKFFUniformEmitter::EmitObjectMatrixUniforms(const CKFFUniformEmissionContext *context)
 {
     if (!context || !context->Uniforms || context->PositionT)
         return;
 
     CKFFUniformSink *sink = context->Uniforms;
-    const bool viewSpaceUniforms = true;
     const bool vertexBlend =
         CKFFShaderKeyVertexBlendMode(context->ProgramContext->ShaderKey.VS) == CKFF_VERTEX_BLEND_NORMAL;
-    VxMatrix modelView;
-    VxMatrix normalMatrix;
-    VxMatrix viewNormalMatrix;
-    VxMatrix viewProj;
-    VxMatrix modelViewProj;
-    if (viewSpaceUniforms) {
-        Vx3DMultiplyMatrix4(modelView, m_State.View, m_State.World);
-        Vx3DInverseMatrix(normalMatrix, modelView);
-        Vx3DTransposeMatrix(normalMatrix, normalMatrix);
-        if (vertexBlend) {
-            Vx3DInverseMatrix(viewNormalMatrix, m_State.View);
-            Vx3DTransposeMatrix(viewNormalMatrix, viewNormalMatrix);
-        }
-    }
     // D3D8 pixel-center correction, viewport remap and render-target origin
     // depend only on view/projection and target state, not on the object.
     m_State.EnsureObjectViewProjection(RenderTargetOriginFlip());
-    viewProj = m_State.ObjectViewProjection();
-    Vx3DMultiplyMatrix4(modelViewProj, viewProj, m_State.World);
     VxMatrix matrices[4];
-    matrices[0] = vertexBlend ? viewProj : modelViewProj;
     matrices[1] = m_State.World;
-    if (viewSpaceUniforms) {
-        matrices[2] = vertexBlend ? m_State.View : modelView;
-        matrices[3] = vertexBlend ? viewNormalMatrix : normalMatrix;
+    if (vertexBlend) {
+        matrices[0] = m_State.ObjectViewProjection();
+        matrices[2] = m_State.View;
+    } else {
+        Vx3DMultiplyMatrix4(matrices[0], m_State.ObjectViewProjection(), m_State.World);
+        Vx3DMultiplyMatrix4(matrices[2], m_State.View, m_State.World);
     }
+    matrices[3] = NormalMatrix(matrices[2]);
     if (vertexBlend) {
         VxMatrix identity;
         identity.SetIdentity();
@@ -174,8 +187,7 @@ void CKFFUniformEmitter::EmitObjectMatrixUniforms(const CKFFUniformEmissionConte
         Emit(sink, CKRST_BLOCK_VERTEX_BLEND_MATRICES, palette, CKFF_VERTEX_BLEND_MATRIX_COUNT,
              CKFF_VERTEX_BLEND_MATRIX_COUNT * 4, TRUE);
     }
-    const CKDWORD matrixCount = viewSpaceUniforms ? 4 : 2;
-    Emit(sink, CKRST_BLOCK_MATRICES, matrices, matrixCount, matrixCount * 4, TRUE);
+    Emit(sink, CKRST_BLOCK_MATRICES, matrices, 4, 16, TRUE);
 }
 
 void CKFFUniformEmitter::EmitTextureMatrixUniforms(const CKFFUniformEmissionContext *context)

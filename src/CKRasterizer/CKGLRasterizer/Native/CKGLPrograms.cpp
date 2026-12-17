@@ -287,11 +287,30 @@ bool CKGLRasterizerContext::BindConstants(const CKGLProgram &program, const CKFF
     // Replacing storage in the middle of a draw would invalidate earlier ranges.
     const size_t reserve = CKRST_BLOCK_COUNT * (1024 + size_t(m_UniformAlignment));
     if (stream.Used + reserve > stream.Capacity) {
+        // Immutable storage cannot be orphaned in place. Deleting a mapped
+        // buffer drops the mapping, while earlier draws retain its storage.
+        if (page->MappedConstants) {
+            m_GL.DeleteBuffers(1, &stream.Name);
+            stream.Name = 0;
+            page->MappedConstants = nullptr;
+        }
         if (!stream.Name)
             m_GL.GenBuffers(1, &stream.Name);
         m_GL.BindBuffer(GL_ARRAY_BUFFER, stream.Name);
         stream.Capacity = XMax<size_t>(1024 * 1024, reserve);
-        m_GL.BufferData(GL_ARRAY_BUFFER, stream.Capacity, nullptr, GL_STREAM_DRAW);
+        if (m_GL.BufferStorage) {
+            constexpr GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+            m_GL.BufferStorage(GL_ARRAY_BUFFER, stream.Capacity, nullptr, flags);
+            page->MappedConstants =
+                static_cast<CKBYTE *>(m_GL.MapBufferRange(GL_ARRAY_BUFFER, 0, stream.Capacity, flags));
+            if (!page->MappedConstants) {
+                m_GL.DeleteBuffers(1, &stream.Name);
+                stream = {};
+                return SDL_SetError("OpenGL uniform buffer mapping failed");
+            }
+        } else {
+            m_GL.BufferData(GL_ARRAY_BUFFER, stream.Capacity, nullptr, GL_STREAM_DRAW);
+        }
         stream.Used = 0;
         m_Bound.ValidBlocks = 0;
     }
@@ -304,12 +323,22 @@ bool CKGLRasterizerContext::BindConstants(const CKGLProgram &program, const CKFF
         const auto &desc = CKFFConstantBlockInfo(CKFFConstantBlock(i));
         const size_t bytes = desc.Count * (desc.Mat4 ? 64 : 16);
         // Unused tails (lights, clip planes and texture stages) are omitted by the FFP.
-        unsigned char block[1024] = {};
-        if (bytes > sizeof(block) || size_t(value.Bytes.Size()) > bytes)
+        CKBYTE scratch[1024];
+        const size_t size = value.Bytes.Size();
+        if (bytes > sizeof(scratch) || size > bytes)
             return false;
-        if (!value.Bytes.IsEmpty())
-            std::memcpy(block, value.Bytes.Begin(), value.Bytes.Size());
-        const auto offset = Upload(stream, block, bytes, m_UniformAlignment);
+        // PageForDraw waits for the page's fence before rewinding Used.
+        const size_t offset =
+            (stream.Used + m_UniformAlignment - 1) / m_UniformAlignment * m_UniformAlignment;
+        auto *block = page->MappedConstants ? page->MappedConstants + offset : scratch;
+        if (size)
+            std::memcpy(block, value.Bytes.Begin(), size);
+        if (size < bytes)
+            std::memset(block + size, 0, bytes - size);
+        if (page->MappedConstants)
+            stream.Used = offset + bytes;
+        else
+            Upload(stream, block, bytes, m_UniformAlignment);
         m_GL.BindBufferRange(GL_UNIFORM_BUFFER, i, stream.Name, offset, bytes);
         m_Bound.Revisions[i] = value.Change;
         m_Bound.ValidBlocks |= 1u << i;

@@ -223,6 +223,17 @@ int main()
         inputs.Hash = (inputs.Hash * 16777619u) ^ (reinterpret_cast<uintptr_t>(texture.get()) >> 4);
         inputs.Hash = (inputs.Hash * 16777619u) ^ (reinterpret_cast<uintptr_t>(sampler.get()) >> 4);
         const unsigned original = batch.Intern(program, inputs);
+        CKFFTextureBindings slots;
+        slots[0].Texture = handle;
+        batch.Remember(program, 1, &slots, original);
+        unsigned reused = UINT32_MAX;
+        check(batch.Reuse(program, 1, &slots, textures, reused) && reused == original,
+              "same texture and sampler reuse the previous batch bindings");
+        slots[0].Sampler.BorderColor ^= 1;
+        check(!batch.Reuse(program, 1, &slots, textures, reused), "sampler changes require new metadata");
+        slots[0].Sampler.BorderColor ^= 1;
+        check(!batch.Reuse(program, 1, &slots, textures, reused), "a miss invalidates the previous metadata");
+        batch.Remember(program, 1, &slots, original);
         const long owners = texture.use_count();
         for (unsigned i = 0; i < 256; ++i)
             check(batch.Intern(program, inputs) == original, "repeated draw finds its binding group");
@@ -232,6 +243,7 @@ int main()
         batch.MarkReferenced();
         check(texture->Referenced, "encoded binding groups mark sampled textures for version preservation");
         textures.Remove(handle);
+        check(!batch.Reuse(program, 1, &slots, textures, reused), "a deleted handle cannot reuse a group");
         auto replacementTexture = std::make_shared<CKSdlGpuTexture>();
         auto replacementHandle = textures.Add(replacementTexture);
         inputs.Textures[0] = replacementTexture.get();
@@ -259,6 +271,10 @@ int main()
         inputs.Hash = (inputs.Hash * 16777619u) ^ (reinterpret_cast<uintptr_t>(texture.get()) >> 4);
         inputs.Hash = (inputs.Hash * 16777619u) ^ (reinterpret_cast<uintptr_t>(secondSampler.get()) >> 4);
         check(batch.Intern(program, inputs) == 3, "program generation distinguishes native slot layouts");
+        batch.Remember(program, 0, nullptr, 3);
+        check(batch.Reuse(program, 0, nullptr, textures, reused) && reused == 3, "reuse default bindings");
+        batch.Reset();
+        check(!batch.Reuse(program, 0, nullptr, textures, reused), "offsets cannot cross a batch reset");
         batch.Clear();
         check(batch.Size() == 0 && texture.use_count() == 1, "batch completion releases resource ownership");
     }

@@ -88,3 +88,35 @@ ctest --test-dir build/wgpu -C Release -R 'webgpu|ShaderJitWGSL|RasterizerInstal
 
 The golden test uses the shared scenes and reviewed references with the
 existing channel tolerance of 2 and minimum matching fraction of 99.5%.
+
+## Comparing performance
+
+Build two Release copies of `ckre_scene_capture` and the engine plugins with
+the same SDK and compiler. Keep each executable beside its own libraries.
+From the RenderEngine root, run the following with an empty output directory.
+
+```powershell
+python -B tests/scene_benchmark_compare.py --baseline build/before/bin/ckre_scene_capture.exe `
+    --candidate build/after/bin/ckre_scene_capture.exe --out build/webgpu-comparison
+```
+
+Use `--rasterizer opengl` or `--rasterizer sdlgpu` for the other backends.
+For SDL_GPU, set `CKRE_SDL_GPU_DRIVER` to pin the native driver. The comparison
+checks the active driver and drawable size across runs. An unfocused capture
+is retained separately and retried up to `--focus-retries` times (default 2).
+
+Keep the capture window focused. Each of the two composite scenes runs four
+pairs at 1920x1080, reversing the order on alternate pairs. Each process uses
+the baseline settings, warms up for 300 frames and measures 1200 frames.
+The script checks per-frame draw and primitive counts and compares every
+capture to the first baseline image with a channel tolerance of 2 and a
+required match of 100%. Use the separate golden test for reference images.
+`summary.json` reports the median across runs of each timing statistic in
+milliseconds. Timings include presentation and GPU backpressure in
+`CKRenderContext::Render`. They exclude simulation and do not isolate GPU time.
+
+The interop pixel test also checks submission behavior without a timing
+threshold. Transient vertices, indices and uniforms are packed per stream
+until submission or rollover. A full attachment clear starts the draw pass.
+An update to a persistent buffer only forces submission when pending draws
+still read that buffer.

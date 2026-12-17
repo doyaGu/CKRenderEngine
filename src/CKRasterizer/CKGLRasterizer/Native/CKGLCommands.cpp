@@ -304,7 +304,11 @@ bool CKGLRasterizerContext::Draw(const CKFFDraw &draw)
     if (!PrepareGeometry(draw, indexOffset))
         return false;
     const auto &viewport = m_FFP.GetViewport();
-    m_GL.DepthRange(viewport.ViewZMin, viewport.ViewZMax);
+    if (m_Bound.MinDepth != viewport.ViewZMin || m_Bound.MaxDepth != viewport.ViewZMax) {
+        m_GL.DepthRange(viewport.ViewZMin, viewport.ViewZMax);
+        m_Bound.MinDepth = viewport.ViewZMin;
+        m_Bound.MaxDepth = viewport.ViewZMax;
+    }
     const auto applyShaderScissor = [&](const CKRECT &rect) {
         const int height = CurrentSurface().Height;
         m_GL.Uniform4f(program->Scissor, float(rect.left), float(height - rect.bottom), float(rect.right),

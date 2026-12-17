@@ -3193,6 +3193,44 @@ void BackendDrawApproximationMaskIsPreserved() {
     ffp.Shutdown();
 }
 
+void NormalMatrixFollowsLinearTransform()
+{
+    FFPRecordingDriver driver;
+    FFPRecordingBackend context(&driver);
+    CKFixedFunctionPipeline ffp;
+    TestCheck(ffp.Init(context.StartedBackend(), context.ShaderSet()), "normal matrix pipeline");
+    const CKDWORD slot = context.GetBlockUniformForTests(CKRST_BLOCK_MATRICES);
+    VxMatrix view = VxMatrix::Identity();
+    VxMatrix world = VxMatrix::Identity();
+    auto check = [&]() {
+        ffp.SetTransform(VXMATRIX_VIEW, view);
+        ffp.SetTransform(VXMATRIX_WORLD, world);
+        TestCheck(ffp.DrawVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
+                                       CKRST_DP_CL_V, CKRST_DP_CL_V, 1), "normal matrix draw");
+        const auto &values = context.Log.FloatUniforms[slot];
+        TestCheck(values.Size() >= 64, "complete matrix block");
+        VxMatrix modelView, inverse;
+        Vx3DMultiplyMatrix4(modelView, view, world);
+        TestCheck(!memcmp(&values[32], &modelView, sizeof(modelView)), "positions keep translation");
+        modelView[3][0] = modelView[3][1] = modelView[3][2] = 0.f;
+        Vx3DInverseMatrix(inverse, modelView);
+        Vx3DTransposeMatrix(inverse, inverse);
+        TestCheck(!memcmp(&values[48], &inverse, sizeof(inverse)), "normal transform ignores translation");
+    };
+    world[0][0] = -2.f;
+    world[1][0] = 0.25f;
+    check();
+    world[3][0] = 9.f;
+    check();
+    view[1][1] = 3.f;
+    check();
+    world[2][2] = 0.f;
+    check();
+    world[2][2] = 1.f;
+    check();
+    ffp.Shutdown();
+}
+
 void PreparedCachesInvalidateEveryUniformAndProgramDependency() {
     FFPRecordingDriver driver;
     FFPRecordingBackend context(&driver);
@@ -4797,6 +4835,7 @@ int main() {
               &PremodulateImplicitTextureDependencyBindsNextStage);
     tests.Run("Program family is shared across state bindings",
               &ProgramFamilyIsSharedAcrossStateBindings);
+    tests.Run("Normal matrix follows the linear transform", &NormalMatrixFollowsLinearTransform);
     tests.Run("Prepared caches invalidate every uniform and program dependency",
               &PreparedCachesInvalidateEveryUniformAndProgramDependency);
     tests.Run("Program family has four vertex variants",

@@ -100,6 +100,7 @@ struct CKGLUploadPage {
     CKGLUploadStream Vertices;
     CKGLUploadStream Indices;
     CKGLUploadStream Constants;
+    CKBYTE *MappedConstants = nullptr;
     GLsync Fence = nullptr;
     CKQWORD Submission = 0;
 };
@@ -123,6 +124,8 @@ struct CKGLBindings {
     unsigned ValidBlocks = 0;
     CKFFPipelineState Pipeline;
     bool ValidPipeline = false;
+    float MinDepth = -1.f;
+    float MaxDepth = -1.f;
     int Clips = -1;
 };
 

@@ -25,6 +25,31 @@ void CheckGLProgramCache()
 GLsync APIENTRY FailFrameFence(GLenum, GLbitfield) { return nullptr; }
 GLenum APIENTRY FailFrameWait(GLsync, GLbitfield, GLuint64) { return GL_WAIT_FAILED; }
 
+void CheckGLUniformRollover(CKRasterizerContext *ctx)
+{
+    // A changing world matrix writes at least 256 bytes per draw. Cross the
+    // 1 MiB page in one frame, leaving both the first and last draws visible.
+    const VxVector triangle[] = {{-0.5f, -1.f, 0.5f}, {0.5f, -1.f, 0.5f}, {0.f, 1.f, 0.5f}};
+    Pixels pixels;
+    RenderAndRead(ctx, CKRST_CTXCLEAR_COLOR, nullptr, [&]() {
+        VxMatrix world = VxMatrix::Identity();
+        world[3][0] = -0.5f;
+        ctx->SetTransformMatrix(VXMATRIX_WORLD, world);
+        TestCheck(DrawColorTriangle(ctx, triangle, kRed), "first GL uniform range");
+        for (int i = 0; i < 4096; ++i) {
+            world[3][0] = 2.f + (i & 1);
+            ctx->SetTransformMatrix(VXMATRIX_WORLD, world);
+            TestCheck(DrawColorTriangle(ctx, triangle, kBlue), "advance GL uniform range");
+        }
+        world[3][0] = 0.5f;
+        ctx->SetTransformMatrix(VXMATRIX_WORLD, world);
+        TestCheck(DrawColorTriangle(ctx, triangle, kGreen), "last GL uniform range");
+        ctx->SetTransformMatrix(VXMATRIX_WORLD, VxMatrix::Identity());
+    }, pixels);
+    TestCheck(PixelNear(pixels, kWidth / 4, kHeight / 2, 255, 0, 0) &&
+              PixelNear(pixels, kWidth * 3 / 4, kHeight / 2, 0, 255, 0), "GL uniform page rollover");
+}
+
 void CheckGLInterop(Backend &b)
 {
     SDL_GLContext owner = SDL_GL_CreateContext(b.Window);
@@ -154,6 +179,10 @@ void CheckGLInterop(Backend &b)
     EndFrame(b.Context);
     ReadBackbuffer(b.Context, pixels);
     ExpectCenter(pixels, 0, 0, 255, "independent device has its own presentation surface");
+    verify();
+    CheckGLUniformRollover(b.Context);
+    static_cast<CKGLRasterizerContext *>(b.Context)->UseMutableBuffersForTests();
+    CheckGLUniformRollover(b.Context);
     verify();
     ReadBackbuffer(ctx, pixels);
     ExpectCenter(pixels, 0, 255, 0, "the borrowed device retained the original frame");
