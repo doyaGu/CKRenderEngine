@@ -19,7 +19,7 @@ float compareDepth(float depth, float ref, int func)
 
 
 vec4 CKFFSampleTexture(int stage, vec4 coord, int samplerType, int compareFunc,
-                     int samplerOrdinal, int mirrorOnceMask, bool hasTexture)
+                     int samplerOrdinal, int mirrorOnceMask, bool hasTexture, bool reflection)
 {
     if (!hasTexture) return vec4(0.0, 0.0, 0.0, 1.0);
     float lodBias = u_bumpEnv[stage * 2 + 1].z;
@@ -59,7 +59,7 @@ vec4 CKFFSampleTexture(int stage, vec4 coord, int samplerType, int compareFunc,
             originalDx3 = dFdx(originalCoord.xyz);
             originalDy3 = dFdy(originalCoord.xyz);
         }
-#define CKFF_SAMPLE_CUBE(_sampler) CKFF_TEXTURE_CUBE_BIAS(_sampler, coord.xyz, lodBias)
+#define CKFF_SAMPLE_CUBE(_sampler) textureCubeBias(_sampler, coord.xyz, lodBias, reflection)
         vec4 color = vec4_splat(0.0);
         CKFF_DISPATCH_CUBE(ordinal, color, CKFF_SAMPLE_CUBE)
 #undef CKFF_SAMPLE_CUBE

@@ -42,8 +42,20 @@ float4 ckCubeLevel(CKFFTextureCube image, CKFFSampler state, float2 uv,
     return lerp(lerp(a,b,weight.x), lerp(c,d,weight.x), weight.y);
 }
 
+// Check the footprint of the same lane in all eight adjacent 2x2 quads.
+// Its far corners are 2.5 pixels away on each axis. The linear estimate
+// must stay on the target and inside the ball of interpolated unit rays.
+bool ckCubeReflectionSupported(float3 d, float3 dx, float3 dy, float4 bounds)
+{
+    float2 edge = min(gl_FragCoord.xy - bounds.xy, bounds.zw - gl_FragCoord.xy);
+    // max(|d + g|^2, |d - g|^2) = |d|^2 + |g|^2 + 2 |d.g|.
+    float3 a = 2.5 * (dx + dy), b = 2.5 * (dx - dy);
+    float reach = max(dot(a, a) + 2.0 * abs(dot(d, a)), dot(b, b) + 2.0 * abs(dot(d, b)));
+    return all(edge >= 2.5) && dot(d, d) + reach <= 1.0;
+}
+
 float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
-                       float3 direction, float bias)
+                       float3 direction, float bias, bool reflection)
 {
     uint width, height, unusedLevels;
     image.GetDimensions(0, width, height, unusedLevels);
@@ -184,13 +196,18 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
 #endif
             insideFace = all(edge > extent * float(width) + 0.5 * exp2(coarse));
         }
-        if (pointMip ? (filter == 1 && all(abs(projected) < 1.0)) : insideFace)
+        // An implicit lookup may magnify even when the computed LOD is
+        // positive. Keep its linear base-level support inside this face.
+        bool safeMag = info.z == 1.0 || all(edge >= 0.5);
+        if (pointMip ? (filter == 1 && safeMag && all(abs(projected) < 1.0)) : insideFace)
             return nativeColor;
     }
     lod = mipFilter == 0 ? 0.0 : clamp(lod, 0.0, float(levels - 1));
     bool blend = mipFilter == 2 || mipFilter == 7;
     uint lower = uint(floor(blend ? lod : lod + 0.5));
     uint upper = min(lower + 1, levels - 1);
+    bool crossFace = twoTap && span < 0.5 &&
+                     (!reflection || ckCubeReflectionSupported(direction, dx3, dy3, ck_borderColor[slot]));
     float4 sum = 0.0;
     [loop] for (uint tap = 0; tap < taps; ++tap) {
         float2 at = uv + (float(tap) - float(taps - 1) * 0.5) * step;
@@ -199,7 +216,7 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         // At a grazing silhouette the differential can span more than
         // the distance from face center to edge. Do not extrapolate that
         // local tangent into a different face.
-        if (twoTap && span < 0.5 && any(abs(at - 0.5) > 0.5)) {
+        if (crossFace && any(abs(at - 0.5) > 0.5)) {
             float3 ray = ckCubeDirection(at, x, y, sign);
             float m = ckCubeFace(ray, tx, ty);
             ts = m < 0.0 ? -1.0 : 1.0;

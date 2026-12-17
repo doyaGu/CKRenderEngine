@@ -2,6 +2,7 @@
 #include "CKBuiltinShaderIdentity.h"
 #include "CKFFDrawTypes.h"
 #include "CKFFProgram.h"
+#include "CKFFStateDesc.h"
 #include "CKSdlGpuShaders.h"
 #include "VxWindowFunctions.h"
 
@@ -16,7 +17,7 @@
 namespace {
 const CKDWORD kMagic = 0x4A464B43u; // "CKFJ"
 // Revision of the file layout and of the record fields.
-const CKDWORD kVersion = 8;
+const CKDWORD kVersion = 9;
 const size_t kProgramSize = sizeof(CKSdlGpuFFJitProgramRecord);
 const size_t kPipelineSize = sizeof(CKSdlGpuFFJitPipelineRecord);
 static_assert(kProgramSize == sizeof(CKDWORD) * (CKFF_FRAGMENT_PROGRAM_LANE_COUNT +
@@ -35,12 +36,6 @@ const CKDWORD kSwitchMask = CKFF_NATIVE_FRAGMENT_AFFINE | CKFF_NATIVE_FRAGMENT_L
                             CKFF_NATIVE_FRAGMENT_SHADER_SAMPLING | CKFF_NATIVE_FRAGMENT_COMPARISONS |
                             0xffu * (CKFF_NATIVE_FRAGMENT_TEXTURE | CKFF_NATIVE_FRAGMENT_BUMP_UNORM |
                                      CKFF_NATIVE_FRAGMENT_LOD_BIAS);
-// The sampling flags of switch words 3 and 4, of every stage.
-const CKDWORD kSamplingMask =
-    0x01010101u * (CKFF_NATIVE_FRAGMENT_MIRROR_U | CKFF_NATIVE_FRAGMENT_MIRROR_V |
-                   CKFF_NATIVE_FRAGMENT_MIRROR_W | CKFF_NATIVE_FRAGMENT_BORDER |
-                   CKFF_NATIVE_FRAGMENT_GRADIENT | CKFF_NATIVE_FRAGMENT_ANISOTROPY |
-                   CKFF_NATIVE_FRAGMENT_MIN_MIP);
 
 // Followed by the programs, then the pipelines.
 struct Header {
@@ -73,8 +68,15 @@ bool ValidProgram(const CKSdlGpuFFJitProgramRecord &record)
         if (lane > CKFFFragmentProgram::LaneMask)
             return false;
     }
-    return (record.Switches[0] & ~kSwitchMask) == 0 && (record.Switches[3] & ~kSamplingMask) == 0 &&
-           (record.Switches[4] & ~kSamplingMask) == 0 && record.SamplerLayout < CKFF_SAMPLER_LAYOUT_COUNT;
+    CKFFFragmentProgram program;
+    program.SetLanes(record.Lanes, CKFF_FRAGMENT_PROGRAM_LANE_COUNT);
+    for (CKDWORD stage = 0; stage < CKFF_FRAGMENT_PROGRAM_STAGE_COUNT; ++stage) {
+        const CKDWORD sampling = record.Switches[3 + stage / 4] >> (stage % 4 * 8);
+        if ((sampling & CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION) != 0 &&
+            program.GetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE) != CKFF_SAMPLER_CUBE)
+            return false;
+    }
+    return (record.Switches[0] & ~kSwitchMask) == 0 && record.SamplerLayout < CKFF_SAMPLER_LAYOUT_COUNT;
 }
 
 bool Precompiled(const CKSdlGpuFFJitPipelineRecord &record)

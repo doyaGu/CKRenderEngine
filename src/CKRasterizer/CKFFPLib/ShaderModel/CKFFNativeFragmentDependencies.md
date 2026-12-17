@@ -24,7 +24,7 @@ must be rebuilt.
 | Flat shading or global specular add | Fragment switches | Vertex color generation is still the vertex shader's responsibility |
 | Texture binding presence | Switch if the stage's texture is read | Texture contents/handle are resources, not key values |
 | Texture kind, sampler ordinal, sampler layout | Relevant resource interface | Layout is an additional runtime cache key field; not all kinds/ordinals are meaningful in every layout |
-| Texture matrix value or coordinate source | Unchanged unless a fragment switch changes | Vertex uniforms/varyings |
+| Texture matrix value or coordinate source | Sampled cubes distinguish camera-space reflection from other sources | The vertex shader still applies the texture matrix |
 | PROJECTED or affine sampling | Switch when the stage samples | Projection division/interpolation behavior changes |
 | Bump matrix/luminance scale/offset | Unchanged | Uniform values |
 | Bump signed/UNORM encoding | Switch when bump offsets feed a sampled stage | Unused bump encoding is removed |
@@ -58,7 +58,10 @@ the hardware sampler selects the level and texel in a single lookup.
 Rounding a separately queried LOD can select a different mip on Metal.
 The lookup runs uniformly across the derivative quad. The explicit
 path still handles exact face ties, linear magnification, nonzero bias
-and minimum mip overrides.
+and minimum mip overrides. With linear magnification the hardware shortcut
+also requires at least half a base texel of clearance to every edge.
+The computed LOD can be positive while the implicit sampler still magnifies,
+particularly when WGSL estimates LOD from the projected derivatives.
 
 The DX8 anisotropic minification and linear magnification combination
 can use hardware filtering inside a face when the minimum mip and bias
@@ -96,10 +99,26 @@ chain in the Metal single-cube programs, this check uses the reach along
 each face axis. It includes the reoriented tap offset and retains the
 pixel gradient as a lower bound. Near the edge, a tap that
 crosses a face boundary selects its own face before bilinear and mip filtering.
-Gradients spanning half a face or more at a grazing silhouette stay on the
-center face. Other anisotropy limits, a nonzero bias or a minimum mip
+Gradients spanning half a face or more stay on the center face. A much
+smaller gradient can also point outside a reflective silhouette. For
+camera-space reflections the explicit pair checks the tangent estimate
+at the same lane of the eight neighboring derivative quads. The four far
+corners of those pixel footprints are `d ± 2.5 dx ± 2.5 dy`. Unit vertex
+reflections interpolate inside the unit ball. If an estimate leaves that
+ball or the footprint extends beyond the render pass bounds (stored in
+the cube sampler's unused border color row), the shader conservatively keeps both
+taps on the center face, with the original offsets and mip selection.
+This is a footprint heuristic. A non-unit texture transform can change
+the decision. Arbitrary supplied cube directions have no such length bound.
+Bit 7 of each sampling byte selects the guard only for a live cube reflection.
+Other anisotropy limits, a nonzero bias or a minimum mip
 override retain the original face-local filter. HLSL and JIT apply face
 orientation before taking the texel floor to preserve nearest-filter ties.
+
+D3D12 fragment-only JIT uses a precompiled DXBC companion vertex shader.
+It must reproduce the DXIL vertex shader's reflection with a multiply-add,
+as the full 3D JIT does. Rounding the product separately can change which
+point texel is selected or shift a derivative quad across a mip boundary.
 
 OpenGL uses native filtering for eligible power-of-two mip chains with
 edge clamping and seamless cube filtering disabled. The explicit fallback

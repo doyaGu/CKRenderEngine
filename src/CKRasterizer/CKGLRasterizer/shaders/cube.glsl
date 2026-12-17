@@ -2,6 +2,7 @@
 // disabled. Anisotropic taps may select distinct faces, as on DX8.
 uniform vec4 cubeFilter[16]; // min, mag, mip filter, highest available mip
 uniform vec4 cubeLod[16];    // bias, minimum mip, native footprint, reserved
+uniform vec4 cubeBounds;     // render target bounds for reflection taps
 
 vec2 minorAxes(vec3 v, bool x, bool y, float s) {
     return x ? vec2(-s*v.z, -v.y) : (y ? vec2(v.x, s*v.z) : vec2(s*v.x, -v.y));
@@ -28,7 +29,7 @@ vec4 faceLevel(samplerCube tex, vec2 uv, float level, bool linear, bool x, bool 
     return mix(mix(a,b,w.x), mix(c,d,w.x), w.y);
 }
 
-vec4 sampleCube(samplerCube tex, vec3 p, vec3 dx, vec3 dy, int limit, int slot) {
+vec4 sampleCube(samplerCube tex, vec3 p, vec3 dx, vec3 dy, int limit, int slot, bool reflection) {
     vec4 info = cubeFilter[slot];
     vec3 a = abs(p);
     bool x = a.x > a.y && a.x > a.z;
@@ -116,13 +117,20 @@ vec4 sampleCube(samplerCube tex, vec3 p, vec3 dx, vec3 dy, int limit, int slot) 
     lod = info.z == 0.0 ? 0.0 : clamp(lod, 0.0, info.w);
     bool blend = info.z == 2.0 || info.z == 7.0;
     float low = floor(blend ? lod : lod+0.5);
+    // Match ckCubeReflectionSupported for the explicit two-tap path.
+    vec2 edge = min(gl_FragCoord.xy - cubeBounds.xy, cubeBounds.zw - gl_FragCoord.xy);
+    vec3 plus = 2.5 * (dx + dy), minus = 2.5 * (dx - dy);
+    float reach = max(dot(plus, plus) + 2.0 * abs(dot(p, plus)),
+                      dot(minus, minus) + 2.0 * abs(dot(p, minus)));
+    bool crossFace = twoTap && longest < 0.5 * width &&
+                     (!reflection || (all(greaterThanEqual(edge, vec2(2.5))) && dot(p, p) + reach <= 1.0));
     vec4 sum = vec4(0);
     for (int i = 0; i < count; ++i) {
         vec2 at = uv + (float(i) - 0.5*float(count-1))*delta;
         bool tx = x, ty = y;
         float ts = s;
         // Do not project a grazing tangent farther than half a face.
-        if (twoTap && longest < 0.5 * width && any(greaterThan(abs(at - 0.5), vec2(0.5)))) {
+        if (crossFace && any(greaterThan(abs(at - 0.5), vec2(0.5)))) {
             vec3 ray = cubeDirection(at * 2.0 - 1.0, x, y, s);
             vec3 axes = abs(ray);
             tx = axes.x > axes.y && axes.x > axes.z;

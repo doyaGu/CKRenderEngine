@@ -20,7 +20,15 @@ def main():
                         help="compare every mode, including off, against these external scene PNGs")
     parser.add_argument("--drivers", default="direct3d12,vulkan")
     parser.add_argument("--scenes", default="all")
+    parser.add_argument("--size", default="640x480")
+    parser.add_argument("--capture-frames", help="comma-separated frame numbers, ending at the final frame")
     args = parser.parse_args()
+    if args.capture_frames is not None:
+        if not re.fullmatch(r"[1-9]\d*(,[1-9]\d*)*", args.capture_frames):
+            parser.error("expected positive frame numbers")
+        frames = [int(frame) for frame in args.capture_frames.split(",")]
+        if frames != sorted(set(frames)):
+            parser.error("frame numbers must be strictly increasing")
     tool, engine, output = args.tool.resolve(), args.engine_dir.resolve(), args.out.resolve()
     reference = args.reference_dir.resolve() if args.reference_dir else None
     if reference and (reference == output or output in reference.parents or reference in output.parents):
@@ -48,15 +56,17 @@ def main():
             folder.mkdir(parents=True, exist_ok=True)
             for scene in scenes:
                 checkpoints = "1,5,30,60,90,120" if scene in ("cube_filter_dynamic", "cube_mip_dynamic") else "1,5,30,120"
+                checkpoints = args.capture_frames or checkpoints
+                last_frame = checkpoints.rsplit(",", 1)[-1]
                 env = os.environ.copy()
                 env.update(CKRE_SDL_GPU_DRIVER=driver, CKRE_SDL_GPU_FF_JIT_CACHE="0",
                            CKRE_SDL_GPU_FF_JIT="0" if mode == "off" else "1",
                            CKRE_SDL_GPU_FF_VERTEX_JIT="0" if mode == "fragment" else "1",
                            CKRE_SDL_GPU_FF_JIT_STATS="1")
                 command = [str(tool), "--render-engine-dir", str(engine), "--rasterizer", "sdlgpu",
-                           "--scene", scene, "--frames", "120", "--frame-delay-ms", "16",
+                           "--scene", scene, "--frames", last_frame, "--frame-delay-ms", "16",
                            "--capture-frames", checkpoints,
-                           "--size", "640x480", "--hidden", "--out", str(folder)]
+                           "--size", args.size, "--hidden", "--out", str(folder)]
                 compare_dir = reference
                 if compare_dir is None and mode != "off":
                     compare_dir = output / driver / "off"
@@ -72,7 +82,9 @@ def main():
                     text, code = run.stdout, run.returncode
                 except subprocess.TimeoutExpired as error:
                     text, code = str(error), -1
-                if mode == "off" and scene == "cube_mip_dynamic":
+                # Reviewed software masks only describe the original capture.
+                if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "640x480"
+                        and checkpoints == "1,5,30,60,90,120"):
                     if driver == "vulkan" and "gpu=llvmpipe (" in text:
                         cube_edge_masks["on"] = "llvmpipe-vertex-jit"
                     elif driver == "direct3d12" and "gpu=Microsoft Basic Render Driver" in text:

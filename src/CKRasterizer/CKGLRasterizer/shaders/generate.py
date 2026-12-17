@@ -141,7 +141,7 @@ def samplers(layout, simple=None):
                           f"        value = sample2D({name}, uv.xy, dx.xy, dy.xy, taps[{slot}]);",
                           "        return kind == 2 ? value.rrrr : value;", "#endif"]
             elif kind == "Cube":
-                cases.append(f"        return sampleCube({name}, uv.xyz, dx, dy, taps[{slot}], {slot});")
+                cases.append(f"        return sampleCube({name}, uv.xyz, dx, dy, taps[{slot}], {slot}, reflection);")
             else:
                 cases.append(f"        return sample{kind}({name}, uv.xyz, dx, dy, taps[{slot}]);")
     # Native anisotropy is optional and can ignore 3D textures. Split the
@@ -203,7 +203,7 @@ vec4 sample{kind}(sampler{kind} tex, {vec} p, {vec} dx, {vec} dy, int limit) {{
 """
     body = helpers + """
 vec4 CKFFSampleTexture(int stage, vec4 uv, int kind, int compareFunc,
-                       int ordinal, int mirrorMask, bool bound) {
+                       int ordinal, int mirrorMask, bool bound, bool reflection) {
     if (!bound) return vec4(0,0,0,1);
     vec3 dx = dFdx(uv.xyz), dy = dFdy(uv.xyz);
     if (kind != 1) {

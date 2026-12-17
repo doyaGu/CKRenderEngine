@@ -8,8 +8,13 @@ if(_drivers STREQUAL "")
         set(_drivers "vulkan")
     endif()
 endif()
+set(_args)
+if(DEFINED CUBE_SIZE)
+    list(APPEND _args --scenes cube_mip_dynamic --size "${CUBE_SIZE}" --capture-frames "${CUBE_CHECKPOINTS}")
+endif()
 execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/scene_capture_jit.py"
     --tool "${TOOL}" --engine-dir "${ENGINE_DIR}" --out "${OUT_DIR}" --drivers "${_drivers}"
+    ${_args}
     RESULT_VARIABLE _result)
 if(NOT _result EQUAL 0)
     message(FATAL_ERROR "Scene JIT parity failed; see ${OUT_DIR}/results.json and per-scene logs/images")

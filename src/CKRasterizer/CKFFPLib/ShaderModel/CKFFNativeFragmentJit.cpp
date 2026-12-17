@@ -200,9 +200,9 @@ CKDWORD CanonicalCompareFunc(CKDWORD func, CKFFSamplerLayout layout, CKDWORD com
     return layout == CKFF_SAMPLER_LAYOUT_WIDE_2D && comparisons == 0 ? 0 : 9;
 }
 
-// The sampling flags a shader-sampling shader tests for a stage that samples.
-// Mirror-once applies to the axes of the sampler type, and never to cubes,
-// whose face-local filter reads its metadata at runtime. A texture addressed by the shader tests border
+// The sampling flags a live stage tests. Cubes only distinguish generated
+// reflection coordinates and read filter metadata at runtime. Mirror-once
+// applies to other samplers. A texture addressed by the shader tests border
 // addressing, except an undeclared depth texture, whose texels are all the
 // border. A 2D texture otherwise tests only explicit gradients, and a volume
 // without anisotropy its minimum mip level only where that alone keeps it
@@ -215,7 +215,7 @@ CKDWORD CanonicalSampling(CKDWORD sampling, CKDWORD type, bool compared, bool de
     const CKDWORD mirror3D = mirror2D | CKFF_NATIVE_FRAGMENT_MIRROR_W;
     switch (type) {
     case CKFF_SAMPLER_CUBE:
-        return 0;
+        return sampling & CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION;
     case CKFF_SAMPLER_VOLUME:
         if ((sampling & CKFF_NATIVE_FRAGMENT_ANISOTROPY) != 0)
             return sampling & (mirror3D | CKFF_NATIVE_FRAGMENT_BORDER | CKFF_NATIVE_FRAGMENT_GRADIENT |
@@ -500,7 +500,7 @@ private:
     CKJitValue SampleTexture(CKDWORD stage);
     CKJitValue ShaderSample2D(CKDWORD stage, uint32_t slot, CKJitValue coordinate, CKJitValue lodBias);
     CKJitValue ShaderSample3D(CKDWORD stage, uint32_t slot, CKJitValue coordinate, CKJitValue lodBias);
-    CKJitValue SampleCube(uint32_t slot, CKJitValue direction, CKJitValue lodBias);
+    CKJitValue SampleCube(uint32_t slot, CKJitValue direction, CKJitValue lodBias, bool reflection);
     ShaderSampler Sampler(CKDWORD stage, uint32_t slot, CKJitSamplerDim dim);
     CKJitValue MirrorOnce(CKJitValue coordinate, CKDWORD sampling);
     FilterTaps PlanTaps2D(CKJitValue info, CKJitValue size, CKJitValue dx, CKJitValue dy,
@@ -790,7 +790,8 @@ CKJitValue NativeFragmentCompiler::SampleTexture(CKDWORD stage)
     const uint32_t slot =
         CKFFSamplerSlot(type, SamplerIndex(m_Program, stage, m_Layout, m_Comparisons), m_Layout);
     if (dim == CKJIT_SAMPLER_CUBE)
-        return SampleCube(slot, SampleCoordinate(stage, 3), lodBias);
+        return SampleCube(slot, SampleCoordinate(stage, 3), lodBias,
+                          (sampling & CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION) != 0);
     if (!shaderSampling) {
         const CKJitValue color =
             m_B.Sample(slot, dim, SampleCoordinate(stage, dim == CKJIT_SAMPLER_2D ? 2 : 3), lodBias);
@@ -813,7 +814,8 @@ CKJitValue NativeFragmentCompiler::SampleTexture(CKDWORD stage)
 
 // Cube filtering, matching native_cube_sampling.hlsli. The
 // original direction supplies LOD and projected gradients before addressing.
-CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue direction, CKJitValue lodBias)
+CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue direction, CKJitValue lodBias,
+                                              bool reflection)
 {
     const CKJitValue info = Uniform(m_Rows.SamplerInfo, slot);
     const CKJitValue packed = m_B.FloatToInt(m_B.Component(info, 3));
@@ -957,16 +959,36 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     // Select the mip and the point texel together. The explicit path
     // handles linear magnification and resolves face ties in Z/Y/X order.
     const CKJitValue insideFace = m_B.All(m_B.Less(m_B.Abs(projected), m_B.Float2(1, 1)));
-    const CKJitValue usePoint = m_B.And(pointMip, m_B.And(m_B.Not(filtered), insideFace));
+    // The computed LOD and the sampler's implicit LOD can disagree around
+    // zero. A linear magnification lookup must fit on the base face as well.
+    const CKJitValue safeMag = m_B.Or(nearestMag, m_B.GreaterEqual(edge, half));
+    const CKJitValue usePoint = m_B.And(m_B.And(pointMip, safeMag), m_B.And(m_B.Not(filtered), insideFace));
     m_B.If(m_B.Or(usePoint, m_B.And(native, m_B.Greater(edge, margin))));
     m_B.Else({nativeColor});
+    CKJitValue crossFace = m_B.And(twoTap, m_B.Less(span, half));
+    if (reflection) {
+        // Match ckCubeReflectionSupported. Check the far corners of the same
+        // lane in the adjacent derivative quads, including half a pixel.
+        const CKJitValue radius = m_B.Float(2.5f);
+        const CKJitValue bounds = Uniform(m_Rows.BorderColor, slot);
+        const CKJitValue pos = m_B.Swizzle(m_FragCoord, "xy");
+        const CKJitValue clearance = m_B.Min(m_B.Sub(pos, m_B.Swizzle(bounds, "xy")),
+                                             m_B.Sub(m_B.Swizzle(bounds, "zw"), pos));
+        crossFace = m_B.And(crossFace, m_B.All(m_B.GreaterEqual(clearance, m_B.Splat(radius, 2))));
+        const auto reach = [&](CKJitValue slope) {
+            const CKJitValue g = m_B.Mul(radius, slope);
+            return m_B.Add(m_B.Dot(g, g), m_B.Mul(m_B.Float(2), m_B.Abs(m_B.Dot(direction, g))));
+        };
+        const CKJitValue growth = m_B.Max(reach(m_B.Add(dx3, dy3)), reach(m_B.Sub(dx3, dy3)));
+        crossFace = m_B.And(crossFace, m_B.LessEqual(m_B.Add(m_B.Dot(direction, direction), growth), one));
+    }
     const CKJitValue center = m_B.Mul(m_B.IntToFloat(m_B.IntSub(count, m_B.Int(1))), half);
     CKJitValue sum;
     const CKJitValue tap = m_B.Loop(count, 16, {m_B.Float4(0, 0, 0, 0)}, &sum);
     const CKJitValue offset = m_B.Mul(m_B.Sub(m_B.IntToFloat(tap), center), plan[1]);
     const CKJitValue point = m_B.Add(uv, offset);
     const CKJitValue outside = m_B.Any(m_B.Greater(m_B.Abs(m_B.Sub(point, half)), half));
-    m_B.If(m_B.And(m_B.And(twoTap, m_B.Less(span, half)), outside));
+    m_B.If(m_B.And(crossFace, outside));
     const CKJitValue ray = CubeDirection(sampler, m_B.Sub(m_B.Mul(point, m_B.Float(2)), one));
     const CKJitValue a = m_B.Abs(ray);
     const CKJitValue rx = m_B.Component(a, 0), ry = m_B.Component(a, 1), rz = m_B.Component(a, 2);
@@ -1798,10 +1820,16 @@ CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &progr
             switches |= (CKDWORD)CKFF_NATIVE_FRAGMENT_BUMP_UNORM << stage;
         if (ConstantFloat(constants, CKRST_BLOCK_BUMP_ENV, luminance, 2) != 0.0f)
             switches |= (CKDWORD)CKFF_NATIVE_FRAGMENT_LOD_BIAS << stage;
+        CKDWORD sampling = 0;
         if (shaderSampling) {
             const float state = ConstantFloat(constants, CKRST_BLOCK_BUMP_ENV, luminance, 3);
-            SetSampling(key.Switches, stage, DrawSampling((CKDWORD)FloatToInt(state), textureFlags));
+            sampling = DrawSampling((CKDWORD)FloatToInt(state), textureFlags);
         }
+        if (program.GetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE) == CKFF_SAMPLER_CUBE &&
+            CKFFTexcoordGeneration(FloatToInt(ConstantFloat(constants, CKRST_BLOCK_STAGE_PARAMS, coord, 0))) ==
+                CKFF_TEXGEN_CAMERASPACEREFLECTION)
+            sampling |= CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION;
+        SetSampling(key.Switches, stage, sampling);
         const float pair = ConstantFloat(constants, CKRST_BLOCK_STAGE_PARAMS, coord, 3) + 0.5f;
         SetBlendPair(key.Switches, stage, (CKDWORD)FloatToInt(pair));
     }
@@ -1930,12 +1958,13 @@ void CKFFCanonicalizeNativeFragmentKey(CKFFNativeFragmentKey &key, CKFFSamplerLa
                         from.GetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_PROJECTED));
             if (!inHardware)
                 key.Switches[0] |= raw.Switches[0] & (CKDWORD)CKFF_NATIVE_FRAGMENT_LOD_BIAS << stage;
-            if (shaderSampling) {
+            if (shaderSampling || type == CKFF_SAMPLER_CUBE) {
                 const CKDWORD sampling =
                     CanonicalSampling(rawSampling, type, compared, declared, comparisons);
                 to.SetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_COMPARE_FUNC, compareFunc);
                 SetSampling(key.Switches, stage, sampling);
-                emulates = emulates || compareFunc != 0 || sampling != 0;
+                emulates = emulates || compareFunc != 0 ||
+                           (sampling & ~CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION) != 0;
             }
         }
         if (bump && samples[stage + 1])

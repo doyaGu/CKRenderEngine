@@ -614,7 +614,8 @@ struct Reference {
 
     static int UnpackProgramArg(int arg) { return (arg & 0x7) | ((arg & 0x18) << 1); }
 
-    Float4 SampleSlot(int slot, CKJitSamplerDim dim, const Float4 &coord, float lodBias) const {
+    Float4 SampleSlot(int slot, CKJitSamplerDim dim, const Float4 &coord, float lodBias,
+                      bool reflection = false) const {
         const float c[3] = {coord.x, coord.y, coord.z};
         float texel[4];
         const Float4 info = Uniform(ROW_SAMPLER_INFO + slot);
@@ -631,14 +632,14 @@ struct Reference {
             return {texel[0], texel[1], texel[2], texel[3]};
         }
         if (dim == CKJIT_SAMPLER_CUBE)
-            return FilterCube(slot, c, lodBias);
+            return FilterCube(slot, c, lodBias, reflection);
         TexelHash(CKJIT_OP_SAMPLE, (uint32_t)slot, dim).Add(c, CoordinateCount(dim)).Add(&lodBias, 1).Color(texel);
         return {texel[0], texel[1], texel[2], texel[3]};
     }
 
     // Scalar reference for face-local cube taps. The texture hash verifies
     // the sampled direction, exact mip and sample operation independently.
-    Float4 FilterCube(int slot, const float c[3], float bias) const {
+    Float4 FilterCube(int slot, const float c[3], float bias, bool reflection) const {
         const Texture &texture = F.Textures[slot];
         const Float4 info = Uniform(ROW_SAMPLER_INFO + slot);
         const float ax = std::fabs(c[0]), ay = std::fabs(c[1]), az = std::fabs(c[2]);
@@ -664,13 +665,15 @@ struct Reference {
         };
         // An unmodified nearest mip sampler chooses both the level and
         // texel from the unprojected direction, except at exact face ties.
-        if (texture.Levels > 1 && info.y == 1 && (info.z == 1 || info.z == 2) &&
+        const float edge = std::fmin(std::fmin(uv[0], 1 - uv[0]), std::fmin(uv[1], 1 - uv[1]));
+        const bool safeMag = info.z == 1 || (info.z == 2 && edge * texture.Size[0] >= 0.5f);
+        if (texture.Levels > 1 && info.y == 1 && safeMag &&
             mipFilter == 3 && minMip == 0 && bias == 0 && filter == 1 &&
             std::fabs(projected[0]) < 1 && std::fabs(projected[1]) < 1)
             return sampleDirection();
-        const bool native = info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0 &&
-                            !(packed & CKFF_NATIVE_SAMPLER_EXPLICIT_CUBE_ANISOTROPY);
-        const bool pair = native && ((packed >> 4) & 255) == 2 && texture.Levels > 1;
+        const bool anisotropic = info.y == 7 && info.z == 2 && mipFilter == 7 && minMip == 0 && bias == 0;
+        const bool native = anisotropic && !(packed & CKFF_NATIVE_SAMPLER_EXPLICIT_CUBE_ANISOTROPY);
+        const bool pair = anisotropic && ((packed >> 4) & 255) == 2 && texture.Levels > 1;
         auto span = [](const float d[2][2]) {
             return std::fmax(Length(d[0][0], d[0][1]), Length(d[1][0], d[1][1]));
         };
@@ -700,12 +703,11 @@ struct Reference {
                 std::memcpy(gradients, diagonal, sizeof(gradients));
         }
         if (native) {
-            const float margin = std::fmin(std::fmin(uv[0], 1 - uv[0]), std::fmin(uv[1], 1 - uv[1]));
             const float footprint = span(gradients) * texture.Size[0];
             const float coarse = std::ceil(std::fmin(lod, float(texture.Levels - 1)));
             const float outerSpan = std::fmax(pixelSpan, span(gradients)) * texture.Size[0];
             const float radius = 0.5f * outerSpan + 0.5f * std::exp2(coarse);
-            if (margin * texture.Size[0] > (pair ? radius : 1 + footprint))
+            if (edge * texture.Size[0] > (pair ? radius : 1 + footprint))
                 return sampleDirection();
         }
         int taps=1;
@@ -734,13 +736,32 @@ struct Reference {
         const bool blend = mipFilter==2 || mipFilter==7;
         const int lower=Truncate(std::floor(blend ? lod:lod+0.5f));
         const int upper=lower+1 < texture.Levels ? lower+1 : texture.Levels-1;
+        bool crossFace = pair && span(gradients) < 0.5f;
+        if (reflection && crossFace) {
+            const float *bounds = F.Uniforms[ROW_BORDER_COLOR + slot];
+            for (int a = 0; a < 2; ++a) {
+                const float position = F.Registers[REG_POSITION][a];
+                if (position - 2.5f < bounds[a] || position + 2.5f > bounds[a + 2])
+                    crossFace = false;
+            }
+            for (float x : {-2.5f, 2.5f}) {
+                for (float y : {-2.5f, 2.5f}) {
+                    float squared = 0;
+                    for (int i = 0; i < 3; ++i) {
+                        const float d = c[i] + x * Derivative(c[i], 0) + y * Derivative(c[i], 1);
+                        squared += d * d;
+                    }
+                    if (squared > 1.f) crossFace = false;
+                }
+            }
+        }
         Float4 sum=Splat(0);
         for (int t=0;t<taps;++t) {
             const float offset=float(t)-float(taps-1)*0.5f;
             float at[2] = {uv[0]+offset*step[0],uv[1]+offset*step[1]};
             int face = axis;
             float faceSign = sign;
-            if (pair && span(gradients) < 0.5f &&
+            if (crossFace &&
                 (std::fabs(at[0]-0.5f)>0.5f || std::fabs(at[1]-0.5f)>0.5f)) {
                 float ray[3];
                 ray[axis] = sign;
@@ -796,9 +817,13 @@ struct Reference {
             {4, false, 4, 4, 8, 8},  // fs_ff_stage_volume_native
         };
         const Registers &r = table[Layout];
-        if (samplerType == 1)
-            return ordinal < r.CountCube ? SampleSlot(r.BaseCube + ordinal, CKJIT_SAMPLER_CUBE, coord, lodBias)
-                                         : Splat(0);
+        if (samplerType == 1) {
+            const bool reflection = CKFFTexcoordGeneration(Truncate(StageParams(stage * 2).x)) ==
+                                    CKFF_TEXGEN_CAMERASPACEREFLECTION;
+            return ordinal < r.CountCube
+                ? SampleSlot(r.BaseCube + ordinal, CKJIT_SAMPLER_CUBE, coord, lodBias, reflection)
+                : Splat(0);
+        }
         if (samplerType == 3)
             return ordinal < r.CountVolume ? SampleSlot(r.BaseVolume + ordinal, CKJIT_SAMPLER_3D, coord, lodBias)
                                            : Splat(0);
@@ -1955,9 +1980,9 @@ void ScrambleSampling(CKFFNativeFragmentKey &key, CKDWORD stage, CKFFSamplerLayo
     const CKDWORD sampling = word >> shift & 0xFFu;
     const CKDWORD mirror3D = CKFF_NATIVE_FRAGMENT_MIRROR_U | CKFF_NATIVE_FRAGMENT_MIRROR_V |
                              CKFF_NATIVE_FRAGMENT_MIRROR_W;
-    CKDWORD ignored = 0x80u;
+    CKDWORD ignored = CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION;
     if (type == CKFF_SAMPLER_CUBE) {
-        ignored = 0xFFu;
+        ignored = 0xFFu ^ CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION;
     } else if (type == CKFF_SAMPLER_VOLUME) {
         // Hardware sampling is chosen by the minimum mip level only without
         // anisotropy, mirror-once or border addressing.
@@ -2091,7 +2116,10 @@ void Scramble(CKFFNativeFragmentKey &key, CKFFSamplerLayout layout, Random &rand
             ScrambleSampling(key, stage, layout, random);
         } else {
             Scramble(program, stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_COMPARE_FUNC, random);
-            Scramble(key.Switches[3 + stage / 4], pair, random);
+            const bool cube = (textures & 1u << stage) != 0 &&
+                              program.GetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE) == CKFF_SAMPLER_CUBE;
+            const CKDWORD reflection = CKDWORD(CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION) << (stage % 4 * 8);
+            Scramble(key.Switches[3 + stage / 4], cube ? pair & ~reflection : pair, random);
         }
         if ((textures & 1u << stage) == 0) {
             Scramble(program, stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE, random);
@@ -2461,7 +2489,8 @@ void TestCanonicalKeys() {
                     emulates = emulates ||
                                canonical.Program.GetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_COMPARE_FUNC) != 0;
                 }
-                emulates = emulates || canonical.Switches[3] != 0 || canonical.Switches[4] != 0;
+                const CKDWORD emulatorFlags = ~(0x01010101u * CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION);
+                emulates = emulates || ((canonical.Switches[3] | canonical.Switches[4]) & emulatorFlags) != 0;
                 TestCheck(((canonical.Switches[0] & CKFF_NATIVE_FRAGMENT_SHADER_SAMPLING) != 0) == emulates,
                           "shader-sampling keys that emulate nothing are native keys");
                 if (!emulates)
@@ -2664,6 +2693,8 @@ void TestCubeFiltering() {
         Fragment fragment = {};
         fragment.Textures[slot] = {{128, 128, 1}, 8};
         fragment.Uniforms[ROW_STAGE_PARAMS][2] = 1;
+        fragment.Uniforms[ROW_BORDER_COLOR + slot][2] = 640;
+        fragment.Uniforms[ROW_BORDER_COLOR + slot][3] = 480;
         float *info = fragment.Uniforms[ROW_SAMPLER_INFO + slot];
         constexpr int point = VXTEXTUREFILTER_NEAREST, linear = VXTEXTUREFILTER_LINEAR;
         constexpr int nearestMip = VXTEXTUREFILTER_MIPNEAREST, aniso = VXTEXTUREFILTER_ANISOTROPIC;
@@ -2671,37 +2702,68 @@ void TestCubeFiltering() {
         const Case cases[] = {
             {aniso, linear, aniso, 2, 0, 0}, {aniso, linear, aniso, 2, 1, 0},
             {aniso, linear, aniso, 2, 0, 0.75f}, {aniso, linear, aniso, 8, 0, 0},
-            {aniso, linear, aniso, 8, 0, 0, true},
+            {aniso, linear, aniso, 2, 0, 0, true}, {aniso, linear, aniso, 8, 0, 0, true},
             {point, point, nearestMip, 1, 0, 0}, {point, linear, nearestMip, 1, 0, 0},
             {point, point, nearestMip, 1, 1, 0}, {point, point, nearestMip, 1, 0, -0.5f}
         };
-        for (const auto &state : cases) {
-            info[1] = float(state.min);
-            info[2] = float(state.mag);
-            fragment.Uniforms[ROW_BUMP_ENV + 1][2] = state.bias;
-            info[3] = float(CKFFPackNativeSamplerLod(state.mip, state.taps, state.minimum, 8, state.explicitTaps));
-            CKJitFragmentShader shader;
-            TestCheck(Compile(DrawKey(program, fragment), layout, shader), "compile cube material");
-            XArray<uint32_t> spirv;
-            TestCheck(CKJitEmitSpirv(shader, kLayout, spirv) && spirv.Size() > 0, "emit cube SPIR-V");
-#if CKRE_ENABLE_DIRECTX
-            XArray<uint32_t> dxbc;
-            TestCheck(CKJitEmitDxbc(shader, kLayout, dxbc) && dxbc.Size() > 0, "emit cube DXBC");
-#endif
-            // Cross each face tie and probe an interior footprint. For (1, -5/8, 0)
-            // lane zero is 24 texels from the edge. Its mip radius is 16 and
-            // projected diameter is about 19, so only the explicit pair fits.
-            for (int axis = 0; axis < 3; ++axis) {
-                for (float minor : {-1.01f, -1.f, -0.99f, -0.625f, 0.f, 0.99f, 1.f, 1.01f}) {
+        for (bool reflection : {false, true}) {
+            fragment.Uniforms[ROW_STAGE_PARAMS][0] = reflection ? float(CKFF_TEXGEN_CAMERASPACEREFLECTION << 16) : 0;
+            for (const auto &state : cases) {
+                info[1] = float(state.min);
+                info[2] = float(state.mag);
+                fragment.Uniforms[ROW_BUMP_ENV + 1][2] = state.bias;
+                info[3] = float(CKFFPackNativeSamplerLod(state.mip, state.taps, state.minimum, 8, state.explicitTaps));
+                CKJitFragmentShader shader;
+                const auto key = Canonical(DrawKey(program, fragment), layout);
+                TestCheck(((key.Switches[3] & CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION) != 0) == reflection,
+                          "only generated reflections guard the two-tap footprint");
+                TestCheck(Canonical(DrawKey(program, fragment, true), layout) == key, "cube sampling paths agree");
+                TestCheck(Compile(key, layout, shader), "compile cube material");
+                // These hashed gradients cross +X/+Y and stay inside the unit
+                // ball. Move to the top row without changing the quad lane.
+                if (reflection && state.taps == 2 && !state.minimum && !state.bias) {
                     float *coord = fragment.Registers[REG_TEXCOORD0];
-                    coord[axis] = 1;
-                    coord[(axis + 1) % 3] = minor;
-                    coord[(axis + 2) % 3] = 0;
-                    for (int lane = 0; lane < (state.taps == 2 ? 4 : 1); ++lane) {
-                        fragment.Registers[REG_POSITION][0] = 32.5f + float(lane & 1);
-                        fragment.Registers[REG_POSITION][1] = 16.5f + float(lane >> 1);
-                        const Outcome expected = Reference{fragment, layout}.Evaluate(program.Lanes());
-                        TestCheck(SameOutcome(expected, Execute(shader, fragment)), "cube seam and interior sample");
+                    coord[0] = 0.510f;
+                    coord[1] = 0.509f;
+                    coord[2] = 0.1f;
+                    fragment.Registers[REG_POSITION][0] = 32.5f;
+                    fragment.Registers[REG_POSITION][1] = 16.5f;
+                    const Outcome expected = Reference{fragment, layout}.Evaluate(program.Lanes());
+                    TestCheck(SameOutcome(expected, Execute(shader, fragment)), "supported reflection crosses a seam");
+                    fragment.Registers[REG_POSITION][1] = 0.5f;
+                    const Outcome clipped = Reference{fragment, layout}.Evaluate(program.Lanes());
+                    TestCheck(!SameOutcome(expected, clipped), "edge guard must change the crossed tap");
+                    TestCheck(SameOutcome(clipped, Execute(shader, fragment)), "reflection at the viewport edge");
+                    fragment.Registers[REG_POSITION][1] = 16.5f;
+                    coord[2] = 0; // The diagonal estimate now leaves the unit ball.
+                    const Outcome grazing = Reference{fragment, layout}.Evaluate(program.Lanes());
+                    TestCheck(SameOutcome(grazing, Execute(shader, fragment)), "grazing reflection stays face-local");
+                    fragment.Uniforms[ROW_STAGE_PARAMS][0] = 0;
+                    const Outcome supplied = Reference{fragment, layout}.Evaluate(program.Lanes());
+                    TestCheck(!SameOutcome(grazing, supplied), "supplied cube vectors may still cross the face");
+                    fragment.Uniforms[ROW_STAGE_PARAMS][0] = float(CKFF_TEXGEN_CAMERASPACEREFLECTION << 16);
+                }
+                XArray<uint32_t> spirv;
+                TestCheck(CKJitEmitSpirv(shader, kLayout, spirv) && spirv.Size() > 0, "emit cube SPIR-V");
+#if CKRE_ENABLE_DIRECTX
+                XArray<uint32_t> dxbc;
+                TestCheck(CKJitEmitDxbc(shader, kLayout, dxbc) && dxbc.Size() > 0, "emit cube DXBC");
+#endif
+                // Cross each face tie and probe an interior footprint. For (1, -5/8, 0)
+                // lane zero is 24 texels from the edge. Its mip radius is 16 and
+                // projected diameter is about 19, so only the explicit pair fits.
+                for (int axis = 0; axis < 3; ++axis) {
+                    for (float minor : {-1.01f, -1.f, -0.99f, -0.625f, 0.f, 0.99f, 1.f, 1.01f}) {
+                        float *coord = fragment.Registers[REG_TEXCOORD0];
+                        coord[axis] = 1;
+                        coord[(axis + 1) % 3] = minor;
+                        coord[(axis + 2) % 3] = 0;
+                        for (int lane = 0; lane < (state.taps == 2 ? 4 : 1); ++lane) {
+                            fragment.Registers[REG_POSITION][0] = 32.5f + float(lane & 1);
+                            fragment.Registers[REG_POSITION][1] = 16.5f + float(lane >> 1);
+                            const Outcome expected = Reference{fragment, layout}.Evaluate(program.Lanes());
+                            TestCheck(SameOutcome(expected, Execute(shader, fragment)), "cube seam and interior sample");
+                        }
                     }
                 }
             }

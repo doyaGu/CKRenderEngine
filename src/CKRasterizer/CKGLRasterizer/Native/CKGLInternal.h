@@ -55,6 +55,9 @@ struct CKGLProgram {
     int AppliedTaps[16] = {};
     GLint CubeFilter[16] = {};
     GLint CubeLod[16] = {};
+    GLint CubeBounds = -1;
+    int CubeWidth = 0;
+    int CubeHeight = 0;
     GLint ShadowBorder[16] = {};
     GLfloat AppliedShadowBorder[16][4] = {};
 

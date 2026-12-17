@@ -50,8 +50,8 @@ enum CKFFNativeFragmentSwitch {
     CKFF_NATIVE_FRAGMENT_LOD_BIAS = 1u << 24,       // the stage's LOD bias is not zero
 };
 
-// The sampler state a shader-sampling key emulates for a stage, from the
-// stage's sampler state word and mirror-once mask.
+// Per-stage sampling switches. The reflection footprint also applies to
+// hardware-sampling programs with a cube sampler.
 enum CKFFNativeFragmentSampling {
     CKFF_NATIVE_FRAGMENT_MIRROR_U = 1u << 0,   // mirror-once U
     CKFF_NATIVE_FRAGMENT_MIRROR_V = 1u << 1,   // mirror-once V
@@ -60,6 +60,7 @@ enum CKFFNativeFragmentSampling {
     CKFF_NATIVE_FRAGMENT_GRADIENT = 1u << 4,   // explicit gradients
     CKFF_NATIVE_FRAGMENT_ANISOTROPY = 1u << 5, // manual anisotropy
     CKFF_NATIVE_FRAGMENT_MIN_MIP = 1u << 6,    // a minimum mip level
+    CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION = 1u << 7,
 };
 
 struct CKFFNativeFragmentKey {

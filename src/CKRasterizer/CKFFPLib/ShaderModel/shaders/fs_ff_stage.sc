@@ -105,11 +105,12 @@ void main()
             sampleCoord.y += dot(u_bumpEnv[bumpBase].zw, bump);
         }
 
+        bool reflection = (int(u_stageParams[stage * 2].x) >> 16) == 3;
         vec4 texColor = CKFFSampleTexture(stage, sampleCoord,
             samplingProgram.SamplerType,
             samplingProgram.SamplerCompareFunc,
             samplingProgram.SamplerOrdinal,
-            stageParams.MirrorOnceMask, hasTexture);
+            stageParams.MirrorOnceMask, hasTexture, reflection);
         if (stage != 0 && previousColorOp == 23) {
             int bumpBase = (stage - 1) * 2;
             float lum = clamp(previousTexture.z * u_bumpEnv[bumpBase + 1].x + u_bumpEnv[bumpBase + 1].y, 0.0, 1.0);

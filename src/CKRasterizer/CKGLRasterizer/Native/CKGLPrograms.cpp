@@ -206,6 +206,7 @@ bool CKGLRasterizerContext::ConfigureProgram(CKGLProgram &program, GLuint name)
     if (activeBlocks)
         return SDL_SetError("Unexpected GLSL uniform blocks");
     BindProgram(name);
+    program.CubeBounds = m_GL.GetUniformLocation(name, "cubeBounds");
     for (int i = 0; i < 16; ++i) {
         program.CubeFilter[i] = m_GL.GetUniformLocation(name, indexedName("cubeFilter[%u]", i));
         program.CubeLod[i] = m_GL.GetUniformLocation(name, indexedName("cubeLod[%u]", i));

@@ -106,6 +106,12 @@ void CKGLRasterizerContext::ApplyTextures(CKGLProgram &program, const CKFFTextur
         }
         auto desc = slot.Sampler;
         if (active && texture.Target == GL_TEXTURE_CUBE_MAP) {
+            const auto &surface = CurrentSurface();
+            if (program.CubeWidth != surface.Width || program.CubeHeight != surface.Height) {
+                m_GL.Uniform4f(program.CubeBounds, 0, 0, float(surface.Width), float(surface.Height));
+                program.CubeWidth = surface.Width;
+                program.CubeHeight = surface.Height;
+            }
             // Only use native filtering when the sampler represents the entire
             // requested footprint. Keep exact point taps for shader overrides.
             const bool nativeFootprint =

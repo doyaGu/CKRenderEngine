@@ -13,7 +13,7 @@ import scene_capture_jit
 
 class SceneCaptureReferenceTest(unittest.TestCase):
     def run_capture(self, external=True, off_exit=0, off_comparisons=None, scene="test_scene", lit_draws=0,
-                    off_failed_pixels=0, off_max_diff=1, driver="vulkan", requests=1, gpu=""):
+                    off_failed_pixels=0, off_max_diff=1, driver="vulkan", requests=1, gpu="", extra=()):
         with tempfile.TemporaryDirectory() as directory:
             # The tool resolves its paths: macOS adds /private, Windows expands 8.3 names.
             root = Path(directory).resolve()
@@ -24,6 +24,7 @@ class SceneCaptureReferenceTest(unittest.TestCase):
                     "--engine-dir", str(root), "--out", str(output), "--drivers", driver]
             if external:
                 args += ["--reference-dir", str(reference)]
+            args.extend(extra)
             captures = []
 
             def run(command, **kwargs):
@@ -94,6 +95,19 @@ class SceneCaptureReferenceTest(unittest.TestCase):
             code, _, rows, _, _ = self.run_capture(scene=scene, lit_draws=1, off_comparisons=6)
             self.assertEqual(code, 1)
             self.assertIn("expected final image and all scene checkpoints", rows[0]["issues"])
+
+    def test_cube_parity_runs_all_late_frames_without_legacy_masks(self):
+        checkpoints = "228,355,400,405,413,416,420"
+        code, captures, rows, _, _ = self.run_capture(
+            external=False, scene="cube_mip_dynamic", lit_draws=1, driver="direct3d12",
+            gpu="Microsoft Basic Render Driver", extra=("--size", "1920x1080", "--capture-frames", checkpoints))
+        self.assertEqual(code, 0)
+        self.assertEqual([row["comparisons"] for row in rows], [0, 8, 8])
+        for command in captures:
+            self.assertEqual(command[command.index("--size") + 1], "1920x1080")
+            self.assertEqual(command[command.index("--frames") + 1], "420")
+            self.assertEqual(command[command.index("--capture-frames") + 1], checkpoints)
+            self.assertNotIn("--mask-dir", command)
 
     def test_default_keeps_same_engine_parity(self):
         code, captures, rows, _, output = self.run_capture(external=False)

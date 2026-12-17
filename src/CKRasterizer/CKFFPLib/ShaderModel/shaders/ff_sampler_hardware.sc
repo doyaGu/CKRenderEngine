@@ -4,8 +4,6 @@
 
 #define CKFF_NATIVE_2D_BIAS(_sampler, _uv, _bias) \
     texture2DBias(_sampler, _uv, _bias, 0.0, 0.0)
-#define CKFF_NATIVE_CUBE_BIAS(_sampler, _uv, _bias) \
-    textureCubeBias(_sampler, _uv, _bias)
 #define CKFF_NATIVE_3D_BIAS(_sampler, _uv, _bias) \
     texture3DBias(_sampler, _uv, _bias, 0.0)
 
@@ -23,10 +21,10 @@ vec4 CKFFSampleNative2D(int stage, vec2 uv, int ordinal, float lodBias)
     return color;
 }
 
-vec4 CKFFSampleNativeCube(vec3 uv, int ordinal, float lodBias)
+vec4 CKFFSampleNativeCube(vec3 uv, int ordinal, float lodBias, bool reflection)
 {
 #define CKFF_SAMPLE_NATIVE_CUBE(_sampler) \
-    CKFF_NATIVE_CUBE_BIAS(_sampler, uv, lodBias)
+    textureCubeBias(_sampler, uv, lodBias, reflection)
     vec4 color = vec4_splat(0.0);
     CKFF_DISPATCH_CUBE(ordinal, color, CKFF_SAMPLE_NATIVE_CUBE)
 #undef CKFF_SAMPLE_NATIVE_CUBE
@@ -50,14 +48,14 @@ vec4 CKFFSampleNativeVolume(vec3 uv, int ordinal, float lodBias)
 
 vec4 CKFFSampleTexture(int stage, vec4 coord, int samplerType,
                        int compareFunc, int samplerOrdinal,
-                       int mirrorOnceMask, bool hasTexture)
+                       int mirrorOnceMask, bool hasTexture, bool reflection)
 {
     if (!hasTexture)
         return vec4(0.0, 0.0, 0.0, 1.0);
 
     float lodBias = u_bumpEnv[stage * 2 + 1].z;
     if (samplerType == 1)
-        return CKFFSampleNativeCube(coord.xyz, samplerOrdinal, lodBias);
+        return CKFFSampleNativeCube(coord.xyz, samplerOrdinal, lodBias, reflection);
     if (samplerType == 3)
         return CKFFSampleNativeVolume(coord.xyz, samplerOrdinal, lodBias);
     vec4 color = CKFFSampleNative2D(
@@ -66,5 +64,4 @@ vec4 CKFFSampleTexture(int stage, vec4 coord, int samplerType,
 }
 
 #undef CKFF_NATIVE_3D_BIAS
-#undef CKFF_NATIVE_CUBE_BIAS
 #undef CKFF_NATIVE_2D_BIAS

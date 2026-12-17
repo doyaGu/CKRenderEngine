@@ -111,7 +111,9 @@ bool CKWebGPURasterizerContext::BindDrawResources(CKWebGPUProgram &program, cons
                                                        texture->Cube ? sampler.MinMipLevel : 0,
                                                        texture->Cube ? texture->Levels : 1,
                                                        texture->Cube && sampler.MaxAnisotropy > 1))};
-        memcpy(metadata + decl.BorderColorOffset, rgba, 16);
+        // Match SDL_GPU's cube metadata. Cube samplers have no border color.
+        const float bounds[] = {0, 0, float(CurrentSurface().Width), float(CurrentSurface().Height)};
+        memcpy(metadata + decl.BorderColorOffset, texture->Cube ? bounds : rgba, sizeof(rgba));
         memcpy(metadata + decl.SamplerStateOffset, info, 16);
         auto &textureEntry = entries[count++];
         textureEntry = WGPU_BIND_GROUP_ENTRY_INIT;

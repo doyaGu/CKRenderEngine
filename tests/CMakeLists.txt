@@ -375,16 +375,54 @@ function(ckre_add_dx8_scene_tests backend)
             --compare ${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/oracle/checkpoints
             --require-all --threshold 2 --min-pass 1 ${spotlight_mask})
     set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
+endfunction()
 
-    # The platform snapshots predate the anisotropic material fix. Exercise
-    # the actual mixed-filter transition independently of trilinear replay.
-    set(name scene_capture_${backend}_cube_mip_dynamic)
-    add_test(NAME ${name}
-        COMMAND ckre_scene_capture --hidden --scene cube_mip_dynamic --size 640x480
-            --frames 120 --capture-frames 1,5,30,60,90,120
-            --render-engine-dir $<TARGET_FILE_DIR:CK2_3D> --rasterizer ${backend}
-            --out ${CMAKE_BINARY_DIR}/${name})
-    set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
+# Keep the actual mixed-filter transition separate from trilinear golden replay.
+# Frame 30 covers mixed min/mag near a face edge. Later frames put seams
+# against the viewport boundary and the reflective sphere's silhouette.
+function(ckre_add_cube_scene_tests backend)
+    foreach (size IN ITEMS 640x480 1920x1080)
+        foreach (frames IN ITEMS 120 420)
+            set(name scene_capture_${backend}_cube_mip_dynamic)
+            if (NOT (size STREQUAL "640x480" AND frames EQUAL 120))
+                string(APPEND name "_${size}_${frames}")
+            endif ()
+            if (frames EQUAL 120)
+                set(checkpoints 1,5,30,60,90,120)
+            elseif (size STREQUAL "640x480")
+                set(checkpoints 149,202,383,420)
+            else ()
+                set(checkpoints 228,355,400,405,413,416,420)
+            endif ()
+            add_test(NAME ${name}
+                COMMAND ckre_scene_capture --hidden --scene cube_mip_dynamic --size ${size}
+                    --frames ${frames} --capture-frames ${checkpoints}
+                    --render-engine-dir $<TARGET_FILE_DIR:CK2_3D> --rasterizer ${backend}
+                    --out ${CMAKE_BINARY_DIR}/${name})
+            set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
+            if (frames EQUAL 420 OR (APPLE AND backend STREQUAL "opengl"))
+                set_tests_properties(${name} PROPERTIES TIMEOUT 600)
+            endif ()
+            if (backend STREQUAL "sdlgpu")
+                set_tests_properties(${name} PROPERTIES ENVIRONMENT "CKRE_SDL_GPU_FF_JIT_CACHE=0")
+                # scene_capture_jit already covers the original 640x480 run.
+                if (frames EQUAL 420 OR size STREQUAL "1920x1080")
+                    add_test(NAME ${name}_jit
+                        COMMAND "${CMAKE_COMMAND}"
+                            -DPYTHON=${Python3_EXECUTABLE}
+                            -DTOOL=$<TARGET_FILE:ckre_scene_capture>
+                            -DENGINE_DIR=$<TARGET_FILE_DIR:CK2_3D>
+                            -DOUT_DIR=${CMAKE_BINARY_DIR}/${name}_jit
+                            -DCUBE_SIZE=${size} -DCUBE_CHECKPOINTS=${checkpoints}
+                            -P ${CMAKE_CURRENT_SOURCE_DIR}/scene_capture_jit.cmake)
+                    set_tests_properties(${name}_jit PROPERTIES RUN_SERIAL TRUE TIMEOUT 900)
+                endif ()
+            elseif (backend STREQUAL "opengl" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+                set_tests_properties(${name} PROPERTIES
+                    ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
+            endif ()
+        endforeach ()
+    endforeach ()
 endfunction()
 
 # Compare every procedural scene with the frozen renderer baseline. Fonts use
@@ -392,6 +430,7 @@ endfunction()
 option(CKRE_TEST_GL_RUNTIME "Register OpenGL pixel tests on a desktop GL 3.3+ test host" ON)
 if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AND CKRE_TEST_GL_RUNTIME)
     ckre_add_dx8_scene_tests(opengl)
+    ckre_add_cube_scene_tests(opengl)
     # GL follows SDL_GPU when both providers are installed, otherwise it is driver zero.
     add_test(NAME scene_capture_opengl_driver
         COMMAND ckre_scene_capture --single --hidden --scene opaque_lit
@@ -411,17 +450,17 @@ if (TARGET ckre_scene_capture AND TARGET CKGLRasterizer AND CKRE_BUILD_SHARED AN
     set_tests_properties(scene_capture_opengl_golden PROPERTIES RUN_SERIAL TRUE TIMEOUT 1800)
     if (APPLE)
         # Hosted macOS runners may use the Apple Software Renderer.
-        set_tests_properties(scene_capture_opengl_cube_mip_dynamic PROPERTIES TIMEOUT 600)
         set_tests_properties(scene_capture_opengl_golden PROPERTIES TIMEOUT 3600)
     endif ()
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(scene_capture_opengl_golden scene_capture_opengl_driver
             scene_capture_opengl_sprites_text_dx8 scene_capture_opengl_lighting_spotlight_dx8
-            scene_capture_opengl_cube_mip_dynamic PROPERTIES
+            PROPERTIES
             ENVIRONMENT "MESA_GL_VERSION_OVERRIDE=3.3;MESA_GLSL_VERSION_OVERRIDE=330")
     endif ()
 endif ()
 if (TARGET ckre_scene_capture AND TARGET CKWebGPURasterizer AND CKRE_BUILD_SHARED AND CKRE_TEST_WEBGPU_RUNTIME)
+    ckre_add_cube_scene_tests(webgpu)
     add_custom_target(scene_capture_webgpu_golden DEPENDS ckre_scene_capture CK2_3D CKWebGPURasterizer)
     add_test(NAME scene_capture_webgpu_golden
         COMMAND "${CMAKE_COMMAND}"
@@ -435,8 +474,9 @@ if (TARGET ckre_scene_capture AND TARGET CKWebGPURasterizer AND CKRE_BUILD_SHARE
 endif ()
 if (TARGET ckre_scene_capture AND TARGET CKSdlGpuRasterizer AND CKRE_BUILD_SHARED)
     ckre_add_dx8_scene_tests(sdlgpu)
+    ckre_add_cube_scene_tests(sdlgpu)
     set_tests_properties(scene_capture_sdlgpu_sprites_text_dx8 scene_capture_sdlgpu_lighting_spotlight_dx8
-        scene_capture_sdlgpu_cube_mip_dynamic PROPERTIES ENVIRONMENT "CKRE_SDL_GPU_FF_JIT_CACHE=0")
+        PROPERTIES ENVIRONMENT "CKRE_SDL_GPU_FF_JIT_CACHE=0")
     add_test(NAME scene_capture_golden
         COMMAND "${CMAKE_COMMAND}"
             -DTOOL=$<TARGET_FILE:ckre_scene_capture>

@@ -609,7 +609,13 @@ CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
         const CKDWORD metadataBit = 1u << slot;
         const bool cube = texture->Info.type == SDL_GPU_TEXTURETYPE_CUBE;
         const CKDWORD mipCount = cube ? texture->Info.num_levels : 1u;
+        // Cube faces clamp locally. Their spare border row holds the pass
+        // bounds for reflection taps and must follow target/viewport changes.
+        const float bounds[] = {float(Pass.Rect.left), float(Pass.Rect.top), float(Pass.Rect.right),
+                                float(Pass.Rect.bottom)};
+        auto *border = uniforms.Data.Begin() + metadata + decl.BorderColorOffset;
         if (draw.Program->SamplerMetadataMipCounts[slot] == mipCount &&
+            (!cube || std::memcmp(border, bounds, sizeof(bounds)) == 0) &&
             (bound ? (draw.Program->SamplerMetadataValidMask & metadataBit) != 0 &&
                          CKSdlGpuSameSampler(draw.Program->SamplerMetadata[slot], binding.Sampler)
                    : (draw.Program->SamplerMetadataDefaultMask & metadataBit) != 0))
@@ -637,7 +643,7 @@ CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
         samplerInfo[3] = float(CKFFPackNativeSamplerLod(
             binding.Sampler.MipFilter, binding.Sampler.MaxAnisotropy,
             cube ? binding.Sampler.MinMipLevel : 0u, mipCount, explicitCubeAnisotropy));
-        std::memcpy(uniforms.Data.Begin() + metadata + decl.BorderColorOffset, rgba, sizeof(rgba));
+        std::memcpy(border, cube ? bounds : rgba, sizeof(rgba));
         std::memcpy(uniforms.Data.Begin() + metadata + decl.SamplerStateOffset, samplerInfo,
                     sizeof(samplerInfo));
         const CKDWORD first = (std::min)(decl.BorderColorOffset, decl.SamplerStateOffset);

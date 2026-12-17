@@ -14,6 +14,7 @@
 #include "CKFFTextureData.h"
 #include "CKSdlGpuWorker.h"
 #include "CKFFShaderInterface.h"
+#include "CKFFStateDesc.h"
 #include "VxWindowFunctions.h"
 #include <cstdio>
 #include <cstring>
@@ -470,7 +471,7 @@ int main()
             CKDWORD *values = reinterpret_cast<CKDWORD *>(&result);
             for (size_t i = 0; i < sizeof(result) / sizeof(CKDWORD); ++i)
                 values[i] = (seed * 2654435761u + CKDWORD(i) * 40503u) & CKFFFragmentProgram::LaneMask;
-            // Switch word 0 has no bit 3, and the sampling bytes no bit 7.
+            // Reserve bit 7 of each sampling byte for generated cube reflections.
             result.Switches[0] &= ~0x08u;
             result.Switches[3] &= 0x7f7f7f7fu;
             result.Switches[4] &= 0x7f7f7f7fu;
@@ -609,7 +610,16 @@ int main()
         CKSdlGpuEncodeFFJitManifest(identity, malformed, data);
         rejected = rejected && !CKSdlGpuDecodeFFJitManifest(identity, data.Begin(), data.Size(), decoded);
         malformed = manifest;
-        malformed.Programs[1].Switches[4] |= 0x80u << 16;
+        CKFFFragmentProgram cube;
+        cube.SetStage(6, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE, CKFF_SAMPLER_CUBE);
+        auto &record = malformed.Programs[1];
+        std::memcpy(record.Lanes, cube.Lanes(), sizeof(record.Lanes));
+        record.Switches[4] |= CKDWORD(CKFF_NATIVE_FRAGMENT_CUBE_REFLECTION) << 16;
+        CKSdlGpuEncodeFFJitManifest(identity, malformed, data);
+        check(CKSdlGpuDecodeFFJitManifest(identity, data.Begin(), data.Size(), decoded),
+              "cube reflection sampling survives the manifest round trip");
+        cube.SetStage(6, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE, CKFF_SAMPLER_2D);
+        std::memcpy(record.Lanes, cube.Lanes(), sizeof(record.Lanes));
         CKSdlGpuEncodeFFJitManifest(identity, malformed, data);
         rejected = rejected && !CKSdlGpuDecodeFFJitManifest(identity, data.Begin(), data.Size(), decoded);
         malformed = manifest;

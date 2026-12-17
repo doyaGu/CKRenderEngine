@@ -13,4 +13,14 @@ float4 ckffDxbcMul(float4x4 m, float4 value)
     return result;
 }
 #define mul ckffDxbcMul
+
+// With precise matrix results FXC lowers reflect to separate MUL and ADD.
+// Match DXC and CKFFNative3dJit so switching just the pixel shader cannot
+// move a reflection across a point texel or an anisotropic mip boundary.
+float3 ckffDxbcReflect(float3 eye, float3 normal)
+{
+    precise float twiceProjection = 2.0 * dot(normal, eye);
+    return mad(normal, -twiceProjection, eye);
+}
+#define reflect ckffDxbcReflect
 #endif

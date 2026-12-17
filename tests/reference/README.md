@@ -142,13 +142,24 @@ still set the sampler limit after binding. Each uploaded power-of-two 32-bit
 color face uses the original integer mip reduction, including 127 for the
 first black/white checker average.
 
-Use the following focused checks in a build with both rasterizers.
+The dynamic mip tests run at 640×480 and 1920×1080. The 120-frame runs
+check the six filter checkpoints, including nearest minification with
+linear magnification at frame 30. The 420-frame runs check the viewport
+edges (149, 202, 383 at 640×480 and 228, 355 at 1920×1080) and grazing
+reflections (400, 405, 413, 416 at 1920×1080 and 420 at both sizes).
+These tests use the original seam validator and do not replay the trilinear
+golden input. SDL_GPU also compares fragment-only and full JIT against the
+precompiled path at every new checkpoint, without masks. In particular,
+frame 5 at 1920×1080 checks point texel selection and frames 202 and 228
+check reflection rounding in the DXBC companion vertex shader. Set
+`CKRE_SDL_GPU_DRIVER` to `vulkan` or `direct3d12` to exercise each installed
+driver. Repeat with `CKRE_SDL_GPU_FF_JIT=0` for the precompiled path.
 
 ```sh
 bin/material_tests --cube
 bin/ff_native_fragment_jit_tests --cube
 bin/VertexCacheOptimizerTopologyTest --gtest_filter='*EqualMissCandidatesFollowLegacyIncidenceOrder'
-ctest -j1 --output-on-failure -R '^((opengl|sdl_gpu)_cube_pixel_tests|scene_capture_(opengl|sdlgpu)_cube_mip_dynamic)$'
+ctest -j1 --output-on-failure -R '^((opengl|sdl_gpu|webgpu)_cube_pixel_tests|scene_capture_(opengl|sdlgpu|webgpu)_cube_mip_dynamic.*)$'
 ```
 
 For the separate strict DX8 comparison, select `cube_filter_dynamic` or

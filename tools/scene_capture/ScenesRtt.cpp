@@ -250,7 +250,10 @@ bool ValidateCubeMipFilter(SceneContext &sc, const RgbaImage &image)
         const unsigned mask = CubeFaceMask(image.Pixels.Data() + i);
         if (!mask) {
             if (CubeSeamPixel(image, i, true)) continue;
-            sc.Error = "cube_mip_dynamic: mixed colors outside an anisotropic seam";
+            sc.Error = "cube_mip_dynamic: mixed colors outside an anisotropic seam at frame " +
+                XNumberText(sc.FrameIndex + 1) + ", pixel (" + XNumberText(i / 4 % image.Width) +
+                "," + XNumberText(i / 4 / image.Width) + "), RGB (" + XNumberText(r) + "," +
+                XNumberText(g) + "," + XNumberText(b) + ")";
             return false;
         }
         faces |= 1u << mask;

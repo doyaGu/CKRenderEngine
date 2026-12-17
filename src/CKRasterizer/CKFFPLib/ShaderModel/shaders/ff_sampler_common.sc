@@ -102,7 +102,6 @@ vec4 ckffNative3DSample(CKFFTexture3D image, CKFFSampler state, uint slot,
     ckffNative3DAniso(_sampler, _sampler##Sampler, _sampler##Slot, \
                       _uv, _dx, _dy, _bias, _min, _max)
 #define CKFF_TEXTURE_2D_BIAS(_sampler, _uv, _bias) texture2DBias(_sampler, _uv, _bias, minMip, maxAnisotropy)
-#define CKFF_TEXTURE_CUBE_BIAS(_sampler, _uv, _bias) textureCubeBias(_sampler, _uv, _bias)
 #define CKFF_TEXTURE_3D_BIAS(_sampler, _uv, _bias) texture3DBias(_sampler, _uv, _bias, minMip)
 #define CKFF_TEXTURE_3D_GRAD(_sampler, _uv, _original, _dx, _dy, _mirror, _bias) \
     texture3DGrad(_sampler, _uv, _original, _mirror, _bias, minMip)
