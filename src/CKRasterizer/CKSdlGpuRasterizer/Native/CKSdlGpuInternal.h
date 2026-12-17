@@ -635,6 +635,17 @@ inline bool CKSdlGpuSupportsSwapchainCopy(const char *driver)
     return driver && SDL_strcmp(driver, "direct3d12") == 0;
 }
 
+// Zero means the host owns the device-wide queue policy.
+inline unsigned CKSdlGpuFramesInFlight(bool owned, const char *driver, SDL_GPUPresentMode mode,
+                                       unsigned vulkanImmediateFrames)
+{
+    if (!owned)
+        return 0;
+    if (mode == SDL_GPU_PRESENTMODE_IMMEDIATE && driver && SDL_strcmp(driver, "vulkan") == 0)
+        return vulkanImmediateFrames;
+    return 2;
+}
+
 constexpr bool CKSdlGpuValidPresentSync(CKPresentSync sync)
 {
     return sync == CKRST_PRESENT_UNCHANGED || sync == CKRST_PRESENT_VSYNC ||

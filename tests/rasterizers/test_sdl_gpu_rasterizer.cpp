@@ -62,6 +62,14 @@ int main()
           CKSdlGpuValidPresentSync(CKRST_PRESENT_IMMEDIATE) &&
           !CKSdlGpuValidPresentSync(static_cast<CKPresentSync>(99)),
           "only declared presentation synchronization modes are accepted");
+    check(CKSdlGpuFramesInFlight(true, "vulkan", SDL_GPU_PRESENTMODE_IMMEDIATE, 3) == 3 &&
+          CKSdlGpuFramesInFlight(true, "vulkan", SDL_GPU_PRESENTMODE_IMMEDIATE, 1) == 1 &&
+          CKSdlGpuFramesInFlight(true, "vulkan", SDL_GPU_PRESENTMODE_VSYNC, 3) == 2 &&
+          CKSdlGpuFramesInFlight(true, "direct3d12", SDL_GPU_PRESENTMODE_IMMEDIATE, 3) == 2 &&
+          CKSdlGpuFramesInFlight(true, "metal", SDL_GPU_PRESENTMODE_IMMEDIATE, 3) == 2 &&
+          !CKSdlGpuFramesInFlight(false, "vulkan", SDL_GPU_PRESENTMODE_IMMEDIATE, 3) &&
+          !CKSdlGpuFramesInFlight(false, "vulkan", SDL_GPU_PRESENTMODE_VSYNC, 3),
+          "only an owned Vulkan device uses the immediate frame limit");
     check(CKSdlGpuCanCopyPresent(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
                                  SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
                                  640, 480, 640, 480) &&

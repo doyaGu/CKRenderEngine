@@ -53,10 +53,20 @@ entries retain the existing environment behavior and built-in defaults:
 | `Driver` | `CKRE_SDL_GPU_DRIVER` | Platform default; `auto` or an empty entry selects it explicitly |
 | `Debug` | `CKRE_SDL_GPU_DEBUG` | Off; applies when creating an owned device |
 | `Workers` | `CKRE_SDL_GPU_WORKERS` | Two on systems with at least four logical cores, otherwise one |
+| `VulkanImmediateFrames` | `CKRE_SDL_GPU_VULKAN_IMMEDIATE_FRAMES` | 3 for immediate presentation on an owned Vulkan device |
 | `FFJit` | `CKRE_SDL_GPU_FF_JIT` | On for supported shader formats |
 | `FFVertexJit` | `CKRE_SDL_GPU_FF_VERTEX_JIT` | On for supported shader formats |
 | `FFJitCache` | `CKRE_SDL_GPU_FF_JIT_CACHE` | `CKSdlGpuCache` in the user configuration directory |
 | `FFJitStats` | `CKRE_SDL_GPU_FF_JIT_STATS` | Off |
+
+Vulkan waits for the previous submission in a swapchain slot before reusing
+it. Three slots reduce stalls when the CPU briefly runs ahead of the GPU.
+This may queue one additional frame of visual latency. Set
+`VulkanImmediateFrames` to 2 for the previous limit or 1 for the shortest
+queue. Values outside 1–3 fall back to the environment setting or default.
+VSync and other drivers keep two slots. Borrowed devices keep their host's
+limit. SDL drains pending work when the limit changes, so the renderer only
+changes it when switching presentation modes.
 
 INI booleans accept `0/1`, `false/true`, `off/on`, and `no/yes`. Unparseable
 booleans and worker counts use the environment default. Workers are clamped to

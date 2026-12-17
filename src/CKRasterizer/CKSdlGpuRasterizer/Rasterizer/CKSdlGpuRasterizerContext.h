@@ -240,6 +240,9 @@ public:
 
     CKERROR FlushPendingCommandsForTests();
     CKERROR AcquireSwapchainForTests();
+
+    unsigned FramesInFlightForTests() const { return FramesInFlight; }
+
     void CollectForTests();
 
     // Observe a cached texture's lifetime without retaining it past shutdown.
@@ -690,6 +693,7 @@ private:
     unsigned Width = 0;
     unsigned Height = 0;
     SDL_GPUPresentMode PresentMode = SDL_GPU_PRESENTMODE_VSYNC;
+    unsigned FramesInFlight = 0;
     bool ImmediatePresentSupported = false;
     SDL_GPUCommandBuffer *Commands = nullptr;
     SDL_GPUTexture *Swapchain = nullptr;

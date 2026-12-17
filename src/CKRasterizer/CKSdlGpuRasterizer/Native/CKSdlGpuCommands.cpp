@@ -1229,6 +1229,16 @@ CKERROR CKSdlGpuRasterizerContext::SetPresentMode(CKPresentSync sync)
         return CK_OK;
     if (Swapchain)
         return CKERR_INVALIDOPERATION;
+    // SDL's Vulkan acquire waits for the fence of the slot being reused.
+    // Give immediate presentation one more slot to absorb short GPU stalls.
+    // Changing the limit drains the queue, so do this only on a mode switch.
+    const unsigned frames = CKSdlGpuFramesInFlight(OwnsDevice, SDL_GetGPUDeviceDriver(Device), mode,
+                                                   m_Configuration.VulkanImmediateFrames);
+    if (frames && frames != FramesInFlight) {
+        if (!SDL_SetGPUAllowedFramesInFlight(Device, frames))
+            return Fail("SetGPUAllowedFramesInFlight.present");
+        FramesInFlight = frames;
+    }
     if (!SDL_SetGPUSwapchainParameters(Device, Window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode))
         return Fail("SetGPUSwapchainParameters");
     PresentMode = mode;

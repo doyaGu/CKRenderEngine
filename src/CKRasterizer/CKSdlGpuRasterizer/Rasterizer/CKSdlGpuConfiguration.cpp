@@ -33,6 +33,10 @@ void CKSdlGpuConfiguration::Load(const CKRenderDiagnosticHandle *owner)
     const char *workers = Environment("CKRE_SDL_GPU_WORKERS");
     Workers = settings.GetInt("Workers",
                               *workers ? SDL_atoi(workers) : (SDL_GetNumLogicalCPUCores() >= 4 ? 2 : 1));
+    const char *frames = Environment("CKRE_SDL_GPU_VULKAN_IMMEDIATE_FRAMES");
+    const int fallback = frames[0] >= '1' && frames[0] <= '3' && !frames[1] ? frames[0] - '0' : 3;
+    const int requested = settings.GetInt("VulkanImmediateFrames", fallback);
+    VulkanImmediateFrames = requested >= 1 && requested <= 3 ? requested : fallback;
     FFJit = settings.GetBool("FFJit", SDL_strcmp(Environment("CKRE_SDL_GPU_FF_JIT"), "0") != 0);
     FFVertexJit =
         settings.GetBool("FFVertexJit", SDL_strcmp(Environment("CKRE_SDL_GPU_FF_VERTEX_JIT"), "0") != 0);

@@ -4696,6 +4696,23 @@ void CheckFirstFrame(Backend &b)
     TestCheck(PixelNear(first, kWidth / 2, kHeight / 2, 0, 255, 0),
               "the first frame (with a present-sync change) reads back its content");
     TestCheck(PixelNear(first, 2, 2, 0, 0, 0), "the first frame's clear colour reads back");
+#ifdef CKRE_PIXEL_SDL_GPU
+    auto *backend = static_cast<CKSdlGpuRasterizerContext *>(ctx);
+    TestCheck(backend->FramesInFlightForTests() == 2, "vsync uses two frames in flight");
+    for (int frame = 0; frame < 5; ++frame) {
+        BeginFrame(ctx, CKRST_CTXCLEAR_COLOR);
+        TestCheck(DrawColorTriangle(ctx, kCenterTriangle, kRed), "draw across swapchain slot reuse");
+        EndFrame(ctx);
+    }
+    ReadBackbuffer(ctx, first);
+    ExpectCenter(first, 255, 0, 0, "immediate presentation retains the latest draw");
+    BeginFrame(ctx, CKRST_CTXCLEAR_COLOR);
+    TestCheck(DrawColorTriangle(ctx, kCenterTriangle, kGreen), "draw before restoring vsync");
+    TestCheck(ctx->EndScene() && ctx->BackToFront(TRUE), "restore vsync");
+    TestCheck(backend->FramesInFlightForTests() == 2, "restored vsync restores the queue limit");
+    ReadBackbuffer(ctx, first);
+    ExpectCenter(first, 0, 255, 0, "restoring vsync preserves the pending draw");
+#endif
 }
 
 #ifdef CKRE_PIXEL_SDL_GPU
@@ -4719,6 +4736,8 @@ void CheckImportedBackBufferOwnership()
         SDL_DestroyGPUDevice(device);
         return;
     }
+    TestCheck(!static_cast<CKSdlGpuRasterizerContext *>(b.Context)->FramesInFlightForTests(),
+              "the host retains its device-wide frame limit");
 
     SDL_GPUTextureCreateInfo nativeDesc = {};
     nativeDesc.type = SDL_GPU_TEXTURETYPE_2D;

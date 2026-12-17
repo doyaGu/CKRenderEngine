@@ -11,6 +11,7 @@
 namespace {
 const char *const Variables[] = {
     "CKRE_SDL_GPU_DRIVER", "CKRE_SDL_GPU_DEBUG", "CKRE_SDL_GPU_WORKERS",
+    "CKRE_SDL_GPU_VULKAN_IMMEDIATE_FRAMES",
     "CKRE_SDL_GPU_FF_JIT", "CKRE_SDL_GPU_FF_VERTEX_JIT",
     "CKRE_SDL_GPU_FF_JIT_CACHE", "CKRE_SDL_GPU_FF_JIT_STATS"
 };
@@ -59,6 +60,7 @@ TEST_F(SdlGpuConfigurationTest, AbsentOptionsPreserveBuiltInDefaults) {
     config.Load(settings.Owner.Handle());
     EXPECT_TRUE(config.Driver.Empty());
     EXPECT_FALSE(config.Debug);
+    EXPECT_EQ(3, config.VulkanImmediateFrames);
     EXPECT_EQ(SDL_GetNumLogicalCPUCores() >= 4 ? 2 : 1, config.Workers);
     EXPECT_TRUE(config.FFJit);
     EXPECT_TRUE(config.FFVertexJit);
@@ -128,6 +130,22 @@ TEST_F(SdlGpuConfigurationTest, PartialAndInvalidValuesFallBackPerOption) {
     EXPECT_TRUE(config.FFJit);
     EXPECT_TRUE(config.FFVertexJit);
     EXPECT_TRUE(config.FFJitStats);
+}
+
+TEST_F(SdlGpuConfigurationTest, VulkanImmediateFramesHonorsDeviceLimitsAndSettingsPrecedence) {
+    CKSdlGpuConfiguration config;
+    Settings settings;
+    settings.Parse("VulkanImmediateFrames=4");
+    Env("VULKAN_IMMEDIATE_FRAMES", "2");
+    config.Load(settings.Owner.Handle());
+    EXPECT_EQ(2, config.VulkanImmediateFrames);
+    Settings overrideSettings;
+    overrideSettings.Parse("VulkanImmediateFrames=1");
+    config.Load(overrideSettings.Owner.Handle());
+    EXPECT_EQ(1, config.VulkanImmediateFrames);
+    Env("VULKAN_IMMEDIATE_FRAMES", "2x");
+    config.Load(settings.Owner.Handle());
+    EXPECT_EQ(3, config.VulkanImmediateFrames);
 }
 
 TEST_F(SdlGpuConfigurationTest, ResolvedStringsAndPolicySurviveLaterEnvironmentChanges) {

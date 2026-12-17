@@ -165,9 +165,9 @@ CKERROR CKSdlGpuRasterizerContext::Init(const CKRasterizerInitParameters *desc)
     if (!Device)
         return Fail("CreateGPUDevice");
     PresentCopySupported = CKSdlGpuSupportsSwapchainCopy(SDL_GetGPUDeviceDriver(Device));
-    // Keep the SDL default depth explicit. A third queued frame improves peak
-    // throughput on some systems, but increases presentation latency.
-    if (OwnsDevice && !SDL_SetGPUAllowedFramesInFlight(Device, 2)) {
+    FramesInFlight = CKSdlGpuFramesInFlight(OwnsDevice, SDL_GetGPUDeviceDriver(Device), PresentMode,
+                                            m_Configuration.VulkanImmediateFrames);
+    if (FramesInFlight && !SDL_SetGPUAllowedFramesInFlight(Device, FramesInFlight)) {
         Fail("SetGPUAllowedFramesInFlight.init");
         Shutdown();
         return CKERR_INVALIDOPERATION;

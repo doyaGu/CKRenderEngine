@@ -10,6 +10,7 @@ struct CKSdlGpuConfiguration {
     XString Driver;
     bool Debug = false;
     int Workers = 1;
+    int VulkanImmediateFrames = 3;
     bool FFJit = true;
     bool FFVertexJit = true;
     XString FFJitCache;

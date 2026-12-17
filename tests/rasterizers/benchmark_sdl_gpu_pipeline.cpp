@@ -88,6 +88,7 @@ struct StageResult {
 
 struct CaseResult {
     XText Name;
+    unsigned FramesInFlight = 0;
     XFixedArray<StageResult, StageCount> Stages;
     StageResult ProductionTotal;
     uint64_t FramesPerSample = 0;
@@ -286,6 +287,8 @@ void PrintHelp()
 class BenchmarkFixture {
 public:
     explicit BenchmarkFixture(SDL_Window *window) : m_Window(window) {}
+
+    unsigned FramesInFlight() const { return m_Backend.FramesInFlightForTests(); }
 
     ~BenchmarkFixture()
     {
@@ -779,6 +782,7 @@ bool MeasureCase(SDL_Window *window, CaseKind kind, const Options &options,
     else
         result.Name = "vb_material8_44";
     result.FramesPerSample = framesPerSample;
+    result.FramesInFlight = fixture.FramesInFlight();
     result.PixelChecksum = pixelChecksum;
     for (size_t stage = 0; stage < StageCount; ++stage) {
         result.Stages[stage] = Summarize(stageValues[stage]);
@@ -796,7 +800,7 @@ void PrintText(const Options &options, const XBuffer<CaseResult> &results)
 {
     std::cout << "SDL_gpu production-path CPU benchmark\n"
               << "Release, diagnostics=off, profiling=off, frame-cost=off"
-              << ", 640x480, IMMEDIATE, two frames in flight"
+              << ", 640x480, IMMEDIATE"
               << ", samples=" << options.Samples
               << ", sample_ms=" << options.SampleMilliseconds;
     if (options.Cpu >= 0)
@@ -811,7 +815,8 @@ void PrintText(const Options &options, const XBuffer<CaseResult> &results)
                   << ": production_total=" << std::fixed << std::setprecision(2)
                   << result.ProductionTotal.MedianUs << " us/frame, "
                   << framesPerSecond << " frames/s, frames/sample="
-                  << result.FramesPerSample << ", pixel_checksum=0x"
+                  << result.FramesPerSample << ", frames_in_flight=" << result.FramesInFlight
+                  << ", pixel_checksum=0x"
                   << std::hex << result.PixelChecksum << std::dec << ", "
                   << (result.Unstable ? "unstable" : "stable") << "\n";
         std::cout << std::left << std::setw(25) << "stage"
@@ -845,6 +850,7 @@ void PrintJson(const Options &options, const XBuffer<CaseResult> &results)
                   << std::setprecision(9) << result.ProductionTotal.MedianUs
                   << ",\"frames_per_second\":"
                   << 1000000.0 / result.ProductionTotal.MedianUs
+                  << ",\"frames_in_flight\":" << result.FramesInFlight
                   << ",\"frames_per_sample\":" << result.FramesPerSample
                   << ",\"pixel_checksum\":" << result.PixelChecksum
                   << ",\"unstable\":" << (result.Unstable ? "true" : "false")
