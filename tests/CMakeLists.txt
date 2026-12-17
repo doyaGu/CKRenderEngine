@@ -254,6 +254,8 @@ if(TARGET ckre_scene_capture AND TARGET VxMath::stb)
 endif()
 add_test(NAME RasterizerTraceAccounting
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rasterizer_trace.py)
+add_test(NAME VulkanTraceAccounting
+    COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/vulkan_trace/test_summary.py)
 
 # White-box conformance tests drive CKRasterizerContext through its public
 # methods, then inspect test-owned Context state or recording output.
