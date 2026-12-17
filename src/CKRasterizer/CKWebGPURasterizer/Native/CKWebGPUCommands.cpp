@@ -105,7 +105,7 @@ bool CKWebGPURasterizerContext::Draw(const CKFFDraw &draw)
 
     const auto &programContext = *draw.ProgramContext;
     const auto &plan = programContext.SamplerLayoutPlan;
-    auto key = CKFFNativeFragmentDrawKey(
+    auto key = CKFFNativeFragmentActiveKey(
         programContext.FragmentProgram, *draw.Constants,
         draw.Textures->RequiresShaderSampling || plan.CompareSamplerCount,
         plan.Layout == CKFF_SAMPLER_LAYOUT_WIDE_2D ? plan.CompareSamplerCount : 0);

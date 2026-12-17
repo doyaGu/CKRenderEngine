@@ -101,26 +101,14 @@ bool CKFFProgramLayout::MarkDataChanged(CKDWORD offset, CKDWORD size)
         return true;
     if (offset > (CKDWORD)Data.Size() || size > (CKDWORD)Data.Size() - offset)
         return false;
-    const uint64_t end = uint64_t(offset) + size;
-    for (int i = 0; i < Buffers.Size(); ++i) {
-        const auto &buffer = Buffers[i];
-        if (uint64_t(buffer.Offset) >= end || uint64_t(offset) >= uint64_t(buffer.Offset) + buffer.Size)
+    // Shared bindings have identical ranges and start at revision zero.
+    // Advancing each overlapping binding once keeps aliases in lockstep.
+    const CKDWORD end = offset + size;
+    for (auto &buffer : Buffers) {
+        if (buffer.Offset >= end || offset >= buffer.Offset + buffer.Size)
             continue;
-        bool sharedAlreadyAdvanced = false;
-        for (int j = 0; j < i; ++j) {
-            if (Buffers[j].Offset == buffer.Offset) {
-                sharedAlreadyAdvanced = true;
-                break;
-            }
-        }
-        if (sharedAlreadyAdvanced)
-            continue;
-        CKQWORD change = buffer.Change + 1;
-        if (!change)
-            change = 1;
-        for (int aliasIndex = 0; aliasIndex < Buffers.Size(); ++aliasIndex)
-            if (Buffers[aliasIndex].Offset == buffer.Offset)
-                Buffers[aliasIndex].Change = change;
+        if (!++buffer.Change)
+            buffer.Change = 1;
     }
     return true;
 }

@@ -1793,9 +1793,9 @@ bool CKFFNativeFragmentKey::operator==(const CKFFNativeFragmentKey &other) const
     return Program == other.Program && std::memcmp(Switches, other.Switches, sizeof(Switches)) == 0;
 }
 
-CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &program,
-                                                const CKFFConstantSet &constants, bool shaderSampling,
-                                                CKDWORD comparisons)
+static CKFFNativeFragmentKey BuildFragmentDrawKey(const CKFFFragmentProgram &program,
+                                                  const CKFFConstantSet &constants, bool shaderSampling,
+                                                  CKDWORD comparisons, CKDWORD stageCount)
 {
     CKFFNativeFragmentKey key;
     key.Program = program;
@@ -1809,7 +1809,7 @@ CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &progr
         switches |= CKFF_NATIVE_FRAGMENT_AFFINE;
     if (ConstantFloat(constants, CKRST_BLOCK_DRAW_PARAMS, CKFF_DRAW_PARAM_MATERIAL_POWER, 3) > 2.5f)
         switches |= CKFF_NATIVE_FRAGMENT_LINE;
-    for (CKDWORD stage = 0; stage < kStageCount; ++stage) {
+    for (CKDWORD stage = 0; stage < stageCount; ++stage) {
         const CKDWORD coord = CKFFStageParamIndex(stage, CKFF_STAGE_PARAM_COORD);
         const CKDWORD luminance = stage * BUMP_ENV_ROWS_PER_STAGE + BUMP_ENV_LUMINANCE;
         if (ConstantFloat(constants, CKRST_BLOCK_STAGE_PARAMS, coord, 2) > 0.5f)
@@ -1834,6 +1834,22 @@ CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &progr
         SetBlendPair(key.Switches, stage, (CKDWORD)FloatToInt(pair));
     }
     return key;
+}
+
+CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &program,
+                                                const CKFFConstantSet &constants, bool shaderSampling,
+                                                CKDWORD comparisons)
+{
+    return BuildFragmentDrawKey(program, constants, shaderSampling, comparisons, kStageCount);
+}
+
+CKFFNativeFragmentKey CKFFNativeFragmentActiveKey(const CKFFFragmentProgram &program,
+                                                  const CKFFConstantSet &constants, bool shaderSampling,
+                                                  CKDWORD comparisons)
+{
+    const CKDWORD last = program.Get(CKFF_FRAGMENT_PROGRAM_LAST_ACTIVE_TEXTURE_STAGE);
+    const CKDWORD count = last < kStageCount ? last + 1 : kStageCount;
+    return BuildFragmentDrawKey(program, constants, shaderSampling, comparisons, count);
 }
 
 void CKFFCanonicalizeNativeFragmentKey(CKFFNativeFragmentKey &key, CKFFSamplerLayout layout)

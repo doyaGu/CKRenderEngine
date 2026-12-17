@@ -293,6 +293,22 @@ private:
     CKDWORD m_DrawValidationCacheFormatFlags;
     CKDWORD m_DrawValidationCacheActiveTextureCount;
     uint64_t m_DrawValidationCacheApproximationMask;
+
+    // Material setup often resets the stages and immediately restores their
+    // previous values. Cache the derived fragment program by resolved state.
+    struct FragmentEntry {
+        CKFFFSStateDesc State;
+        CKDWORD TextureBoundMask;
+        CKFFShaderKeyFS Key;
+        CKFFSamplerLayoutPlan Layout;
+        CKFFFragmentProgram Program;
+    };
+
+    static constexpr unsigned FragmentEntryCount = 8;
+    FragmentEntry m_Fragments[FragmentEntryCount];
+    unsigned m_FragmentCount = 0;
+    unsigned m_NextFragment = 0;
+
     CKBOOL m_VertexBufferProgramCacheValid;
     CKDWORD m_VertexBufferProgramCacheDPFlags;
     CKDWORD m_VertexBufferProgramCacheFormatFlags;

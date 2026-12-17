@@ -456,6 +456,7 @@ private:
                               CKDWORD IBHandle, CKDWORD BaseVertex, CKDWORD VertexCount, CKDWORD StartIndex,
                               CKDWORD IndexCount, const CKWORD *Indices = NULL);
     CKBOOL SubmitPreparedDraw();
+    CKERROR RecordDraw(const CKDrawCommand *Desc, const CKFFDraw *Prepared);
     CKDWORD GetNativeVertexLayout(CKDWORD FormatFlags);
     void ClearNativeVertexLayouts();
     CKDWORD ResolveNativeFFProgram(const CKFFProgramContext &ProgramContext,

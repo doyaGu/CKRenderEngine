@@ -84,6 +84,12 @@ CKFFNativeFragmentKey CKFFNativeFragmentDrawKey(const CKFFFragmentProgram &progr
                                                 const CKFFConstantSet &constants, bool shaderSampling,
                                                 CKDWORD comparisons);
 
+// Runtime specialization never reads switches beyond the last combiner.
+// Keep the full draw key above for tools inspecting inactive stage state.
+CKFFNativeFragmentKey CKFFNativeFragmentActiveKey(const CKFFFragmentProgram &program,
+                                                  const CKFFConstantSet &constants, bool shaderSampling,
+                                                  CKDWORD comparisons);
+
 // Clears what the shader of a layout never reads from a key, so that keys
 // compiling to the same shader are equal: stages past the first disabled one,
 // operations and arguments that compute nothing, textures and switches no

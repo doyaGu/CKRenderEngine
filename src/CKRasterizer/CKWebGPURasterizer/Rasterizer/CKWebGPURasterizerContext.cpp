@@ -35,7 +35,8 @@ CKBOOL CKWebGPURasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, 
         !m_FFP.Init(m_Caps.Features, m_Caps.MaxTextureBindings,
                     CKRST_SHADER_TARGET_MANUAL_VOLUME_ANISO | CKRST_SHADER_TARGET_MANUAL_BORDER |
                         CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS |
-                        CKRST_SHADER_TARGET_MANUAL_COMPARE_BORDER) ||
+                        CKRST_SHADER_TARGET_MANUAL_COMPARE_BORDER |
+                        CKRST_SHADER_TARGET_OPTIONAL_NORMAL_MATRIX) ||
         !PrepareFrameTarget()) {
         BeginShutdown();
         return FALSE;

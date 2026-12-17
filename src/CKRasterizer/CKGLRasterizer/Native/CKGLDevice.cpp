@@ -165,7 +165,8 @@ bool CKGLRasterizerContext::InitDevice()
                       CKRST_DEVCAPS_VERTEX_ATTRIB_HALF | CKRST_DEVCAPS_STENCIL_WRITE_MASK;
 
     if (!m_FFP.Init(m_Caps.Features, m_Caps.MaxTextureBindings,
-                    CKRST_SHADER_TARGET_NDC_MINUS_ONE_TO_ONE | CKRST_SHADER_TARGET_ORIGIN_BOTTOM_LEFT))
+                    CKRST_SHADER_TARGET_NDC_MINUS_ONE_TO_ONE | CKRST_SHADER_TARGET_ORIGIN_BOTTOM_LEFT |
+                        CKRST_SHADER_TARGET_OPTIONAL_NORMAL_MATRIX))
         return false;
     // Complete every unused sampler in a general program. Binding zero
     // leaves the result driver dependent on several desktop implementations.

@@ -1921,7 +1921,16 @@ CKFFNativeFragmentKey DrawKey(const CKFFFragmentProgram &program, const Fragment
     constants.Set(CKRST_BLOCK_DRAW_PARAMS, fragment.Uniforms[ROW_DRAW_PARAMS], (ROW_BUMP_ENV - ROW_DRAW_PARAMS) * 16);
     constants.Set(CKRST_BLOCK_BUMP_ENV, fragment.Uniforms[ROW_BUMP_ENV], (ROW_STAGE_PARAMS - ROW_BUMP_ENV) * 16);
     constants.Set(CKRST_BLOCK_STAGE_PARAMS, fragment.Uniforms[ROW_STAGE_PARAMS], (ROW_PROGRAM - ROW_STAGE_PARAMS) * 16);
-    return CKFFNativeFragmentDrawKey(program, constants, shaderSampling, comparisons);
+    const auto full = CKFFNativeFragmentDrawKey(program, constants, shaderSampling, comparisons);
+    const auto active = CKFFNativeFragmentActiveKey(program, constants, shaderSampling, comparisons);
+    for (CKFFSamplerLayout layout : kLayouts) {
+        auto expected = full;
+        auto actual = active;
+        CKFFCanonicalizeNativeFragmentKey(expected, layout);
+        CKFFCanonicalizeNativeFragmentKey(actual, layout);
+        TestCheck(actual == expected, "active stages must select exactly the same specialized shader");
+    }
+    return full;
 }
 
 CKFFNativeFragmentKey Canonical(CKFFNativeFragmentKey key, CKFFSamplerLayout layout) {

@@ -2541,29 +2541,20 @@ CKBOOL RCK3dEntity::Render(CKRenderContext *Dev, CKDWORD Flags) {
     // Flush pending Sprite3D batches (only when needed).
     dev->FlushSprite3DBatchesIfNeeded();
 
-    // Check if extents are up to date (meaning we've already been verified visible)
-    if ((m_MoveableFlags & VX_MOVEABLE_EXTENTSUPTODATE) != 0) {
-        // Extents are valid - we know we're visible
-        if ((Flags & CK_RENDER_CLEARVIEWPORT) == 0) {
-            dev->SetWorldTransformationMatrix(m_WorldMatrix);
+    if (!(m_MoveableFlags & VX_MOVEABLE_EXTENTSUPTODATE) && !IsInViewFrustrum(Dev, Flags)) {
+        // IDA: In debug render mode, append a "Not drawn" line and periodically flip.
+        if ((dev->m_Flags & 1) != 0) {
+            dev->m_CurrentObjectDesc << m_Name;
+            if (IsToBeRenderedLast())
+                dev->m_CurrentObjectDesc << " (as transparent Object)";
+            dev->m_CurrentObjectDesc << " : " << "Not drawn";
+            dev->m_CurrentObjectDesc << profiler.Current() << " ms \n";
+            if ((int)--dev->m_FpsInterval <= 0)
+                dev->BackToFront(CK_RENDER_USECURRENTSETTINGS);
         }
-    } else {
-        // Need to check frustum visibility
-        if (!IsInViewFrustrum(Dev, Flags)) {
-            // IDA: In debug render mode, append a "Not drawn" line and periodically flip.
-            if ((dev->m_Flags & 1) != 0) {
-                dev->m_CurrentObjectDesc << m_Name;
-                if (IsToBeRenderedLast())
-                    dev->m_CurrentObjectDesc << " (as transparent Object)";
-                dev->m_CurrentObjectDesc << " : " << "Not drawn";
-                dev->m_CurrentObjectDesc << profiler.Current() << " ms \n";
-                if ((int)--dev->m_FpsInterval <= 0)
-                    dev->BackToFront(CK_RENDER_USECURRENTSETTINGS);
-            }
 
-            // Object is outside frustum - skip rendering but still return success
-            return TRUE;
-        }
+        // Object is outside frustum - skip rendering but still return success
+        return TRUE;
     }
 
     // A successful frustum test does not imply the current render context

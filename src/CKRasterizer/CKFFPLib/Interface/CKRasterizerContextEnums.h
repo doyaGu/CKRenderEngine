@@ -66,6 +66,8 @@ typedef uint32_t CK_SHADER_PROFILE;
 #define CKRST_SHADER_TARGET_MANUAL_BORDER 0x00000020u
 #define CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS 0x00000080u
 #define CKRST_SHADER_TARGET_MANUAL_COMPARE_BORDER 0x00000100u
+// The vertex shader uses transformed normals only for lighting and texgen.
+#define CKRST_SHADER_TARGET_OPTIONAL_NORMAL_MATRIX 0x00000200u
 
 // ---------------------------------------------------------------------------
 // Vertex Attributes

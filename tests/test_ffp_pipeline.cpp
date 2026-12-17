@@ -14,6 +14,80 @@
 #include <math.h>
 #include <string.h>
 
+namespace {
+
+void ReusedFragmentProgramsMatchColdPreparation()
+{
+    CKFixedFunctionPipeline warm;
+    TestCheck(warm.Init(0, CKFF_SAMPLER_SLOT_COUNT, 0), "initialize material cache");
+    warm.InitDefaultStates();
+    auto prepare = [](CKFixedFunctionPipeline &ffp, int material, bool lit) {
+        ffp.SetRenderState(VXRENDERSTATE_LIGHTING, lit);
+        ffp.SetRenderState(VXRENDERSTATE_ALPHATESTENABLE, TRUE);
+        ffp.SetRenderState(VXRENDERSTATE_ALPHAFUNC, 1 + material % 8);
+        ffp.SetTexture(0, material & 8 ? 7 : 0);
+        ffp.SetTextureStageState(0, CKRST_TSS_OP, CKRST_TOP_MODULATE);
+        ffp.SetTextureStageState(0, CKRST_TSS_ARG1, CKRST_TA_TEXTURE);
+        ffp.SetTextureStageState(0, CKRST_TSS_ARG2, CKRST_TA_DIFFUSE);
+        TestCheck(ffp.PrepareVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
+                      CKRST_DP_TRANSFORM | CKRST_DP_LIGHT, CKFF_VF_POSITION | CKFF_VF_NORMAL, 1),
+                  "prepare material after stage reset");
+    };
+    // Revisit recent and evicted entries with a different vertex lighting mode.
+    const int materials[] = {0, 8, 0, 8, 1, 2, 3, 4, 5, 6, 7, 9, 10, 0, 8, 9};
+    for (unsigned i = 0; i < sizeof(materials) / sizeof(materials[0]); ++i) {
+        CKFixedFunctionPipeline cold;
+        TestCheck(cold.Init(0, CKFF_SAMPLER_SLOT_COUNT, 0), "initialize cold material");
+        cold.InitDefaultStates();
+        warm.ResetTextureStages(0, CKFF_MAX_TEXTURE_STAGES);
+        prepare(warm, materials[i], (i & 2) != 0);
+        prepare(cold, materials[i], (i & 2) != 0);
+        const auto &a = *warm.GetDraw().ProgramContext;
+        const auto &b = *cold.GetDraw().ProgramContext;
+        TestCheck(a.ShaderKey == b.ShaderKey && a.FragmentProgram == b.FragmentProgram &&
+                      a.SamplerLayoutPlan.SampledStageMask == b.SamplerLayoutPlan.SampledStageMask &&
+                      a.SamplerLayoutPlan.Layout == b.SamplerLayoutPlan.Layout,
+                  "cached fragment selection matches cold preparation");
+        warm.FinishDraw(CK_OK, 0);
+        cold.FinishDraw(CK_OK, 0);
+    }
+}
+
+void NormalMatrixTracksShaderDependencies()
+{
+    CKFixedFunctionPipeline ffp;
+    TestCheck(ffp.Init(0, CKFF_SAMPLER_SLOT_COUNT, CKRST_SHADER_TARGET_OPTIONAL_NORMAL_MATRIX),
+              "initialize optional normal matrix target");
+    ffp.InitDefaultStates();
+    VxMatrix world = VxMatrix::Identity();
+    world[0][0] = 2.f;
+    ffp.SetTransform(VXMATRIX_WORLD, world);
+    ffp.SetTexture(0, 1);
+    auto check = [&](CKBOOL lit, CKDWORD generation, bool needsNormal) {
+        ffp.SetRenderState(VXRENDERSTATE_LIGHTING, lit);
+        ffp.SetTextureStageState(0, CKRST_TSS_TEXCOORDINDEX, CKFFPackTexcoordIndex(0, generation));
+        TestCheck(ffp.PrepareVertexBuffer(VX_TRIANGLELIST, 1, 0, 0, 3, 0, 0,
+                      CKRST_DP_TRANSFORM | CKRST_DP_LIGHT, CKFF_VF_POSITION | CKFF_VF_NORMAL, 1),
+                  "prepare draw with unchanged world matrix");
+        const auto &draw = ffp.GetDraw();
+        const auto &bytes = (*draw.Constants)[CKRST_BLOCK_MATRICES].Bytes;
+        VxMatrix normal;
+        TestCheck(bytes.Size() == 4 * sizeof(VxMatrix), "matrix block size stays fixed");
+        memcpy(&normal, bytes.Begin() + 3 * sizeof(VxMatrix), sizeof(normal));
+        TestCheck(normal[0][0] == (needsNormal ? 0.5f : 1.f), "lighting or texgen selects the inverse transpose");
+        TestCheck(ffp.FinishDraw(CK_OK, 0), "finish normal matrix draw");
+    };
+    check(FALSE, CKFF_TEXGEN_NONE, false);
+    check(TRUE, CKFF_TEXGEN_NONE, true);
+    check(FALSE, CKFF_TEXGEN_CAMERASPACEPOSITION, false);
+    check(FALSE, CKFF_TEXGEN_CAMERASPACENORMAL, true);
+    check(FALSE, CKFF_TEXGEN_NONE, false);
+    check(FALSE, CKFF_TEXGEN_CAMERASPACEREFLECTION, true);
+    check(FALSE, CKFF_TEXGEN_SPHEREMAP, true);
+}
+
+} // namespace
+
 #define CKFixedFunctionPipeline CKFFTestPipeline
 
 namespace {
@@ -4836,6 +4910,8 @@ int main() {
     tests.Run("Program family is shared across state bindings",
               &ProgramFamilyIsSharedAcrossStateBindings);
     tests.Run("Normal matrix follows the linear transform", &NormalMatrixFollowsLinearTransform);
+    tests.Run("Normal matrix tracks shader dependencies", &NormalMatrixTracksShaderDependencies);
+    tests.Run("Material changes and eviction preserve fragment selection", &ReusedFragmentProgramsMatchColdPreparation);
     tests.Run("Prepared caches invalidate every uniform and program dependency",
               &PreparedCachesInvalidateEveryUniformAndProgramDependency);
     tests.Run("Program family has four vertex variants",

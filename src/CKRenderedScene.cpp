@@ -736,7 +736,9 @@ void CKRenderedScene::PrepareCameras(CK_RENDER_FLAGS flags) {
         RCK3dEntity *rootEntity = (RCK3dEntity *) m_RootEntity;
 
         memcpy(&rootEntity->m_WorldMatrix, &cam->m_WorldMatrix, sizeof(rootEntity->m_WorldMatrix));
-        ((RCK3dEntity *) m_RootEntity)->WorldMatrixChanged(TRUE, FALSE);
+        // Keeping children in place needs the new inverse. With no children,
+        // leave it lazy until Draw selects the final view (including a master plane).
+        rootEntity->WorldMatrixChanged(rootEntity->m_Children.Size() != 0, FALSE);
 
         if (!cam->IsUpToDate()) {
             rc->m_Perspective = (cam->GetProjectionType() == CK_PERSPECTIVEPROJECTION);

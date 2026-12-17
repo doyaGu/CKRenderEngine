@@ -1488,7 +1488,10 @@ void CKTransientGeometry::InterleaveVertices(void *dst, CKDWORD stride, CKDWORD 
         CKBYTE *out = (CKBYTE *)dst;
         if (texcoordComponentCount == 2) {
             for (CKDWORD i = 0; i < vertexCount; ++i) {
-                memcpy(out, positions, positionBytes);
+                if (positionT)
+                    memcpy(out, positions, 16);
+                else
+                    memcpy(out, positions, 12);
                 if (positionNormal)
                     memcpy(out + normalOffset, normals, 12);
                 memcpy(out + texcoordOffset, texcoords, 8);

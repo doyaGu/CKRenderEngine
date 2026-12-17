@@ -690,10 +690,31 @@ CKFFProgramPrepareStatus CKFixedFunctionPipeline::PrepareProgram(
                                               texcoordComponentCounts, pointSprite);
     }
 
-    const CKFFShaderKey shaderKey = CKFFBuildShaderKeyFromPreparedState(&preparation->PreparedState);
-    const CKFFSamplerLayoutPlan samplerLayoutPlan = CKFFBuildSamplerLayoutPlan(shaderKey.FS);
-    CKFFInitProgramContext(&preparation->ProgramContext, shaderKey,
-                           CKFFBuildFragmentProgram(shaderKey.FS, samplerLayoutPlan), samplerLayoutPlan);
+    const auto &state = preparation->PreparedState;
+    auto &context = preparation->ProgramContext;
+    context.ShaderKey.VS = CKFFShaderKeyVS(state.StateDesc.VS);
+    unsigned index = 0;
+    for (; index < m_FragmentCount; ++index) {
+        const auto &entry = m_Fragments[index];
+        if (entry.TextureBoundMask == state.TextureBoundMask && entry.State == state.StateDesc.FS)
+            break;
+    }
+    if (index == m_FragmentCount) {
+        index = m_NextFragment;
+        m_NextFragment = (m_NextFragment + 1) % FragmentEntryCount;
+        if (m_FragmentCount < FragmentEntryCount)
+            ++m_FragmentCount;
+        auto &entry = m_Fragments[index];
+        entry.State = state.StateDesc.FS;
+        entry.TextureBoundMask = state.TextureBoundMask;
+        entry.Key = CKFFBuildShaderKeyFS(entry.State, entry.TextureBoundMask);
+        entry.Layout = CKFFBuildSamplerLayoutPlan(entry.Key);
+        entry.Program = CKFFBuildFragmentProgram(entry.Key, entry.Layout);
+    }
+    const auto &entry = m_Fragments[index];
+    context.ShaderKey.FS = entry.Key;
+    context.SamplerLayoutPlan = entry.Layout;
+    context.FragmentProgram = entry.Program;
     return CKFF_PROGRAM_PREPARE_OK;
 }
 
@@ -824,37 +845,42 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(VXPRIMITIVETYPE type, CKWORD *i
             wrapsTexcoords = TRUE;
     }
     CKFFPointSpriteParams pointParams;
-    pointParams.Size = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSIZE, 1.0f);
-    pointParams.MinSize = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSIZE_MIN, 1.0f);
-    pointParams.MaxSize = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSIZE_MAX, 64.0f);
-    pointParams.ScaleEnable = m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSCALEENABLE);
-    pointParams.ScaleA = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSCALE_A, 1.0f);
-    pointParams.ScaleB = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSCALE_B, 0.0f);
-    pointParams.ScaleC = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSCALE_C, 0.0f);
-    pointParams.World = m_State.World;
-    pointParams.View = m_State.View;
-    pointParams.Projection = m_State.Projection;
-    pointParams.BlendMode = CKFF_VERTEX_BLEND_DISABLED;
-    pointParams.BlendCount = 0;
-    pointParams.IndexedBlend = FALSE;
-    if ((formatFlags & CKFF_VF_POSITIONT) == 0) {
-        const CKFFVertexBlendState blend = CKFFResolveVertexBlendState(
-            m_State.DrawState.GetRenderState(VXRENDERSTATE_VERTEXBLEND),
-            m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0, formatFlags);
-        pointParams.BlendMode = blend.Mode;
-        pointParams.BlendCount = blend.Count;
-        pointParams.IndexedBlend = blend.Indexed;
-    }
-    pointParams.TweenFactor = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_TWEENFACTOR, 0.0f);
-    for (int i = 0; i < 4; ++i) {
-        pointParams.BlendMatrices[i] = m_State.VertexBlendMatrixSet[i]
-                                           ? m_State.VertexBlendMatrices[i]
-                                           : (i == 0 ? m_State.World : VxMatrix::Identity());
-    }
-    pointParams.ViewportWidth = m_State.Viewport[0] != 0.0f ? fabsf(2.0f / m_State.Viewport[0]) : 1.0f;
-    pointParams.ViewportHeight = m_State.Viewport[1] != 0.0f ? fabsf(2.0f / m_State.Viewport[1]) : 1.0f;
     const CKBOOL patternedLines = CKFFUsesPatternedLines(type, m_State.DrawState) ? TRUE : FALSE;
     const CKBOOL antialiasedLines = CKFFUsesEdgeAntialiasedLines(type, m_State.DrawState) ? TRUE : FALSE;
+    if (type == VX_POINTLIST || pointFill || patternedLines || antialiasedLines) {
+        pointParams.Size = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSIZE, 1.0f);
+        pointParams.MinSize =
+            CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSIZE_MIN, 1.0f);
+        pointParams.MaxSize =
+            CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSIZE_MAX, 64.0f);
+        pointParams.ScaleEnable = m_State.DrawState.GetRenderState(VXRENDERSTATE_POINTSCALEENABLE);
+        pointParams.ScaleA = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSCALE_A, 1.0f);
+        pointParams.ScaleB = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSCALE_B, 0.0f);
+        pointParams.ScaleC = CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_POINTSCALE_C, 0.0f);
+        pointParams.World = m_State.World;
+        pointParams.View = m_State.View;
+        pointParams.Projection = m_State.Projection;
+        pointParams.BlendMode = CKFF_VERTEX_BLEND_DISABLED;
+        pointParams.BlendCount = 0;
+        pointParams.IndexedBlend = FALSE;
+        if ((formatFlags & CKFF_VF_POSITIONT) == 0) {
+            const CKFFVertexBlendState blend = CKFFResolveVertexBlendState(
+                m_State.DrawState.GetRenderState(VXRENDERSTATE_VERTEXBLEND),
+                m_State.DrawState.GetRenderState(VXRENDERSTATE_INDEXVBLENDENABLE) != 0, formatFlags);
+            pointParams.BlendMode = blend.Mode;
+            pointParams.BlendCount = blend.Count;
+            pointParams.IndexedBlend = blend.Indexed;
+        }
+        pointParams.TweenFactor =
+            CKFFReadFloatRenderState(m_State.DrawState, VXRENDERSTATE_TWEENFACTOR, 0.0f);
+        for (int i = 0; i < 4; ++i) {
+            pointParams.BlendMatrices[i] = m_State.VertexBlendMatrixSet[i]
+                                               ? m_State.VertexBlendMatrices[i]
+                                               : (i == 0 ? m_State.World : VxMatrix::Identity());
+        }
+        pointParams.ViewportWidth = m_State.Viewport[0] != 0.0f ? fabsf(2.0f / m_State.Viewport[0]) : 1.0f;
+        pointParams.ViewportHeight = m_State.Viewport[1] != 0.0f ? fabsf(2.0f / m_State.Viewport[1]) : 1.0f;
+    }
     CKFFLinePatternParams lineParams = {};
     if (patternedLines || antialiasedLines) {
         lineParams.World = m_State.World;
@@ -985,9 +1011,10 @@ CKBOOL CKFixedFunctionPipeline::PreparePrimitive(VXPRIMITIVETYPE type, CKWORD *i
     CKBOOL prepared = FALSE;
     {
         CKFF_SCOPE_TIME(m_Probes, PrepareUs);
-        prepared = m_TransientGeometry.Prepare(type, indices, indexCount, data, wrapModes[0], pointSprites,
-                                               &pointParams, m_State.TexcoordComponentCounts, wrapModes,
-                                               pointFillExpansion);
+        prepared =
+            m_TransientGeometry.Prepare(type, indices, indexCount, data, wrapModes[0], pointSprites,
+                                        type == VX_POINTLIST ? &pointParams : NULL,
+                                        m_State.TexcoordComponentCounts, wrapModes, pointFillExpansion);
     }
     if (!prepared) {
 #if CKRE_ENABLE_FFP_DIAGNOSTICS
@@ -1382,7 +1409,7 @@ CKBOOL CKFixedFunctionPipeline::PrepareVertexBufferImmediate(const CKFFProgramPr
         memcpy(m_ImmediateIndices.Begin(), indices, (size_t)indexCount * sizeof(CKWORD));
         CKFF_PROBE(m_Probes, OnTransientGeometry(0, indexCount * (CKDWORD)sizeof(CKWORD)));
     } else {
-        m_ImmediateIndices.Clear();
+        m_ImmediateIndices.Resize(0);
     }
 
     CKFFDrawSubmission submission = {};

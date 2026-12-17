@@ -79,7 +79,8 @@ CKBOOL CKSdlGpuRasterizerContext::Create(WIN_HANDLE Window, int PosX, int PosY, 
     }
     if (!m_FFP.Init(backendCaps.Features, backendCaps.MaxTextureBindings,
                     m_ShaderCache.GetTargetFlags() | CKRST_SHADER_TARGET_MANUAL_VOLUME_ANISO |
-                        CKRST_SHADER_TARGET_MANUAL_BORDER | CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS)) {
+                        CKRST_SHADER_TARGET_MANUAL_BORDER | CKRST_SHADER_TARGET_MANUAL_COMPARE_BIAS |
+                        CKRST_SHADER_TARGET_OPTIONAL_NORMAL_MATRIX)) {
         ClearNativeVertexLayouts();
         ClearNativeFFPrograms();
         Shutdown();

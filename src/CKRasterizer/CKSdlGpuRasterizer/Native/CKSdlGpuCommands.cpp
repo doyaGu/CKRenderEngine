@@ -397,6 +397,11 @@ CKBOOL CKSdlGpuRasterizerContext::AllocTransientIndices(CKDWORD count, CKBOOL in
 
 CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
 {
+    return RecordDraw(desc, nullptr);
+}
+
+CKERROR CKSdlGpuRasterizerContext::RecordDraw(const CKDrawCommand *desc, const CKFFDraw *prepared)
+{
     CKRE_PROFILE_SCOPE("CKRE.SDL.RecordDraw");
     if (!Ready() || !PassOpen)
         return CKERR_INVALIDOPERATION;
@@ -450,9 +455,18 @@ CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
     if (procedural ? (desc->IndexCount || desc->StartVertex) : !draw.Layout)
         return CKERR_INVALIDPARAMETER;
     CKSdlGpuByteRange vertices, vertices1, indices;
-    if (!procedural && !CKSdlGpuValidateVertexGeometry(
-                           draw.Layout, draw.VB, desc->Layout, desc->TransientVertices, desc->StartVertex,
-                           desc->VertexCount, TransientVertexInfo, TransientVertices, vertices))
+    // FFP owns these ranges until the next preparation. Snapshot them straight
+    // into the batch, without an intermediate writable transient allocation.
+    if (prepared && prepared->Vertices) {
+        const uint64_t size = uint64_t(prepared->VertexCount) * prepared->VertexStride;
+        if (!draw.Layout || draw.VB || prepared->VertexStride != draw.Layout->Stride ||
+            size > 64u * 1024u * 1024u || desc->StartVertex || desc->VertexCount != prepared->VertexCount)
+            return CKERR_INVALIDPARAMETER;
+        vertices = {prepared->Vertices, size_t(size)};
+    } else if (!procedural &&
+               !CKSdlGpuValidateVertexGeometry(draw.Layout, draw.VB, desc->Layout, desc->TransientVertices,
+                                               desc->StartVertex, desc->VertexCount, TransientVertexInfo,
+                                               TransientVertices, vertices))
         return CKERR_INVALIDPARAMETER;
     if (!procedural && draw.Layout1 &&
         !CKSdlGpuValidateVertexGeometry(draw.Layout1, draw.VB1, desc->Stream1Layout, desc->Stream1Transient,
@@ -466,6 +480,12 @@ CKERROR CKSdlGpuRasterizerContext::Draw(const CKDrawCommand *desc)
             draw.Index32 = draw.IB->Desc.Index32 != FALSE;
             bytes = draw.IB->IndexData.Begin();
             available = unsigned(draw.IB->IndexData.Size()) / (draw.Index32 ? 4 : 2);
+        } else if (prepared && prepared->Indices) {
+            if (prepared->IndexCount > 16u * 1024u * 1024u)
+                return CKERR_INVALIDPARAMETER;
+            bytes = prepared->Indices;
+            available = prepared->IndexCount;
+            draw.Index32 = prepared->Index32 != FALSE;
         } else if (desc->TransientIndices && desc->TransientIndices->Token) {
             const auto &transient = *desc->TransientIndices;
             const auto allocation = std::lower_bound(TransientIndexInfo.Begin(), TransientIndexInfo.End(),

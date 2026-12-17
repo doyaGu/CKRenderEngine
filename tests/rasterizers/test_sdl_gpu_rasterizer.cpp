@@ -184,6 +184,8 @@ int main()
         // producer's revision. It must participate in snapshot identity.
         layout.Data[40] = 3;
         check(layout.MarkDataChanged(40, 1), "sampler metadata mutation advances the shared buffer version");
+        check(layout.Buffers[0].Change == 1 && layout.Buffers[1].Change == 1 &&
+              layout.Buffers[2].Change == 1, "a shared write advances each alias exactly once");
         batch.Snapshot(layout, cursor, third);
         check(batch.Data.Size() == 96 && third[0] == second[0] && third[1] != second[1] &&
               batch.Data[second[1] + 24] == 1 && batch.Data[third[1] + 24] == 3,

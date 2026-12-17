@@ -1551,13 +1551,28 @@ CKBOOL CKRenderContextStateGuard::Restore() {
     if (m_TransformValid[2] && !rst->SetTransformMatrix(VXMATRIX_PROJECTION, m_Projection))
         restored = FALSE;
     const CKDWORD *values = m_StateView ? m_StateView->RenderStateValues() : nullptr;
-    for (CKDWORD state = 0; state < (CKDWORD)VXRENDERSTATE_MAXSTATE; ++state) {
-        CKDWORD current = 0;
-        const auto type = (VXRENDERSTATETYPE)state;
-        const bool changed = values ? values[state] != m_RenderStates[state] :
-            m_RenderStateValid[state] && (!rst->GetRenderState(type, &current) || current != m_RenderStates[state]);
-        if (changed && !rst->SetRenderState(type, m_RenderStates[state]))
-            restored = FALSE;
+    if (values) {
+        // Most of the legacy state table is unchanged. Compare a block at a
+        // time, still applying changes in order against the live state view.
+        constexpr CKDWORD blockSize = 16;
+        for (CKDWORD first = 0; first < VXRENDERSTATE_MAXSTATE; first += blockSize) {
+            const CKDWORD end = XMin(first + blockSize, (CKDWORD)VXRENDERSTATE_MAXSTATE);
+            if (!memcmp(values + first, m_RenderStates + first, (end - first) * sizeof(CKDWORD)))
+                continue;
+            for (CKDWORD state = first; state < end; ++state) {
+                if (values[state] != m_RenderStates[state] &&
+                    !rst->SetRenderState((VXRENDERSTATETYPE)state, m_RenderStates[state]))
+                    restored = FALSE;
+            }
+        }
+    } else {
+        for (CKDWORD state = 0; state < VXRENDERSTATE_MAXSTATE; ++state) {
+            CKDWORD current = 0;
+            const auto type = (VXRENDERSTATETYPE)state;
+            if (m_RenderStateValid[state] && (!rst->GetRenderState(type, &current) || current != m_RenderStates[state]) &&
+                !rst->SetRenderState(type, m_RenderStates[state]))
+                restored = FALSE;
+        }
     }
     if (!RestoreTextureStages(0, CKRST_MAX_TEXTURE_STAGES))
         restored = FALSE;

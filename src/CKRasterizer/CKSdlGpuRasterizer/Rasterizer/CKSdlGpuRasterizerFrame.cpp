@@ -623,6 +623,13 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
     nativeDraw.DitherEnable = programContext.ShaderKey.FS.DitherEnable ? TRUE : FALSE;
     nativeDraw.ColorTargetFormat = programContext.ShaderKey.FS.ColorTargetFormat;
 
+    if (draw.Indices)
+        nativeDraw.StartIndex = 0;
+    if (!(draw.VertexFormat & CKFF_VF_LINEPATTERN)) {
+        const CKERROR error = RecordDraw(&nativeDraw, &draw);
+        return m_FFP.FinishDraw(error, GetDrawApproximationMask());
+    }
+
     CKTransientVertexData vertices;
     CKTransientIndexData indices;
     CKTransientIndexData edgeQuadIndices;
@@ -653,45 +660,41 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
     }
 
     CKERROR error = CK_OK;
-    if ((draw.VertexFormat & CKFF_VF_LINEPATTERN) != 0) {
-        for (CKDWORD i = 0; draw.LinePatternSpans && i < draw.LinePatternSpanCount; ++i) {
-            const CKFFLinePatternSpan &span = draw.LinePatternSpans[i];
-            CKDrawCommand patternedDraw = nativeDraw;
-            if (patternedEdge) {
-                // Snapshot only this line's four expanded vertices. Local
-                // quad indices avoid recopying the complete expanded batch
-                // for every enabled pattern run.
-                patternedDraw.StartVertex = span.FirstVertex;
-                patternedDraw.VertexCount = 4;
-                patternedDraw.IndexBuffer = 0;
-                patternedDraw.TransientIndices = &edgeQuadIndices;
-                patternedDraw.StartIndex = 0;
-                patternedDraw.IndexCount = 6;
-            } else {
-                patternedDraw.StartVertex = span.FirstVertex;
-                patternedDraw.VertexCount = 2;
-                patternedDraw.IndexBuffer = 0;
-                patternedDraw.TransientIndices = NULL;
-                patternedDraw.StartIndex = 0;
-                patternedDraw.IndexCount = 0;
-            }
-            CKRECT scissor = span.Scissor;
-            if (draw.Pipeline.ScissorEnabled) {
-                scissor.left = (std::max)(scissor.left, draw.Pipeline.Scissor.left);
-                scissor.top = (std::max)(scissor.top, draw.Pipeline.Scissor.top);
-                scissor.right = (std::min)(scissor.right, draw.Pipeline.Scissor.right);
-                scissor.bottom = (std::min)(scissor.bottom, draw.Pipeline.Scissor.bottom);
-            }
-            if (scissor.left >= scissor.right || scissor.top >= scissor.bottom)
-                continue;
-            patternedDraw.Pipeline.ScissorEnabled = TRUE;
-            patternedDraw.Pipeline.Scissor = scissor;
-            error = Draw(&patternedDraw);
-            if (error != CK_OK)
-                break;
+    for (CKDWORD i = 0; draw.LinePatternSpans && i < draw.LinePatternSpanCount; ++i) {
+        const CKFFLinePatternSpan &span = draw.LinePatternSpans[i];
+        CKDrawCommand patternedDraw = nativeDraw;
+        if (patternedEdge) {
+            // Snapshot only this line's four expanded vertices. Local
+            // quad indices avoid recopying the complete expanded batch
+            // for every enabled pattern run.
+            patternedDraw.StartVertex = span.FirstVertex;
+            patternedDraw.VertexCount = 4;
+            patternedDraw.IndexBuffer = 0;
+            patternedDraw.TransientIndices = &edgeQuadIndices;
+            patternedDraw.StartIndex = 0;
+            patternedDraw.IndexCount = 6;
+        } else {
+            patternedDraw.StartVertex = span.FirstVertex;
+            patternedDraw.VertexCount = 2;
+            patternedDraw.IndexBuffer = 0;
+            patternedDraw.TransientIndices = NULL;
+            patternedDraw.StartIndex = 0;
+            patternedDraw.IndexCount = 0;
         }
-    } else {
-        error = Draw(&nativeDraw);
+        CKRECT scissor = span.Scissor;
+        if (draw.Pipeline.ScissorEnabled) {
+            scissor.left = (std::max)(scissor.left, draw.Pipeline.Scissor.left);
+            scissor.top = (std::max)(scissor.top, draw.Pipeline.Scissor.top);
+            scissor.right = (std::min)(scissor.right, draw.Pipeline.Scissor.right);
+            scissor.bottom = (std::min)(scissor.bottom, draw.Pipeline.Scissor.bottom);
+        }
+        if (scissor.left >= scissor.right || scissor.top >= scissor.bottom)
+            continue;
+        patternedDraw.Pipeline.ScissorEnabled = TRUE;
+        patternedDraw.Pipeline.Scissor = scissor;
+        error = Draw(&patternedDraw);
+        if (error != CK_OK)
+            break;
     }
     return m_FFP.FinishDraw(error, GetDrawApproximationMask());
 }
@@ -799,8 +802,7 @@ CKBOOL CKSdlGpuRasterizerContext::DrawPrimitiveVB(VXPRIMITIVETYPE Type, CKDWORD 
     } else {
         if (!ValidatePrimitive(Type, IndexCount))
             return FALSE;
-        // The caller owns these indices only for this call. The fixed-function
-        // path copies them into the backend's existing transient index storage.
+        // The batch snapshots these caller-owned indices before the call returns.
         if (!SubmitVertexBuffer(Type, VB, *vb, 0, StartVertex, VertexCount, 0, (CKDWORD)IndexCount,
                                 Indices))
             return FALSE;

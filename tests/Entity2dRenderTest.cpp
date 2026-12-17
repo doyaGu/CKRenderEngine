@@ -120,6 +120,7 @@ TEST(RenderStateGuardTest, BulkQueriesObserveLegacyBlendSideEffects) {
     spy.States[VXRENDERSTATE_ZWRITEENABLE] = TRUE;
     CKRenderContextStateGuard guard(&spy);
     spy.States[VXRENDERSTATE_ZWRITEENABLE] = FALSE;
+    spy.States[15] = spy.States[16] = spy.States[VXRENDERSTATE_MAXSTATE - 1] = 42;
     spy.StageStates[1][CKRST_TSS_TEXTUREMAPBLEND] = 2;
     ASSERT_TRUE(guard.RestoreTextureStages(1, 1));
     EXPECT_EQ(CKRST_TOP_MODULATE, spy.StageStates[1][CKRST_TSS_OP]);
@@ -128,6 +129,9 @@ TEST(RenderStateGuardTest, BulkQueriesObserveLegacyBlendSideEffects) {
     spy.StageStates[1][CKRST_TSS_OP] = CKRST_TOP_ADD;
     ASSERT_TRUE(guard.Restore());
     EXPECT_TRUE(spy.States[VXRENDERSTATE_ZWRITEENABLE]);
+    EXPECT_EQ(0u, spy.States[15]);
+    EXPECT_EQ(0u, spy.States[16]);
+    EXPECT_EQ(0u, spy.States[VXRENDERSTATE_MAXSTATE - 1]);
     EXPECT_EQ(CKRST_TOP_MODULATE, spy.StageStates[1][CKRST_TSS_OP]);
 }
 

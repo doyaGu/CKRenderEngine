@@ -20,14 +20,29 @@ static CKDWORD CKFFShaderKeyVertexBlendMode(const CKFFShaderKeyVS &vs)
     return (CKDWORD)((vs.Bits >> 35) & 3u);
 }
 
-static CKDWORD CKFFObjectUniformProgramKey(const CKFFShaderKeyVS &vs)
-{
-    return (vs.GetHasPositionT() ? 1u : 0u) | (CKFFShaderKeyVertexBlendMode(vs) << 1);
-}
-
 static CKBOOL CKFFShaderKeyLightingEnabled(const CKFFShaderKeyVS &vs)
 {
     return (vs.Bits & (1ull << 13)) != 0 ? TRUE : FALSE;
+}
+
+static bool CKFFNeedsNormalMatrix(const CKFFShaderKeyVS &vs, CKDWORD targetFlags)
+{
+    if (!(targetFlags & CKRST_SHADER_TARGET_OPTIONAL_NORMAL_MATRIX) || CKFFShaderKeyLightingEnabled(vs))
+        return true;
+    for (CKBYTE texgen : vs.TexGen) {
+        const CKDWORD mode = texgen & 7u;
+        if (mode != CKFF_TEXGEN_NONE && mode != CKFF_TEXGEN_CAMERASPACEPOSITION)
+            return true;
+    }
+    return false;
+}
+
+static CKDWORD CKFFObjectUniformProgramKey(const CKFFShaderKeyVS &vs, CKDWORD targetFlags)
+{
+    if (vs.GetHasPositionT())
+        return 1u;
+    // Lighting and texgen can change without changing the transform revision.
+    return (CKFFShaderKeyVertexBlendMode(vs) << 1) | (CKFFNeedsNormalMatrix(vs, targetFlags) ? 8u : 0u);
 }
 
 static CKDWORD CKFFCurrentTextureMatrixUploadCount(
@@ -173,7 +188,10 @@ void CKFFUniformEmitter::EmitObjectMatrixUniforms(const CKFFUniformEmissionConte
         Vx3DMultiplyMatrix4(matrices[0], m_State.ObjectViewProjection(), m_State.World);
         Vx3DMultiplyMatrix4(matrices[2], m_State.View, m_State.World);
     }
-    matrices[3] = NormalMatrix(matrices[2]);
+    if (CKFFNeedsNormalMatrix(context->ProgramContext->ShaderKey.VS, m_ShaderTargetFlags))
+        matrices[3] = NormalMatrix(matrices[2]);
+    else
+        matrices[3].SetIdentity();
     if (vertexBlend) {
         VxMatrix identity;
         identity.SetIdentity();
@@ -338,7 +356,8 @@ CKBOOL CKFFUniformEmitter::UploadUniforms(CKFFConstantSet *constants,
 {
     if (!constants || !programContext)
         return FALSE;
-    const CKDWORD objectProgramKey = CKFFObjectUniformProgramKey(programContext->ShaderKey.VS);
+    const CKDWORD objectProgramKey =
+        CKFFObjectUniformProgramKey(programContext->ShaderKey.VS, m_ShaderTargetFlags);
     if (!m_ObjectUniformCacheValid || m_LastObjectConstantsIdentity != constants->Identity() ||
         m_LastObjectUniformRevision != objectUniformRevision ||
         m_LastObjectProgramKey != objectProgramKey) {
