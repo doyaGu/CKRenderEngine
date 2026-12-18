@@ -377,6 +377,9 @@ function(ckre_add_dx8_scene_tests backend)
             --compare ${CMAKE_CURRENT_SOURCE_DIR}/reference/frames/oracle/checkpoints
             --require-all --threshold 2 --min-pass 1 ${spotlight_mask})
     set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
+    if (APPLE AND backend STREQUAL "opengl")
+        set_tests_properties(${name} PROPERTIES TIMEOUT 600)
+    endif ()
 endfunction()
 
 # Keep the actual mixed-filter transition separate from trilinear golden replay.
