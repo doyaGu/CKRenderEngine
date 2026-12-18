@@ -93,6 +93,10 @@ def main():
                         cube_pairs["on"] = "llvmpipe-on.txt"
                     elif driver == "direct3d12" and "gpu=Microsoft Basic Render Driver" in text:
                         cube_pairs.update(fragment="warp-fragment.txt", on="warp-on.txt")
+                if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "640x480"
+                        and checkpoints in ("1,5,30,60,90,120", "149,202,383,420")
+                        and driver == "vulkan" and "gpu=llvmpipe (" in text):
+                    cube_pairs["on"] = "llvmpipe-on-640.txt"
                 # Reviewed software masks only describe the original capture.
                 if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "640x480"
                         and checkpoints == "1,5,30,60,90,120"):

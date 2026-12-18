@@ -147,12 +147,14 @@ check the six filter checkpoints, including nearest minification with
 linear magnification at frame 30. The 420-frame runs check the viewport
 edges (149, 202, 383 at 640×480 and 228, 355 at 1920×1080) and grazing
 reflections (400, 405, 413, 416 at 1920×1080 and 420 at both sizes).
-At 1920x1080, [software captures](https://github.com/doyaGu/NeMo2/actions/runs/50174797815)
+The [software captures](https://github.com/doyaGu/NeMo2/actions/runs/50174797815)
 show differences at point texel, face and filter transitions. The internal
 comparison uses [exact color pairs](pairs) for WARP fragment and full JIT
-and for llvmpipe full JIT. Each row records the capture label, x, y,
+at 1920x1080 and for llvmpipe full JIT at both sizes. The latter matched
+across [x64](https://github.com/doyaGu/NeMo2/actions/runs/50243157793)
+and [ARM64](https://github.com/doyaGu/NeMo2/actions/runs/50243171301). Each row records the capture label, x, y,
 interpreter RGBA and JIT RGBA in hexadecimal. Unsuffixed images are the
-final captures. A row matches only when both colors match exactly. The
+final captures and use the last frame number. A row matches only when both colors match exactly. The
 tool reports the number of matches. All other pixels must still pass the
 2/255 threshold, including at these coordinates if either color changes.
 External comparisons and hardware drivers never use these files.

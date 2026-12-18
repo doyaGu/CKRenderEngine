@@ -1,0 +1,3 @@
+cube_mip_dynamic.frame-120 484 254 780000ff 880000ff
+cube_mip_dynamic.frame-149 71 203 00a000ff 008700ff
+cube_mip_dynamic.frame-420 584 280 f00000ff fe0000ff

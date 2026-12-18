@@ -495,7 +495,8 @@ void CompareSceneImage(const Args &args, const SceneDef &scene, CompareSummary &
         return;
     }
     if (!args.PixelPairs.IsEmpty() && captured.Width == reference.Width && captured.Height == reference.Height &&
-        !ApplyPixelPairs(args, label, captured, reference)) {
+        !ApplyPixelPairs(args, suffix.IsEmpty() ? label + ".frame-" + XNumberText(args.Capture.Frames) : label,
+                         captured, reference)) {
         printf("[%s] invalid pixel pairs file %s FAIL\n", label.CStr(), args.PixelPairs.CStr());
         ++summary.Failed;
         ++summary.ImageErrors;
