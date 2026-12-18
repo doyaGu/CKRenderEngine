@@ -87,23 +87,19 @@ def main():
                     text, code = run.stdout, run.returncode
                 except subprocess.TimeoutExpired as error:
                     text, code = str(error), -1
-                if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "1920x1080"
-                        and checkpoints in ("1,5,30,60,90,120", "228,355,400,405,413,416,420")):
-                    if driver == "vulkan" and "gpu=llvmpipe (" in text:
-                        cube_pairs["on"] = "llvmpipe-on.txt"
-                    elif driver == "direct3d12" and "gpu=Microsoft Basic Render Driver" in text:
-                        cube_pairs.update(fragment="warp-fragment.txt", on="warp-on.txt")
-                if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "640x480"
-                        and checkpoints in ("1,5,30,60,90,120", "149,202,383,420")
-                        and driver == "vulkan" and "gpu=llvmpipe (" in text):
-                    cube_pairs["on"] = "llvmpipe-on-640.txt"
-                # Reviewed software masks only describe the original capture.
-                if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "640x480"
-                        and checkpoints == "1,5,30,60,90,120"):
-                    if driver == "vulkan" and "gpu=llvmpipe (" in text:
-                        cube_edge_masks["on"] = "llvmpipe-vertex-jit"
-                    elif driver == "direct3d12" and "gpu=Microsoft Basic Render Driver" in text:
-                        cube_edge_masks.update(fragment="warp-vertex-jit", on="warp-vertex-jit")
+                if mode == "off" and scene == "cube_mip_dynamic" and reference is None:
+                    original = "1,5,30,60,90,120"
+                    late = {"640x480": "149,202,383,420", "1920x1080": "228,355,400,405,413,416,420"}
+                    if args.size in late and checkpoints in (original, late[args.size]):
+                        suffix = "-640" if args.size == "640x480" else ""
+                        if driver == "vulkan" and "gpu=llvmpipe (" in text:
+                            cube_pairs["on"] = f"llvmpipe-on{suffix}.txt"
+                        elif driver == "direct3d12" and "gpu=Microsoft Basic Render Driver" in text:
+                            for variant in ("fragment", "on"):
+                                cube_pairs[variant] = f"warp-{variant}{suffix}.txt"
+                        if args.size == "640x480" and checkpoints == original:
+                            for variant, filename in cube_pairs.items():
+                                cube_edge_masks[variant] = filename.split("-")[0] + "-vertex-jit"
                 (folder / (scene + ".log")).write_text(text, encoding="utf-8")
                 rows = re.findall(r"FFJIT_STATS ([^\r\n]+)", text)
                 stats = dict((name, int(value)) for name, value in re.findall(r"(\w+)=(\d+)", rows[-1])) if rows else {}

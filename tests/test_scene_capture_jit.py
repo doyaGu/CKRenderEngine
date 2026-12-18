@@ -116,14 +116,16 @@ class SceneCaptureReferenceTest(unittest.TestCase):
             ("direct3d12", "hardware", [None, None, None]),
         ):
             for external in (False, True):
-                code, captures, _, _, _ = self.run_capture(
-                    external=external, scene="cube_mip_dynamic", lit_draws=1, driver=driver, gpu=gpu,
-                    extra=("--size", "1920x1080"))
-                self.assertEqual(code, 0)
-                files = [Path(cmd[cmd.index("--pixel-pairs") + 1]) if "--pixel-pairs" in cmd else None
-                         for cmd in captures]
-                self.assertEqual([p.name if p else None for p in files], [None] * 3 if external else expected)
-                self.assertTrue(all(p.is_file() for p in files if p))
+                for size, suffix in (("640x480", "-640"), ("1920x1080", "")):
+                    code, captures, _, _, _ = self.run_capture(
+                        external=external, scene="cube_mip_dynamic", lit_draws=1, driver=driver, gpu=gpu,
+                        extra=("--size", size))
+                    self.assertEqual(code, 0)
+                    files = [Path(cmd[cmd.index("--pixel-pairs") + 1]) if "--pixel-pairs" in cmd else None
+                             for cmd in captures]
+                    names = [n.replace(".txt", suffix + ".txt") if n and not external else None for n in expected]
+                    self.assertEqual([p.name if p else None for p in files], names)
+                    self.assertTrue(all(p.is_file() for p in files if p))
 
     def test_default_keeps_same_engine_parity(self):
         code, captures, rows, _, output = self.run_capture(external=False)

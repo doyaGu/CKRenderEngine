@@ -150,7 +150,7 @@ reflections (400, 405, 413, 416 at 1920×1080 and 420 at both sizes).
 The [software captures](https://github.com/doyaGu/NeMo2/actions/runs/50174797815)
 show differences at point texel, face and filter transitions. The internal
 comparison uses [exact color pairs](pairs) for WARP fragment and full JIT
-at 1920x1080 and for llvmpipe full JIT at both sizes. The latter matched
+and for llvmpipe full JIT at both sizes. The latter matched
 across [x64](https://github.com/doyaGu/NeMo2/actions/runs/50243157793)
 and [ARM64](https://github.com/doyaGu/NeMo2/actions/runs/50243171301). Each row records the capture label, x, y,
 interpreter RGBA and JIT RGBA in hexadecimal. Unsuffixed images are the

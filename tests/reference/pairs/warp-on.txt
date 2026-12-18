@@ -24,4 +24,7 @@ cube_mip_dynamic.frame-30 1343 522 000000ff ff00ffff
 cube_mip_dynamic.frame-60 1055 877 ffff00ff ff00ffff
 cube_mip_dynamic.frame-90 581 463 00e200ff 00eb00ff
 cube_mip_dynamic.frame-90 990 929 ffff00ff ff8080ff
+cube_mip_dynamic.frame-228 1158 1050 790079ff 7c007cff
 cube_mip_dynamic.frame-355 644 157 008080ff 0000ffff
+cube_mip_dynamic.frame-420 1677 983 750075ff 7f007fff
+cube_mip_dynamic.frame-420 1677 983 7f007fff 750075ff
