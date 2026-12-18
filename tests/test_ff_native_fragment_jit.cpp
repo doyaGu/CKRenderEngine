@@ -702,7 +702,26 @@ struct Reference {
             if (span(diagonal) > span(gradients))
                 std::memcpy(gradients, diagonal, sizeof(gradients));
         }
-        if (native) {
+        bool supported = true;
+        if (reflection && pair) {
+            const float *bounds = F.Uniforms[ROW_BORDER_COLOR + slot];
+            for (int a = 0; a < 2; ++a) {
+                const float position = F.Registers[REG_POSITION][a];
+                if (position - 2.5f < bounds[a] || position + 2.5f > bounds[a + 2])
+                    supported = false;
+            }
+            for (float x : {-2.5f, 2.5f}) {
+                for (float y : {-2.5f, 2.5f}) {
+                    float squared = 0;
+                    for (int i = 0; i < 3; ++i) {
+                        const float d = c[i] + x * Derivative(c[i], 0) + y * Derivative(c[i], 1);
+                        squared += d * d;
+                    }
+                    if (squared > 1.f) supported = false;
+                }
+            }
+        }
+        if (native && supported) {
             const float footprint = span(gradients) * texture.Size[0];
             const float coarse = std::ceil(std::fmin(lod, float(texture.Levels - 1)));
             const float outerSpan = std::fmax(pixelSpan, span(gradients)) * texture.Size[0];
@@ -736,25 +755,7 @@ struct Reference {
         const bool blend = mipFilter==2 || mipFilter==7;
         const int lower=Truncate(std::floor(blend ? lod:lod+0.5f));
         const int upper=lower+1 < texture.Levels ? lower+1 : texture.Levels-1;
-        bool crossFace = pair && span(gradients) < 0.5f;
-        if (reflection && crossFace) {
-            const float *bounds = F.Uniforms[ROW_BORDER_COLOR + slot];
-            for (int a = 0; a < 2; ++a) {
-                const float position = F.Registers[REG_POSITION][a];
-                if (position - 2.5f < bounds[a] || position + 2.5f > bounds[a + 2])
-                    crossFace = false;
-            }
-            for (float x : {-2.5f, 2.5f}) {
-                for (float y : {-2.5f, 2.5f}) {
-                    float squared = 0;
-                    for (int i = 0; i < 3; ++i) {
-                        const float d = c[i] + x * Derivative(c[i], 0) + y * Derivative(c[i], 1);
-                        squared += d * d;
-                    }
-                    if (squared > 1.f) crossFace = false;
-                }
-            }
-        }
+        const bool crossFace = supported && pair && span(gradients) < 0.5f;
         Float4 sum=Splat(0);
         for (int t=0;t<taps;++t) {
             const float offset=float(t)-float(taps-1)*0.5f;

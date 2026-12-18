@@ -172,6 +172,9 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
         lod = max(log2(max(minor, 1.0)) + bias, minMip);
     }
     float span = max(length(dx), length(dy));
+    // Seamless hardware taps can cross the silhouette even if the
+    // projected footprint fits. Guard them just like explicit taps.
+    bool supported = !reflection || ckCubeReflectionSupported(direction, dx3, dy3, ck_borderColor[slot]);
     if (native || pointMip) {
         // Keep the implicit lookup uniform. Rounding a queried LOD can
         // choose a different mip from the hardware point sampler. Keep
@@ -194,7 +197,7 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
                 extent = max(max(0.25 * pixelSpan, quadExtent), 0.5 * abs(step));
             }
 #endif
-            insideFace = all(edge > extent * float(width) + 0.5 * exp2(coarse));
+            insideFace = supported && all(edge > extent * float(width) + 0.5 * exp2(coarse));
         }
         // An implicit lookup may magnify even when the computed LOD is
         // positive. Keep its linear base-level support inside this face.
@@ -206,8 +209,7 @@ float4 ckSampleCubeBias(CKFFTextureCube image, CKFFSampler state, uint slot,
     bool blend = mipFilter == 2 || mipFilter == 7;
     uint lower = uint(floor(blend ? lod : lod + 0.5));
     uint upper = min(lower + 1, levels - 1);
-    bool crossFace = twoTap && span < 0.5 &&
-                     (!reflection || ckCubeReflectionSupported(direction, dx3, dy3, ck_borderColor[slot]));
+    bool crossFace = twoTap && span < 0.5 && supported;
     float4 sum = 0.0;
     [loop] for (uint tap = 0; tap < taps; ++tap) {
         float2 at = uv + (float(tap) - float(taps - 1) * 0.5) * step;

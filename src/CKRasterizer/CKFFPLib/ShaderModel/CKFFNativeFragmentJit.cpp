@@ -963,9 +963,7 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
     // zero. A linear magnification lookup must fit on the base face as well.
     const CKJitValue safeMag = m_B.Or(nearestMag, m_B.GreaterEqual(edge, half));
     const CKJitValue usePoint = m_B.And(m_B.And(pointMip, safeMag), m_B.And(m_B.Not(filtered), insideFace));
-    m_B.If(m_B.Or(usePoint, m_B.And(native, m_B.Greater(edge, margin))));
-    m_B.Else({nativeColor});
-    CKJitValue crossFace = m_B.And(twoTap, m_B.Less(span, half));
+    CKJitValue supported = m_B.Bool(true);
     if (reflection) {
         // Match ckCubeReflectionSupported. Check the far corners of the same
         // lane in the adjacent derivative quads, including half a pixel.
@@ -974,14 +972,18 @@ CKJitValue NativeFragmentCompiler::SampleCube(uint32_t slot, CKJitValue directio
         const CKJitValue pos = m_B.Swizzle(m_FragCoord, "xy");
         const CKJitValue clearance = m_B.Min(m_B.Sub(pos, m_B.Swizzle(bounds, "xy")),
                                              m_B.Sub(m_B.Swizzle(bounds, "zw"), pos));
-        crossFace = m_B.And(crossFace, m_B.All(m_B.GreaterEqual(clearance, m_B.Splat(radius, 2))));
+        supported = m_B.And(supported, m_B.All(m_B.GreaterEqual(clearance, m_B.Splat(radius, 2))));
         const auto reach = [&](CKJitValue slope) {
             const CKJitValue g = m_B.Mul(radius, slope);
             return m_B.Add(m_B.Dot(g, g), m_B.Mul(m_B.Float(2), m_B.Abs(m_B.Dot(direction, g))));
         };
         const CKJitValue growth = m_B.Max(reach(m_B.Add(dx3, dy3)), reach(m_B.Sub(dx3, dy3)));
-        crossFace = m_B.And(crossFace, m_B.LessEqual(m_B.Add(m_B.Dot(direction, direction), growth), one));
+        supported = m_B.And(supported, m_B.LessEqual(m_B.Add(m_B.Dot(direction, direction), growth), one));
     }
+    const CKJitValue safeNative = m_B.And(native, m_B.Or(m_B.Not(twoTap), supported));
+    m_B.If(m_B.Or(usePoint, m_B.And(safeNative, m_B.Greater(edge, margin))));
+    m_B.Else({nativeColor});
+    const CKJitValue crossFace = m_B.And(supported, m_B.And(twoTap, m_B.Less(span, half)));
     const CKJitValue center = m_B.Mul(m_B.IntToFloat(m_B.IntSub(count, m_B.Int(1))), half);
     CKJitValue sum;
     const CKJitValue tap = m_B.Loop(count, 16, {m_B.Float4(0, 0, 0, 0)}, &sum);

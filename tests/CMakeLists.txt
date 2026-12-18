@@ -402,7 +402,10 @@ function(ckre_add_cube_scene_tests backend)
                     --render-engine-dir $<TARGET_FILE_DIR:CK2_3D> --rasterizer ${backend}
                     --out ${CMAKE_BINARY_DIR}/${name})
             set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
-            if (frames EQUAL 420 OR (APPLE AND backend STREQUAL "opengl"))
+            if (APPLE AND backend STREQUAL "opengl" AND frames EQUAL 420 AND size STREQUAL "1920x1080")
+                # Rosetta software GL takes over five minutes for 120 frames at this size.
+                set_tests_properties(${name} PROPERTIES TIMEOUT 1800)
+            elseif (frames EQUAL 420 OR (APPLE AND backend STREQUAL "opengl"))
                 set_tests_properties(${name} PROPERTIES TIMEOUT 600)
             endif ()
             if (backend STREQUAL "sdlgpu")
