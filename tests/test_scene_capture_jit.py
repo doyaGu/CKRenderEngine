@@ -109,6 +109,22 @@ class SceneCaptureReferenceTest(unittest.TestCase):
             self.assertEqual(command[command.index("--capture-frames") + 1], checkpoints)
             self.assertNotIn("--mask-dir", command)
 
+    def test_exact_pairs_are_limited_to_internal_software_cube_checkpoints(self):
+        for driver, gpu, expected in (
+            ("vulkan", "llvmpipe (LLVM 22.1.2, 128 bits)", [None, None, "llvmpipe-on.txt"]),
+            ("direct3d12", "Microsoft Basic Render Driver", [None, "warp-fragment.txt", "warp-on.txt"]),
+            ("direct3d12", "hardware", [None, None, None]),
+        ):
+            for external in (False, True):
+                code, captures, _, _, _ = self.run_capture(
+                    external=external, scene="cube_mip_dynamic", lit_draws=1, driver=driver, gpu=gpu,
+                    extra=("--size", "1920x1080"))
+                self.assertEqual(code, 0)
+                files = [Path(cmd[cmd.index("--pixel-pairs") + 1]) if "--pixel-pairs" in cmd else None
+                         for cmd in captures]
+                self.assertEqual([p.name if p else None for p in files], [None] * 3 if external else expected)
+                self.assertTrue(all(p.is_file() for p in files if p))
+
     def test_default_keeps_same_engine_parity(self):
         code, captures, rows, _, output = self.run_capture(external=False)
         self.assertEqual(code, 0)

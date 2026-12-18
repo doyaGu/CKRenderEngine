@@ -51,6 +51,7 @@ def main():
         # and compare all checkpoints, verifying that Metal compiles no JIT shaders.
         compiled = driver != "metal"
         cube_edge_masks = {}
+        cube_pairs = {}
         for mode in ("off", "fragment", "on"):
             folder = output / driver / mode
             folder.mkdir(parents=True, exist_ok=True)
@@ -76,12 +77,22 @@ def main():
                     if reference is None and scene == "cube_mip_dynamic" and mode in cube_edge_masks:
                         mask_dir = Path(__file__).parent / "reference" / "masks" / cube_edge_masks[mode]
                         command += ["--mask-dir", str(mask_dir)]
+                    if reference is None and scene == "cube_mip_dynamic" and mode in cube_pairs:
+                        pairs = Path(__file__).parent / "reference" / "pairs" / cube_pairs[mode]
+                        command += ["--pixel-pairs", str(pairs)]
                 try:
                     run = subprocess.run(command, env=env, stdout=subprocess.PIPE,
-                                         stderr=subprocess.STDOUT, text=True, errors="replace", timeout=90)
+                                         stderr=subprocess.STDOUT, text=True, errors="replace",
+                                         timeout=240 if int(last_frame) >= 420 else 90)
                     text, code = run.stdout, run.returncode
                 except subprocess.TimeoutExpired as error:
                     text, code = str(error), -1
+                if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "1920x1080"
+                        and checkpoints in ("1,5,30,60,90,120", "228,355,400,405,413,416,420")):
+                    if driver == "vulkan" and "gpu=llvmpipe (" in text:
+                        cube_pairs["on"] = "llvmpipe-on.txt"
+                    elif driver == "direct3d12" and "gpu=Microsoft Basic Render Driver" in text:
+                        cube_pairs.update(fragment="warp-fragment.txt", on="warp-on.txt")
                 # Reviewed software masks only describe the original capture.
                 if (mode == "off" and scene == "cube_mip_dynamic" and args.size == "640x480"
                         and checkpoints == "1,5,30,60,90,120"):

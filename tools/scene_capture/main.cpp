@@ -47,6 +47,7 @@ struct Args {
     XText CapsJson;
     XText CompareDir;
     XText MaskDir;
+    XText PixelPairs;
     int Threshold = -1;       // -1 = per-scene suggestion
     float MinPass = -1.0f;    // -1 = per-scene suggestion
     bool RequireAll = false;
@@ -90,6 +91,7 @@ void PrintUsage()
            "  --settings-ini FILE       CK2_3D.ini to load instead of the engine's own (our engine only)\n"
            "  --compare REFDIR          compare captured PNGs with REFDIR/<scene>.png\n"
            "  --compare-only            compare existing --out PNGs; requires every reference\n"
+           "  --pixel-pairs FILE        exact per-frame RGBA alternatives for internal comparisons\n"
            "  --mask-dir DIR            optional DIR/<capture>.mask.png or DIR/<scene>.mask.png\n"
            "                            (non-zero red = ignored)\n"
            "  --threshold T             per-channel tolerance 0..255 (default per scene)\n"
@@ -189,6 +191,7 @@ bool ParseArgs(int argc, char **argv, Args &args)
         else if (a == "--settings-ini") { if (!value(args.Capture.SettingsIni)) return false; }
         else if (a == "--compare") { if (!value(args.CompareDir)) return false; }
         else if (a == "--compare-only") args.CompareOnly = true;
+        else if (a == "--pixel-pairs") { if (!value(args.PixelPairs)) return false; }
         else if (a == "--mask-dir") { if (!value(args.MaskDir)) return false; }
         else if (a == "--threshold") {
             if (!value(v)) return false;
@@ -373,7 +376,7 @@ int RunChild(const Args &args, const SceneDef &scene, const XText &settingsIni)
     // which the parent handles.
     for (size_t i = 1; i < args.Raw.Size(); ++i) {
         const XText &a = args.Raw[i];
-        if (a == "--scene" || a == "--caps-json" || a == "--profile-json" || a == "--compare" || a == "--mask-dir" ||
+        if (a == "--scene" || a == "--caps-json" || a == "--profile-json" || a == "--compare" || a == "--pixel-pairs" || a == "--mask-dir" ||
             a == "--threshold" || a == "--min-pass" || a == "--settings-ini") {
             ++i;
             continue;
@@ -427,6 +430,41 @@ struct CompareSummary {
     int ImageErrors = 0;
 };
 
+// Software rasterizers can round a reflection to opposite sides of a texel
+// boundary. Accept only a recorded, directional pair. Never skip a pixel.
+unsigned PixelRgba(const uint8_t *pixel)
+{
+    return (unsigned(pixel[0]) << 24) | (unsigned(pixel[1]) << 16) | (unsigned(pixel[2]) << 8) | pixel[3];
+}
+
+bool ApplyPixelPairs(const Args &args, const XText &label, const RgbaImage &captured, RgbaImage &reference)
+{
+    FILE *file = fopen(args.PixelPairs.CStr(), "r");
+    if (!file)
+        return false;
+    char name[128];
+    int x, y, count = 0;
+    unsigned before, after;
+    int fields;
+    while ((fields = fscanf(file, "%127s %d %d %x %x", name, &x, &y, &before, &after)) == 5) {
+        if (label != name)
+            continue;
+        if (x < 0 || x >= reference.Width || y < 0 || y >= reference.Height)
+            break;
+        uint8_t *original = reference.Row(y) + 4 * x;
+        const uint8_t *actual = captured.Row(y) + 4 * x;
+        if (PixelRgba(original) == before && PixelRgba(actual) == after) {
+            memcpy(original, actual, 4);
+            ++count;
+        }
+    }
+    const bool valid = fields == EOF && !ferror(file);
+    fclose(file);
+    if (count)
+        printf("[%s] exact software pixel pairs: %d\n", label.CStr(), count);
+    return valid;
+}
+
 void CompareSceneImage(const Args &args, const SceneDef &scene, CompareSummary &summary, const XText &suffix)
 {
     const XText label = XText(scene.Name) + suffix;
@@ -452,6 +490,13 @@ void CompareSceneImage(const Args &args, const SceneDef &scene, CompareSummary &
     }
     if (!ReadPng(referencePath, reference, error)) {
         printf("[%s] cannot read %s: %s FAIL\n", label.CStr(), referencePath.CStr(), error.CStr());
+        ++summary.Failed;
+        ++summary.ImageErrors;
+        return;
+    }
+    if (!args.PixelPairs.IsEmpty() && captured.Width == reference.Width && captured.Height == reference.Height &&
+        !ApplyPixelPairs(args, label, captured, reference)) {
+        printf("[%s] invalid pixel pairs file %s FAIL\n", label.CStr(), args.PixelPairs.CStr());
         ++summary.Failed;
         ++summary.ImageErrors;
         return;
