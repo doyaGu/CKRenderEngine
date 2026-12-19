@@ -47,7 +47,7 @@ protected:
     CKDWORD m_FogColor;
     CKDWORD m_AmbientLight;
     CKDWORD m_LightCount;
-    XArray<CK2dEntity *> m_2DEntities;
+    XObjectPointerArray m_2DEntities;
 };
 
 #endif // CKRENDEREDSCENE_H

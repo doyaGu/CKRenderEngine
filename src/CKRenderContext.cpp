@@ -142,6 +142,7 @@ void RCKRenderContext::CheckPreDeletion() {
     m_RenderedScene->m_Lights.Check();
     m_RenderedScene->m_Cameras.Check();
     m_RenderedScene->m_3DEntities.Check();
+    m_RenderedScene->m_2DEntities.Check();
 
     CKCamera *cam = m_RenderedScene->m_AttachedCamera;
     if (cam && cam->IsToBeDeleted()) {

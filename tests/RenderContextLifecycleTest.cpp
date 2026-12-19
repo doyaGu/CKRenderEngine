@@ -110,6 +110,24 @@ TEST_F(RenderContextLifecycleTest, UsageQueriesHonorTheRequestedClassAndActualMe
     view.DetachAll(); EXPECT_FALSE(view.IsObjectUsed(&entity, CKCID_3DENTITY));
 }
 
+TEST_F(RenderContextLifecycleTest, DeletedSpritesArePrunedBeforeSurfaceDetach) {
+    RCKRenderContext view(Context);
+    RCK2dEntity sprite(Context), live(Context);
+    view.AddObject(reinterpret_cast<CKRenderObject *>(&sprite));
+    view.AddObject(reinterpret_cast<CKRenderObject *>(&live));
+    ASSERT_TRUE(sprite.IsInRenderContext(&view));
+    ASSERT_TRUE(live.IsInRenderContext(&view));
+    sprite.ModifyObjectFlags(CK_OBJECT_TOBEDELETED, 0);
+    view.CheckPreDeletion();
+    // Keep the doomed object allocated as a probe. DetachAll must never
+    // touch its membership bits after the deletion notification.
+    view.DetachAll();
+    EXPECT_TRUE(sprite.IsInRenderContext(&view));
+    EXPECT_FALSE(live.IsInRenderContext(&view));
+    sprite.ModifyObjectFlags(0, CK_OBJECT_TOBEDELETED);
+    sprite.RemoveFromRenderContext(&view);
+}
+
 TEST_F(RenderContextLifecycleTest, DeletionNotificationDropsDoomedReferencesAndAttachedCamera) {
     RCKRenderContext view(Context); RCK3dEntity entity(Context), live(Context); RCKCamera camera(Context); RCKLight light(Context);
     view.AddObject(reinterpret_cast<CKRenderObject *>(&entity)); view.AddObject(reinterpret_cast<CKRenderObject *>(&live));

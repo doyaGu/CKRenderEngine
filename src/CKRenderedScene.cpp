@@ -159,7 +159,7 @@ void CKRenderedScene::DetachAll() {
 
     // Remove from render context if not in ClearAll
     if (!m_Context->IsInClearAll()) {
-        for (CK2dEntity **it = m_2DEntities.Begin(); it != m_2DEntities.End(); ++it) {
+        for (CKObject **it = m_2DEntities.Begin(); it != m_2DEntities.End(); ++it) {
             RCK2dEntity *entity = (RCK2dEntity *) *it;
             if (entity) {
                 entity->RemoveFromRenderContext(rc);
