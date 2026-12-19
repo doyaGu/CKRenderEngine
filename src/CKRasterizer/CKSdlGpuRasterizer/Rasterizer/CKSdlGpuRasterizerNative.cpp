@@ -167,7 +167,7 @@ CKERROR CKSdlGpuRasterizerContext::Init(const CKRasterizerInitParameters *desc)
     Vulkan = SDL_strcmp(SDL_GetGPUDeviceDriver(Device), "vulkan") == 0;
     PresentCopySupported = CKSdlGpuSupportsSwapchainCopy(SDL_GetGPUDeviceDriver(Device));
     FramesInFlight = CKSdlGpuFramesInFlight(OwnsDevice, SDL_GetGPUDeviceDriver(Device), PresentMode,
-                                            m_Configuration.VulkanImmediateFrames);
+                                            m_Configuration.VulkanImmediateFrames());
     if (FramesInFlight && !SDL_SetGPUAllowedFramesInFlight(Device, FramesInFlight)) {
         Fail("SetGPUAllowedFramesInFlight.init");
         Shutdown();

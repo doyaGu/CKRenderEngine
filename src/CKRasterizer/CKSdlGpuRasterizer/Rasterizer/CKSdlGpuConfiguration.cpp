@@ -34,13 +34,21 @@ void CKSdlGpuConfiguration::Load(const CKRenderDiagnosticHandle *owner)
     Workers = settings.GetInt("Workers",
                               *workers ? SDL_atoi(workers) : (SDL_GetNumLogicalCPUCores() >= 4 ? 2 : 1));
     const char *frames = Environment("CKRE_SDL_GPU_VULKAN_IMMEDIATE_FRAMES");
-    const int fallback = frames[0] >= '1' && frames[0] <= '3' && !frames[1] ? frames[0] - '0' : 3;
-    const int requested = settings.GetInt("VulkanImmediateFrames", fallback);
-    VulkanImmediateFrames = requested >= 1 && requested <= 3 ? requested : fallback;
+    VulkanFrameEnvironment = frames[0] >= '1' && frames[0] <= '8' && !frames[1] ? frames[0] - '0' : 0;
+    VulkanFrameSetting = settings.GetInt("VulkanImmediateFrames", 0);
     FFJit = settings.GetBool("FFJit", SDL_strcmp(Environment("CKRE_SDL_GPU_FF_JIT"), "0") != 0);
     FFVertexJit =
         settings.GetBool("FFVertexJit", SDL_strcmp(Environment("CKRE_SDL_GPU_FF_VERTEX_JIT"), "0") != 0);
     ReadString(settings, "FFJitCache", "CKRE_SDL_GPU_FF_JIT_CACHE", FFJitCache);
     FFJitStats =
         settings.GetBool("FFJitStats", SDL_strcmp(Environment("CKRE_SDL_GPU_FF_JIT_STATS"), "1") == 0);
+}
+
+unsigned CKSdlGpuConfiguration::VulkanImmediateFrames(unsigned limit) const
+{
+    if (VulkanFrameSetting > 0 && unsigned(VulkanFrameSetting) <= limit)
+        return unsigned(VulkanFrameSetting);
+    if (VulkanFrameEnvironment > 0 && unsigned(VulkanFrameEnvironment) <= limit)
+        return unsigned(VulkanFrameEnvironment);
+    return limit;
 }

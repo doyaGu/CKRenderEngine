@@ -1257,10 +1257,14 @@ CKERROR CKSdlGpuRasterizerContext::SetPresentMode(CKPresentSync sync)
     if (Swapchain)
         return CKERR_INVALIDOPERATION;
     // SDL's Vulkan acquire waits for the fence of the slot being reused.
-    // Give immediate presentation one more slot to absorb short GPU stalls.
-    // Changing the limit drains the queue, so do this only on a mode switch.
+    // Stock SDL clamps to three. Only negotiate a deeper ring with the
+    // extended runtime, and never change a host's device-wide policy.
+    unsigned limit = 3;
+    if (OwnsDevice && Vulkan && mode == SDL_GPU_PRESENTMODE_IMMEDIATE &&
+        SDL_GetNumberProperty(SDL_GetGPUDeviceProperties(Device), "CKRE.vulkan.max_frames", 3) == 8)
+        limit = 8;
     const unsigned frames = CKSdlGpuFramesInFlight(OwnsDevice, SDL_GetGPUDeviceDriver(Device), mode,
-                                                   m_Configuration.VulkanImmediateFrames);
+                                                   m_Configuration.VulkanImmediateFrames(limit));
     if (frames && frames != FramesInFlight) {
         if (!SDL_SetGPUAllowedFramesInFlight(Device, frames))
             return Fail("SetGPUAllowedFramesInFlight.present");
@@ -1528,7 +1532,12 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     // No pass is open, so completed jobs may change what later draws use.
     CollectJobs(kFrameJobBudgetNs);
     CKRE_PROFILE_VALUE("CKRE.Queue.PendingSubmissions", Submissions.Size());
-    if (Submissions.Size() > 3) {
+    // A second three-submit throttle would move the same stall from acquire
+    // to submit. Keep the existing bound for offscreen and borrowed devices.
+    const unsigned maxPending = presentWindow && OwnsDevice && Vulkan && FramesInFlight > 3
+                                    ? FramesInFlight
+                                    : 3u;
+    if (unsigned(Submissions.Size()) > maxPending) {
         CKRE_PROFILE_SCOPE("CKRE.SDL.WaitInflight");
         SDL_GPUFence *oldest = Submissions.Front().Fence.get();
         if (!SDL_WaitForGPUFences(Device, true, &oldest, 1))

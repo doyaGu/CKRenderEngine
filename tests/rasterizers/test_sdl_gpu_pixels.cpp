@@ -256,6 +256,31 @@ static bool CheckGenericProgram(CKSdlGpuRasterizerContext &backend)
         for (unsigned i = 0; i < 128; ++i) if (submit(&draw) != CK_OK) return false;
     }
     if (backend.ReadTexture(output, 0, &read, &repeated) != CK_OK) return false;
+
+    // Switch compatible pipelines with first a changed uniform offset, then
+    // a changed texture, then both. Each column preserves one draw's bindings.
+    CKDWORD green = 0;
+    CKTextureDesc alternate = image;
+    alternate.Depth = 2;
+    alternate.Flags = CKRST_TEXTURE_RGB | CKRST_TEXTURE_ALPHA | CKRST_TEXTURE_VOLUMEMAP;
+    if (backend.CreateTexture(&alternate, nullptr, &green) != CK_OK) return false;
+    for (unsigned i = 0; i < 16; ++i) pixels[i] = 0xff00ff00;
+    for (unsigned z = 0; z < 2; ++z)
+        if (backend.UpdateTexture(green, 0, z, nullptr, &upload) != CK_OK) return false;
+    CKSdlGpuReadbackTicket switched;
+    const CKDrawState original = state.State;
+    if (backend.BeginPass(&pass) != CK_OK) return false;
+    for (int x = 0; x < 4; ++x) {
+        state.Scissor = {x, 0, x + 1, 4};
+        state.State = original;
+        if (x % 2) state.State.Lo &= ~CKRST_STATE_WRITE_G;
+        bindings[7].Texture = x == 2 ? green : texture;
+        sliceParams[7] = (x == 1 || x == 2) ? 1.0f : 0.0f;
+        if (constants.Set(29, sliceParams, sizeof(sliceParams)) != CK_OK || submit(&draw) != CK_OK) return false;
+    }
+    state.State = original;
+    if (backend.ReadTexture(output, 0, &read, &switched) != CK_OK) return false;
+    backend.DestroyObject(green, CKRST_OBJ_TEXTURE);
     backend.DestroyObject(program, CKRST_OBJ_PROGRAM); backend.DestroyObject(texture, CKRST_OBJ_TEXTURE);
     backend.DestroyObject(target, CKRST_OBJ_FRAMEBUFFER); backend.DestroyObject(output, CKRST_OBJ_TEXTURE);
     if (backend.Submit(CKRST_PRESENT_UNCHANGED, FALSE, nullptr) != CK_OK) return false;
@@ -265,6 +290,9 @@ static bool CheckGenericProgram(CKSdlGpuRasterizerContext &backend)
     for (unsigned y = 0; y < 4; ++y) for (unsigned x = 0; x < 4; ++x)
         pixels[y * 4 + x] = x % 2 ? 0xffff0000 : 0xff0000ff;
     if (!CheckReadback(backend, repeated, pixels, 0, "immutable uniform versions across 512 draws")) return false;
+    const CKDWORD columns[4] = {0xff0000ff, 0xffff0000, 0xff00ff00, 0xff0000ff};
+    for (unsigned i = 0; i < 16; ++i) pixels[i] = columns[i % 4];
+    if (!CheckReadback(backend, switched, pixels, 0, "bindings across compatible pipeline changes")) return false;
     std::puts("SDL_gpu batch reuse: 512 ordered draws, repeated and changed constants, automatic pass continuation passed");
     std::puts("SDL_gpu generic program: procedural input, logical sampler 7, byte slots 28/29, ordered slice update and retained resources passed");
 
@@ -1113,13 +1141,24 @@ static int Run(SDL_Window *window, const char *focus)
                              240 * read.RowPitch + 320 * 4,
                 4);
     if (center != 0xff20b060) { std::fprintf(stderr, "resolve pixel: %08x expected ff20b060\n", unsigned(center)); return 8; }
-    // Exercise the production present-mode transition in both directions.
+    // Wrap even the extended Vulkan ring repeatedly before draining it.
+    for (unsigned i = 0; i < 32; ++i) {
+        if (backend.PresentTexture(present.NativeTarget().ColorTexture, 640, 480,
+                                   CKRST_PRESENT_IMMEDIATE) != CK_OK ||
+            backend.Submit(CKRST_PRESENT_IMMEDIATE, TRUE, nullptr) != CK_OK) return 24;
+    }
+#if defined(CKSDL_GPU_TEST_HOOKS)
+    const unsigned immediateFrames = backend.FramesInFlightForTests();
+    std::printf("SDL_gpu immediate frame limit: %u\n", immediateFrames);
+    const char *expected = SDL_getenv("CKRE_TEST_EXPECT_IMMEDIATE_FRAMES");
+    if (expected && SDL_atoi(expected) != int(immediateFrames)) return 26;
+#endif
     if (backend.PresentTexture(present.NativeTarget().ColorTexture, 640, 480,
-                               CKRST_PRESENT_IMMEDIATE) != CK_OK ||
-        backend.Submit(CKRST_PRESENT_IMMEDIATE, TRUE, nullptr) != CK_OK ||
-        backend.PresentTexture(present.NativeTarget().ColorTexture, 640, 480,
                                CKRST_PRESENT_VSYNC) != CK_OK ||
         backend.Submit(CKRST_PRESENT_VSYNC, TRUE, nullptr) != CK_OK) return 24;
+#if defined(CKSDL_GPU_TEST_HOOKS)
+    if (backend.FramesInFlightForTests() != 2) return 27;
+#endif
     std::printf("SDL_gpu native resolve, presentation and fence readback passed; window=%u size=640x480\n", SDL_GetWindowID(window));
     std::fflush(stdout);
     const Uint64 end = SDL_GetTicks() + (SDL_getenv("CKRE_GPU_TEST_HOLD") ? 120000 : 1500);

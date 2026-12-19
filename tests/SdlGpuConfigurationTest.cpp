@@ -60,7 +60,7 @@ TEST_F(SdlGpuConfigurationTest, AbsentOptionsPreserveBuiltInDefaults) {
     config.Load(settings.Owner.Handle());
     EXPECT_TRUE(config.Driver.Empty());
     EXPECT_FALSE(config.Debug);
-    EXPECT_EQ(3, config.VulkanImmediateFrames);
+    EXPECT_EQ(3, config.VulkanImmediateFrames());
     EXPECT_EQ(SDL_GetNumLogicalCPUCores() >= 4 ? 2 : 1, config.Workers);
     EXPECT_TRUE(config.FFJit);
     EXPECT_TRUE(config.FFVertexJit);
@@ -138,14 +138,30 @@ TEST_F(SdlGpuConfigurationTest, VulkanImmediateFramesHonorsDeviceLimitsAndSettin
     settings.Parse("VulkanImmediateFrames=4");
     Env("VULKAN_IMMEDIATE_FRAMES", "2");
     config.Load(settings.Owner.Handle());
-    EXPECT_EQ(2, config.VulkanImmediateFrames);
+    EXPECT_EQ(2, config.VulkanImmediateFrames());
+    EXPECT_EQ(4, config.VulkanImmediateFrames(8));
     Settings overrideSettings;
     overrideSettings.Parse("VulkanImmediateFrames=1");
     config.Load(overrideSettings.Owner.Handle());
-    EXPECT_EQ(1, config.VulkanImmediateFrames);
+    EXPECT_EQ(1, config.VulkanImmediateFrames());
+    EXPECT_EQ(1, config.VulkanImmediateFrames(8));
     Env("VULKAN_IMMEDIATE_FRAMES", "2x");
     config.Load(settings.Owner.Handle());
-    EXPECT_EQ(3, config.VulkanImmediateFrames);
+    EXPECT_EQ(3, config.VulkanImmediateFrames());
+}
+
+TEST_F(SdlGpuConfigurationTest, ExtendedVulkanRingRequiresRuntimeSupport) {
+    CKSdlGpuConfiguration config;
+    Settings settings;
+    settings.Parse("VulkanImmediateFrames=9");
+    Env("VULKAN_IMMEDIATE_FRAMES", "6");
+    config.Load(settings.Owner.Handle());
+    Env("VULKAN_IMMEDIATE_FRAMES", "1");
+    EXPECT_EQ(3, config.VulkanImmediateFrames());
+    EXPECT_EQ(6, config.VulkanImmediateFrames(8));
+    Env("VULKAN_IMMEDIATE_FRAMES", "8x");
+    config.Load(settings.Owner.Handle());
+    EXPECT_EQ(8, config.VulkanImmediateFrames(8));
 }
 
 TEST_F(SdlGpuConfigurationTest, ResolvedStringsAndPolicySurviveLaterEnvironmentChanges) {

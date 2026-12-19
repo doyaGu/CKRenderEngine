@@ -53,17 +53,22 @@ entries retain the existing environment behavior and built-in defaults:
 | `Driver` | `CKRE_SDL_GPU_DRIVER` | Platform default; `auto` or an empty entry selects it explicitly |
 | `Debug` | `CKRE_SDL_GPU_DEBUG` | Off; applies when creating an owned device |
 | `Workers` | `CKRE_SDL_GPU_WORKERS` | Two on systems with at least four logical cores, otherwise one |
-| `VulkanImmediateFrames` | `CKRE_SDL_GPU_VULKAN_IMMEDIATE_FRAMES` | 3 for immediate presentation on an owned Vulkan device |
+| `VulkanImmediateFrames` | `CKRE_SDL_GPU_VULKAN_IMMEDIATE_FRAMES` | 3 with stock SDL, 8 with the optional extended Vulkan runtime |
 | `FFJit` | `CKRE_SDL_GPU_FF_JIT` | On for supported shader formats |
 | `FFVertexJit` | `CKRE_SDL_GPU_FF_VERTEX_JIT` | On for supported shader formats |
 | `FFJitCache` | `CKRE_SDL_GPU_FF_JIT_CACHE` | `CKSdlGpuCache` in the user configuration directory |
 | `FFJitStats` | `CKRE_SDL_GPU_FF_JIT_STATS` | Off |
 
 Vulkan waits for the previous submission in a swapchain slot before reusing
-it. Three slots reduce stalls when the CPU briefly runs ahead of the GPU.
-This may queue one additional frame of visual latency. Set
-`VulkanImmediateFrames` to 2 for the previous limit or 1 for the shortest
-queue. Values outside 1–3 fall back to the environment setting or default.
+it. In immediate mode a short delay before the GPU begins a submission can
+block the render thread several frames later. The optional
+[extended SDL runtime](../../../tools/sdl_vulkan/README.md) gives owned
+Vulkan devices up to eight slots to absorb this delay. It also requests
+more swapchain images, subject to surface limits. Compared with three
+slots this may queue five additional frames and use more video memory.
+Set `VulkanImmediateFrames` to 3 for the stock limit or 1 for the shortest
+queue. Values outside the supported range (1–3 or 1–8) fall back to the
+environment setting and then to the runtime default.
 VSync and other drivers keep two slots. Borrowed devices keep their host's
 limit. SDL drains pending work when the limit changes, so the renderer only
 changes it when switching presentation modes.
