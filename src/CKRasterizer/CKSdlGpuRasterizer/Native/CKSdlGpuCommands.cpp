@@ -1230,6 +1230,12 @@ CKERROR CKSdlGpuRasterizerContext::AcquireSwapchain()
     const unsigned previousWidth = SwapWidth, previousHeight = SwapHeight;
     CKRE_PROFILE_SCOPE("CKRE.SDL.Acquire");
     ++FrameStats.SwapchainAcquires;
+#if defined(__ANDROID__)
+    // A busy Surface must not block another view or a pending detach.
+    // The Android SDL patch also bounds vkAcquireNextImageKHR itself.
+    if (!SDL_AcquireGPUSwapchainTexture(Commands, Window, &Swapchain, &SwapWidth, &SwapHeight))
+        return Fail("AcquireGPUSwapchainTexture");
+#else
     // Most immediate frames reach a signaled slot. SDL Vulkan's blocking path
     // waits and walks its submitted list even then. Try the slot once and let
     // submit do the cleanup. A busy slot still blocks, never dropping a frame.
@@ -1239,6 +1245,7 @@ CKERROR CKSdlGpuRasterizerContext::AcquireSwapchain()
     if (!Swapchain &&
         !SDL_WaitAndAcquireGPUSwapchainTexture(Commands, Window, &Swapchain, &SwapWidth, &SwapHeight))
         return Fail("WaitAndAcquireGPUSwapchainTexture");
+#endif
     if (Swapchain && (SwapWidth != previousWidth || SwapHeight != previousHeight))
         SDL_Log("SDL_gpu swapchain: window=%u drawable=%ux%u logical=%ux%u", SDL_GetWindowID(Window),
                 SwapWidth, SwapHeight, Width, Height);

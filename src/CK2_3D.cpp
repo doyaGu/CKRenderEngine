@@ -176,7 +176,10 @@ void EnumerateRasterizers() {
         RegisterStaticRasterizer(CKWebGPURasterizerGetInfo, "CKWebGPURasterizer");
 #endif
 
-#if defined(CKRE_DYNAMIC_RENDER_ENGINE)
+#if defined(CKRE_ANDROID_RASTERIZER)
+        // APK libraries need not have a directory on the filesystem.
+        RegisterRasterizer(CKRE_ANDROID_RASTERIZER);
+#elif defined(CKRE_DYNAMIC_RENDER_ENGINE)
         XString moduleName = CKRenderEngineModulePath();
         CKPathSplitter ps(moduleName.CStr());
 

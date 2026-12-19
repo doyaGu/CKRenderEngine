@@ -216,6 +216,11 @@ set(CKRE_TARGETS)
 if (CKRE_BUILD_SHARED)
     add_library(CK2_3D SHARED ${CKRE_SOURCES} ${CKRE_PUBLIC_HEADERS} ${CKRE_PRIVATE_HEADERS} ${CKRE_CONFIG_FILES})
     target_compile_definitions(CK2_3D PRIVATE CKRE_DYNAMIC_RENDER_ENGINE=1)
+    if (ANDROID AND TARGET CKSdlGpuRasterizer)
+        target_compile_definitions(CK2_3D PRIVATE
+                CKRE_ANDROID_RASTERIZER="$<TARGET_FILE_NAME:CKSdlGpuRasterizer>")
+        add_dependencies(CK2_3D CKSdlGpuRasterizer)
+    endif ()
     ckre_configure_target(CK2_3D)
 
     # Shared library specific settings

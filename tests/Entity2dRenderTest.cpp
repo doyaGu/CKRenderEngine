@@ -231,6 +231,19 @@ TEST_F(Entity2dRenderTest, PrecisePickReadsActualBitmapAlpha) {
     e->GetMaterial()->SetTexture0(t); e->GetMaterial()->SetAlphaRef(128); e->GetMaterial()->SetTextureAddressMode(VXTEXTURE_ADDRESSCLAMP);
     ASSERT_TRUE(e->UpdateExtents(View)); EXPECT_EQ(nullptr,e->Pick(Vx2DVector(10,50),FALSE)); EXPECT_EQ(API(e),e->Pick(Vx2DVector(60,50),FALSE));
 }
+TEST_F(Entity2dRenderTest, EmptyTexturePreservesDesktopBindingError) {
+    Inspect2d *entity = Entity();
+    Material(entity);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    auto *texture = static_cast<RCKTexture *>(Context->CreateObject(CKCID_TEXTURE));
+    ASSERT_NE(nullptr, texture);
+    entity->GetMaterial()->SetTexture0(texture);
+    EXPECT_EQ(CKERR_INVALIDOPERATION, entity->Draw(View));
+    EXPECT_EQ(0, Spy.DrawCount);
+    entity->GetMaterial()->SetTexture0(nullptr);
+    EXPECT_EQ(CK_OK, entity->Draw(View));
+    EXPECT_EQ(1, Spy.DrawCount);
+}
 TEST_F(Entity2dRenderTest, MaterialDrawGeneratesRoundedQuadAndRestoresStates) {
     Inspect2d *e=Entity(VxRect(10.2f,20.6f,60.8f,70.1f)); Material(e); ASSERT_TRUE(e->UpdateExtents(View));
     Spy.States[VXRENDERSTATE_ZFUNC]=VXCMP_LESS; Spy.States[VXRENDERSTATE_ZWRITEENABLE]=TRUE;

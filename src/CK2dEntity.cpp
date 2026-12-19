@@ -871,6 +871,15 @@ CKERROR RCK2dEntity::Draw(CKRenderContext *context) {
     CK_FRAME_COST_ADD_2D_ENTITY_DRAW();
 
     if (m_Material) {
+#if defined(CKRE_ANDROID_RASTERIZER)
+        // A script can show the quad before its movie or dynamic bitmap has
+        // been populated. Defer just this draw, leaving children and callbacks
+        // active. Binding failures on populated textures still propagate.
+        CKTexture *texture = m_Material->GetTexture(0);
+        if (texture && (texture->GetWidth() <= 0 || texture->GetHeight() <= 0))
+            return CK_OK;
+#endif
+
         // Save viewport if not clip-to-camera
         VxRect savedViewRect;
         if (!(m_Flags & CK_2DENTITY_CLIPTOCAMERAVIEW)) {

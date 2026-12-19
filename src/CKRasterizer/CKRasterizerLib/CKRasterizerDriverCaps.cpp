@@ -69,6 +69,10 @@ void CKRSTInitializeDriverCaps(XArray<VxDisplayMode> &displayModes,
     for (int i = 0; i < static_cast<int>(sizeof(fallbackResolutions) / sizeof(fallbackResolutions[0]));
          ++i) {
         AddDisplayMode(displayModes, fallbackResolutions[i][0], fallbackResolutions[i][1], 32, 60);
+#if defined(__ANDROID__)
+        // Android owns the display. The fixed-function back buffer also supports RGB565.
+        AddDisplayMode(displayModes, fallbackResolutions[i][0], fallbackResolutions[i][1], 16, 60);
+#endif
     }
     displayModes.Sort(CompareDisplayModes);
 
