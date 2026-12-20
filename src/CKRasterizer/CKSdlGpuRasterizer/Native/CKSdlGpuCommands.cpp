@@ -1238,6 +1238,11 @@ CKERROR CKSdlGpuRasterizerContext::AcquireSwapchain()
     // On-demand views need to retry a missed presentation, even though
     // uploads and other work in this submission still complete normally.
     if (WindowStatus) WindowStatus->Redraw = !Swapchain;
+    // SDL clears the output size on a miss. Only a real image can change the drawable size.
+    if (!Swapchain) {
+        SwapWidth = previousWidth;
+        SwapHeight = previousHeight;
+    }
 #else
     // Most immediate frames reach a signaled slot. SDL Vulkan's blocking path
     // waits and walks its submitted list even then. Try the slot once and let
