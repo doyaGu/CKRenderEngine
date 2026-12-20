@@ -131,7 +131,7 @@ public:
         desc.Code = nullptr;
         desc.CodeSize = 0;
         if (context.m_FFJitVertexEnabled) {
-            for (unsigned clip = 0; clip < 2; ++clip) {
+            for (unsigned clip = 0; clip < (context.Caps.MaxUserClipPlanes ? 2u : 1u); ++clip) {
                 Vertex[clip] = std::make_shared<CKSdlGpuShader>();
                 Vertex[clip]->Job = this;
                 Vertex[clip]->Desc = desc;

@@ -267,6 +267,8 @@ CKBOOL CKSdlGpuRasterizerContext::IsIdle() const
 
 CKBOOL CKSdlGpuRasterizerContext::SetRenderState(VXRENDERSTATETYPE State, CKDWORD Value)
 {
+    if (State == VXRENDERSTATE_CLIPPLANEENABLE && Value && !Caps.MaxUserClipPlanes)
+        return FALSE;
     return CKFFSetRenderState(m_FFP, m_Stats, State, Value);
 }
 
@@ -339,11 +341,15 @@ CKBOOL CKSdlGpuRasterizerContext::SetViewport(const CKViewportData *Data)
 
 CKBOOL CKSdlGpuRasterizerContext::SetUserClipPlane(CKDWORD Index, const VxPlane &Plane)
 {
+    if (!Caps.MaxUserClipPlanes)
+        return FALSE;
     return CKFFSetUserClipPlane(m_FFP, m_Stats, Index, Plane);
 }
 
 CKBOOL CKSdlGpuRasterizerContext::GetUserClipPlane(CKDWORD Index, VxPlane &Plane)
 {
+    if (!Caps.MaxUserClipPlanes)
+        return FALSE;
     return CKFFGetUserClipPlane(m_FFP, m_Stats, Index, Plane);
 }
 

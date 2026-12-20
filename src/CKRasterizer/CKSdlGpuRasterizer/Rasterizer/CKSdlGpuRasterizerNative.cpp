@@ -166,6 +166,23 @@ CKERROR CKSdlGpuRasterizerContext::Init(const CKRasterizerInitParameters *desc)
     CKSdlGpuShaderPrefetch prefetch(DriverPackFormats(driver, allowedFormats));
     OwnsDevice = external == nullptr;
     Device = external ? external : SDL_CreateGPUDevice(allowedFormats, debug, driver);
+#if defined(__ANDROID__)
+    // Vulkan on mobile may lack shaderClipDistance. Only user clip planes need it.
+    if (!Device && (allowedFormats & SDL_GPU_SHADERFORMAT_SPIRV) && (!driver || SDL_strcasecmp(driver, "vulkan") == 0)) {
+        const SDL_PropertiesID props = SDL_CreateProperties();
+        if (props && SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan") &&
+            SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug) &&
+            SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true) &&
+            SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false))
+            Device = SDL_CreateGPUDeviceWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (Device) {
+            Caps.MaxUserClipPlanes = 0;
+            SDL_ClearError();
+            SDL_Log("SDL_gpu: Vulkan device created without user clip planes");
+        }
+    }
+#endif
     if (!Device)
         return Fail("CreateGPUDevice");
     Vulkan = SDL_strcmp(SDL_GetGPUDeviceDriver(Device), "vulkan") == 0;

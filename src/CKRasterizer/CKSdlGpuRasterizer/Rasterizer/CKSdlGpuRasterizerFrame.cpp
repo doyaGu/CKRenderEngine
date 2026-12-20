@@ -485,6 +485,8 @@ CKDWORD CKSdlGpuRasterizerContext::NativeFFProgram(CKFFProgramVariant Variant,
                                                    CKBOOL PositionTDepthPad, ShaderJob *Job)
 {
     const CKDWORD variant = (CKDWORD)Variant;
+    if (!Caps.MaxUserClipPlanes && (Variant == CKFF_PROGRAM_3D_CLIP || Variant == CKFF_PROGRAM_POSITIONT_CLIP))
+        return 0;
     const CKFFSamplerLayout layout = Artifact.SamplerLayout;
     const CKDWORD fragmentArtifact = CKSdlGpuFFFragmentArtifactIndex(Artifact);
     const CKDWORD comparisonResourceCount = Artifact.ComparisonResourceCount;
