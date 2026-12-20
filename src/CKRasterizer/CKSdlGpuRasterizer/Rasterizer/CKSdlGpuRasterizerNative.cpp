@@ -145,6 +145,10 @@ CKERROR CKSdlGpuRasterizerContext::Init(const CKRasterizerInitParameters *desc)
     const bool explicitDriver = driver != nullptr;
     auto *external = static_cast<SDL_GPUDevice *>(
         SDL_GetPointerProperty(SDL_GetWindowProperties(Window), CKSDL_GPU_DEVICE_PROPERTY, nullptr));
+#if defined(__ANDROID__)
+    WindowStatus = static_cast<CKSdlGpuWindowStatus *>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(Window), CKSDL_GPU_WINDOW_STATUS_PROPERTY, nullptr));
+#endif
     if (external && (!(SDL_GetGPUShaderFormats(external) & allowedFormats) ||
                      (explicitDriver && SDL_strcmp(driver, SDL_GetGPUDeviceDriver(external)) != 0)))
         external = nullptr;
@@ -385,6 +389,9 @@ void CKSdlGpuRasterizerContext::Collect()
             }
         }
         CompletedSubmitId = submission.SubmitId;
+#if defined(__ANDROID__)
+        if (WindowStatus && WindowStatus->Pending == submission.Fence.get()) WindowStatus->Pending = nullptr;
+#endif
         Submissions.PopFront();
     }
 }
@@ -511,6 +518,10 @@ void CKSdlGpuRasterizerContext::Shutdown()
     }
     SDL_WaitForGPUIdle(Device);
     Collect();
+#if defined(__ANDROID__)
+    if (WindowStatus) *WindowStatus = {};
+    WindowStatus = nullptr;
+#endif
     CompletedSubmitId = LastSubmitId;
     for (auto &ticket : Readbacks) {
         ticket->Error = CKERR_INVALIDOPERATION;

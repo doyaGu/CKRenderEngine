@@ -10,6 +10,18 @@ struct SDL_GPUTexture;
 // destroys it; unsupported rasterizers ignore the window property.
 #define CKSDL_GPU_DEVICE_PROPERTY "CKRasterizer.SDL_gpu.device"
 
+#if defined(__ANDROID__)
+// Optional, window-owned feedback for a nonblocking render loop. The host
+// polls the borrowed fence only on the render thread, before its next draw.
+struct SDL_GPUFence;
+struct CKSdlGpuWindowStatus {
+    SDL_GPUDevice *Device = nullptr;
+    SDL_GPUFence *Pending = nullptr;
+    bool Redraw = false;
+};
+#define CKSDL_GPU_WINDOW_STATUS_PROPERTY "CKRasterizer.SDL_gpu.windowStatus"
+#endif
+
 // Native payload accepted by CKTextureImportDesc. Both pointers are borrowed;
 // Device must be the Context's device and Texture remains caller-owned.
 #define CKSDL_GPU_TEXTURE_GUID CKGUID(0x6f59a44e, 0x38d72cb1)

@@ -1237,7 +1237,7 @@ CKERROR CKSdlGpuRasterizerContext::AcquireSwapchain()
         return Fail("AcquireGPUSwapchainTexture");
     // On-demand views need to retry a missed presentation, even though
     // uploads and other work in this submission still complete normally.
-    SDL_SetBooleanProperty(SDL_GetWindowProperties(Window), "CKRasterizer.SDL_gpu.redraw", !Swapchain);
+    if (WindowStatus) WindowStatus->Redraw = !Swapchain;
 #else
     // Most immediate frames reach a signaled slot. SDL Vulkan's blocking path
     // waits and walks its submitted list even then. Try the slot once and let
@@ -1550,6 +1550,15 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     if (unsigned(Submissions.Size()) > maxPending) {
         CKRE_PROFILE_SCOPE("CKRE.SDL.WaitInflight");
         SDL_GPUFence *oldest = Submissions.Front().Fence.get();
+#if defined(__ANDROID__)
+        // An embedded host can yield to its Choreographer instead of blocking
+        // the engine thread. Collect clears the borrowed fence before release.
+        if (presentWindow && WindowStatus) {
+            WindowStatus->Device = Device;
+            WindowStatus->Pending = oldest;
+            return Error;
+        }
+#endif
         if (!SDL_WaitForGPUFences(Device, true, &oldest, 1))
             return Fail("WaitForGPUFences.inflight");
         Collect();

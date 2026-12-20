@@ -741,6 +741,9 @@ private:
     // Completed submissions must destroy their owners, not retain inactive
     // elements in spare array capacity.
     XList<CKSdlGpuSubmission> Submissions;
+#if defined(__ANDROID__)
+    CKSdlGpuWindowStatus *WindowStatus = nullptr;
+#endif
     XClassArray<std::shared_ptr<CKSdlGpuGeometryBuffer>> PendingGeometry;
 
     struct PipelineSlot {
