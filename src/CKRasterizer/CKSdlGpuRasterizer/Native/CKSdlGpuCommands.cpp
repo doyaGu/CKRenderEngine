@@ -1549,9 +1549,15 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     CKRE_PROFILE_VALUE("CKRE.Queue.PendingSubmissions", Submissions.Size());
     // A second three-submit throttle would move the same stall from acquire
     // to submit. Keep the existing bound for offscreen and borrowed devices.
-    const unsigned maxPending = presentWindow && OwnsDevice && Vulkan && FramesInFlight > 3
-                                    ? FramesInFlight
-                                    : 3u;
+    unsigned maxPending = presentWindow && OwnsDevice && Vulkan && FramesInFlight > 3
+                              ? FramesInFlight
+                              : 3u;
+#if defined(__ANDROID__)
+    // A missed acquire still submits the virtual back buffer. Yield before
+    // the next draw can cycle another full-size texture beyond the frame limit.
+    if (presentWindow && WindowStatus && FramesInFlight)
+        maxPending = FramesInFlight - 1;
+#endif
     if (unsigned(Submissions.Size()) > maxPending) {
         CKRE_PROFILE_SCOPE("CKRE.SDL.WaitInflight");
         SDL_GPUFence *oldest = Submissions.Front().Fence.get();
