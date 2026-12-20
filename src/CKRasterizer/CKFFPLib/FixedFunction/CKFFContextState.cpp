@@ -162,6 +162,7 @@ void CKFFUpdateDriverCaps(const CKRasterizerDeviceCaps &DeviceCaps, CKRasterizer
     if (DeviceCaps.Features & CKRST_DEVCAPS_BLEND_EQUATION)
         DriverCaps.Features |= CKRST_CAPS_SEPARATE_ALPHA_BLEND;
     DriverCaps.MaxTextureSize = DeviceCaps.MaxTextureSize;
+    DriverCaps.MaxUserClipPlanes = DeviceCaps.MaxUserClipPlanes;
     DriverCaps.MaxTextureStages = XMin(DeviceCaps.MaxTextureBindings, (CKDWORD)CKRST_MAX_TEXTURE_STAGES);
     DriverCaps.MaxMSAASamples = DeviceCaps.MaxMSAASamples > 1 ? DeviceCaps.MaxMSAASamples : 1;
 }
@@ -189,7 +190,7 @@ CKBOOL CKFFGetContextCaps(const CKRasterizerDeviceCaps &DeviceCaps, const CKRast
     Result.MaxTextureSize = DeviceCaps.MaxTextureSize;
     Result.MaxTextureStages = CKRST_MAX_TEXTURE_STAGES;
     Result.MaxAnisotropy = 16;
-    Result.MaxUserClipPlanes = CKRST_MAX_USER_CLIP_PLANES;
+    Result.MaxUserClipPlanes = DeviceCaps.MaxUserClipPlanes;
     Result.MaxVertexBlendMatrices = CKRST_MAX_WORLD_MATRICES;
     Result.MaxMSAASamples = DeviceCaps.MaxMSAASamples > 1 ? DeviceCaps.MaxMSAASamples : 1;
     // Points larger than a pixel are expanded into quads, so only

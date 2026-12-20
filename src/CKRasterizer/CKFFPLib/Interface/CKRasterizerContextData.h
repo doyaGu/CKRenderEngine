@@ -53,6 +53,7 @@ struct CKRasterizerDeviceCaps {
                        // DEPTH_TEXTURE / TEXTURE_CUBE / ...)
     CKDWORD MaxTextureSize;
     CKDWORD MaxTextureBindings;    // logical texture binding slots
+    CKDWORD MaxUserClipPlanes;
     CKDWORD MaxPasses;             // passes per frame
     CKDWORD MaxMSAASamples;        // 0 / 1 = no multisampled targets
     CK_SHADER_FORMAT ShaderFormat; // exact payload accepted by CreateShader
@@ -62,7 +63,8 @@ struct CKRasterizerDeviceCaps {
     CKBOOL HomogeneousDepth;           // clip z in [-1, 1] (OpenGL) instead of [0, 1]
 
     CKRasterizerDeviceCaps()
-        : Features(0), MaxTextureSize(0), MaxTextureBindings(0), MaxPasses(0), MaxMSAASamples(0),
+        : Features(0), MaxTextureSize(0), MaxTextureBindings(0), MaxUserClipPlanes(CKRST_MAX_USER_CLIP_PLANES),
+          MaxPasses(0), MaxMSAASamples(0),
           ShaderFormat(CKRST_SHADER_FORMAT_UNKNOWN), ShaderProfile(CKRST_SHADER_PROFILE_UNKNOWN),
           OriginBottomLeft(FALSE), RequiresIntermediateTarget(FALSE), HomogeneousDepth(FALSE)
     {}

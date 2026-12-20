@@ -16,6 +16,22 @@
 
 namespace {
 
+void UserClipPlaneLimitFollowsDevice()
+{
+    CKRasterizerDeviceCaps device;
+    CKRasterizerNativeCapsDesc driver;
+    CKRasterizerCapsDesc context;
+    TestCheck(device.MaxUserClipPlanes == CKRST_MAX_USER_CLIP_PLANES, "default user clip plane limit");
+    const CKDWORD limits[] = {0, CKRST_MAX_USER_CLIP_PLANES};
+    for (CKDWORD limit : limits) {
+        device.MaxUserClipPlanes = limit;
+        CKFFUpdateDriverCaps(device, driver);
+        TestCheck(driver.MaxUserClipPlanes == limit, "driver user clip plane limit");
+        TestCheck(CKFFGetContextCaps(device, nullptr, &context) && context.MaxUserClipPlanes == limit,
+                  "context user clip plane limit");
+    }
+}
+
 void ReusedFragmentProgramsMatchColdPreparation()
 {
     CKFixedFunctionPipeline warm;
@@ -4770,6 +4786,7 @@ void SharedPresentPreparationBuildsTheCompleteDraw() {
 
 int main() {
     TestFramework tests;
+    tests.Run("User clip plane limit follows device", &UserClipPlaneLimitFollowsDevice);
     tests.Run("Point image scaling uses destination pixel centers",
               &PointImageScalingUsesDestinationPixelCenters);
     tests.Run("Shared presentation preparation builds the complete draw",
