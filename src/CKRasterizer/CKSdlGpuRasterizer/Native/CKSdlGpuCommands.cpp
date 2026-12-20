@@ -1235,6 +1235,9 @@ CKERROR CKSdlGpuRasterizerContext::AcquireSwapchain()
     // The Android SDL patch also bounds vkAcquireNextImageKHR itself.
     if (!SDL_AcquireGPUSwapchainTexture(Commands, Window, &Swapchain, &SwapWidth, &SwapHeight))
         return Fail("AcquireGPUSwapchainTexture");
+    // On-demand views need to retry a missed presentation, even though
+    // uploads and other work in this submission still complete normally.
+    SDL_SetBooleanProperty(SDL_GetWindowProperties(Window), "CKRasterizer.SDL_gpu.redraw", !Swapchain);
 #else
     // Most immediate frames reach a signaled slot. SDL Vulkan's blocking path
     // waits and walks its submitted list even then. Try the slot once and let
