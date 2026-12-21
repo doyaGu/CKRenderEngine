@@ -310,8 +310,22 @@ void CKSceneGraphNode::RemoveNode(CKSceneGraphNode *node) {
     if (m_Entity)
         mask = m_Entity->m_InRenderContext;
     SetRenderContextMask(mask, TRUE);
-    // Eligibility can change even when the aggregate context mask stays equal.
-    EntityFlagsChanged(TRUE);
+
+    // A hidden ancestor can lose its last parsed child without a mask change.
+    // Keep equal-priority siblings in draw order when closing the gap.
+    for (CKSceneGraphNode *child = this; child->m_Parent; child = child->m_Parent) {
+        CKSceneGraphNode *parent = child->m_Parent;
+        if (child->m_Index >= parent->m_ChildToBeParsedCount || child->IsToBeParsed())
+            break;
+
+        const int last = --parent->m_ChildToBeParsedCount;
+        for (int i = child->m_Index; i < last; ++i) {
+            parent->m_Children[i] = parent->m_Children[i + 1];
+            parent->m_Children[i]->m_Index = i;
+        }
+        parent->m_Children[last] = child;
+        child->m_Index = last;
+    }
 }
 
 void CKSceneGraphNode::PrioritiesChanged() {

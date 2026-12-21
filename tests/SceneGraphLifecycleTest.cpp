@@ -181,11 +181,16 @@ TEST_F(SceneGraphLifecycleTest, VisibilityChangesMoveOnlyEligibleChildrenAndProp
 
 TEST_F(SceneGraphLifecycleTest, RemovingTheLastEligibleChildReconcilesAHiddenAncestorEvenWhenItsOwnContextMaskSurvives) {
     RCK3dEntity *hidden = Entity(), *destination = Entity(), *child = Entity();
+    RCK3dEntity *overlay = Entity();
+    ASSERT_NE(nullptr, overlay);
     ASSERT_NE(nullptr, hidden); ASSERT_NE(nullptr, destination); ASSERT_NE(nullptr, child);
     ASSERT_TRUE(child->SetParent(GraphAPI(hidden)));
     View->AddObject(hidden); View->AddObject(destination); View->AddObject(child);
+    View->AddObject(overlay);
     hidden->Show(CKHIDE);
     CKSceneGraphNode *parent = hidden->m_SceneGraphNode;
+    ASSERT_LT(parent->m_Index, destination->m_SceneGraphNode->m_Index);
+    ASSERT_LT(destination->m_SceneGraphNode->m_Index, overlay->m_SceneGraphNode->m_Index);
     ASSERT_EQ(1, parent->m_ChildToBeParsedCount);
     ASSERT_TRUE(parent->IsToBeParsed());
     ASSERT_LT(parent->m_Index, Manager->GetRootNode()->m_ChildToBeParsedCount);
@@ -196,6 +201,8 @@ TEST_F(SceneGraphLifecycleTest, RemovingTheLastEligibleChildReconcilesAHiddenAnc
     EXPECT_EQ(0, parent->m_ChildToBeParsedCount);
     EXPECT_FALSE(parent->IsToBeParsed());
     EXPECT_GE(parent->m_Index, Manager->GetRootNode()->m_ChildToBeParsedCount);
+    Manager->GetRootNode()->SortNodes();
+    EXPECT_LT(destination->m_SceneGraphNode->m_Index, overlay->m_SceneGraphNode->m_Index);
     ExpectPrefix(Manager->GetRootNode());
     ExpectPrefix(destination->m_SceneGraphNode);
     EXPECT_TRUE(hidden->IsInRenderContext(View));
