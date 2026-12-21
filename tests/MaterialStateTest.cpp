@@ -122,6 +122,21 @@ TEST_F(MaterialStateTest, TransparencyClassificationSeparatesBlendsCutoutsAndNon
     material.EnableAlphaBlend(FALSE); EXPECT_FALSE(material.IsAlphaTransparent());
     material.EnableAlphaBlend(); material.SetDestBlend(VXBLEND_ZERO); EXPECT_FALSE(material.IsAlphaTransparent());
 }
+TEST_F(MaterialStateTest, DepthWritingAdditiveOverlaysStayInTheTransparentPass) {
+    RCKMaterial material(Context);
+    material.EnableAlphaBlend();
+    material.EnableAlphaTest();
+    material.EnableZWrite(TRUE);
+    material.SetSourceBlend(VXBLEND_ONE);
+    material.SetDestBlend(VXBLEND_ONE);
+    EXPECT_TRUE(material.IsAlphaTransparent());
+
+    material.SetAlphaFunc(VXCMP_GREATER);
+    material.SetSourceBlend(VXBLEND_SRCALPHA);
+    EXPECT_TRUE(material.IsAlphaTransparent());
+    material.SetDestBlend(VXBLEND_INVSRCALPHA);
+    EXPECT_FALSE(material.IsAlphaTransparent());
+}
 TEST_F(MaterialStateTest, CallbackRetrievalPreservesCallableAndArgumentIncludingNullOutput) {
     RCKMaterial material(Context); void *argument = &material; EXPECT_EQ(nullptr, material.GetCallback(&argument)); EXPECT_EQ(nullptr, argument);
     int calls = 0; material.SetCallback(&MaterialCallback, &calls);
