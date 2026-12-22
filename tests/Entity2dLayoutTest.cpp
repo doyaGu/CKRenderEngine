@@ -131,6 +131,36 @@ TEST_F(Entity2dLayoutTest, CameraFitCentersBothRootReferencesAndKeepsPickingInSc
     PixelRect(entity, 0, 0, 606, 540);
 }
 
+TEST_F(Entity2dLayoutTest, FullTargetOverlayKeepsItsAnimatedRectAcrossCameraFitAndResize) {
+    View->ChangeCurrentRenderOptions(CK_RENDER_FIT2DTOCAMERA, 0);
+    RCK2dEntity *overlay = Entity(), *child = Entity();
+    overlay->SetHomogeneousCoordinates(TRUE);
+    overlay->SetHomogeneousRect(VxRect(0, 0, 1, 1));
+    ASSERT_TRUE(overlay->UpdateExtents(View));
+    PixelRect(overlay, 200.f / 3, 0, 1000.f / 3, 200);
+    overlay->ModifyFlags(CK_2DENTITY_IGNORECAMERAFIT);
+    ASSERT_TRUE(overlay->UpdateExtents(View));
+    PixelRect(overlay, 0, 0, 400, 200);
+    View->m_ViewportData.ViewWidth = 600;
+    ASSERT_TRUE(overlay->UpdateExtents(View));
+    PixelRect(overlay, 0, 0, 600, 200);
+    overlay->SetHomogeneousRect(VxRect(0, .75f, .5f, 1));
+    PixelRect(overlay, 0, 150, 300, 200);
+    child->SetParent(API(overlay));
+    child->ModifyFlags(CK_2DENTITY_IGNORECAMERAFIT);
+    child->SetHomogeneousCoordinates(TRUE);
+    child->SetHomogeneousRect(VxRect(0, 0, .5f, 1));
+    PixelRect(child, 0, 150, 150, 200);
+    overlay->EnableRatioOffset(FALSE);
+    overlay->EnableClipToCamera(FALSE);
+    View->m_Settings.m_Rect.right = 1200;
+    ASSERT_TRUE(overlay->UpdateExtents(View));
+    PixelRect(overlay, 0, 450, 600, 600);
+    overlay->ModifyFlags(0, CK_2DENTITY_IGNORECAMERAFIT);
+    ASSERT_TRUE(overlay->UpdateExtents(View));
+    PixelRect(overlay, 200, 450, 600, 600);
+}
+
 TEST_F(Entity2dLayoutTest, CameraFitRespectsParentAndViewportOffsetsOnce) {
     View->ChangeCurrentRenderOptions(CK_RENDER_FIT2DTOCAMERA, 0);
     View->m_ViewportData.ViewWidth = 300;

@@ -259,8 +259,11 @@ void RCK2dEntity::GetHomogeneousRelativeRect(VxRect &rect) {
         return;
     }
 
-    if (ctx)
-        rect = ctx->Get2dRect(IsRatioOffset());
+    if (ctx) {
+        rect = (m_Flags & CK_2DENTITY_IGNORECAMERAFIT)
+            ? ctx->Get2dTargetRect(IsRatioOffset())
+            : ctx->Get2dRect(IsRatioOffset());
+    }
 }
 
 void RCK2dEntity::SetSourceRect(VxRect &rect) {
