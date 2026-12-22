@@ -259,10 +259,21 @@ void RCK2dEntity::GetHomogeneousRelativeRect(VxRect &rect) {
         return;
     }
 
-    if (ctx) {
-        rect = (m_Flags & CK_2DENTITY_IGNORECAMERAFIT)
-            ? ctx->Get2dTargetRect(IsRatioOffset())
-            : ctx->Get2dRect(IsRatioOffset());
+    if (!ctx)
+        return;
+
+    const CKBOOL viewport = IsRatioOffset();
+    if (m_Flags & CK_2DENTITY_IGNORECAMERAFIT) {
+        rect = ctx->Get2dTargetRect(viewport);
+        return;
+    }
+
+    rect = ctx->Get2dRect(viewport);
+    if (m_Flags & CK_2DENTITY_ANCHORCAMERAFIT) {
+        // Equal anchors on an axis keep it centered. Only translate the fitted area.
+        const int x = !!(m_Flags & CK_2DENTITY_STICKRIGHT) - !!(m_Flags & CK_2DENTITY_STICKLEFT);
+        const int y = !!(m_Flags & CK_2DENTITY_STICKBOTTOM) - !!(m_Flags & CK_2DENTITY_STICKTOP);
+        rect.Translate(Vx2DVector(x * rect.left, y * rect.top));
     }
 }
 

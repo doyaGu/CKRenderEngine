@@ -161,6 +161,36 @@ TEST_F(Entity2dLayoutTest, FullTargetOverlayKeepsItsAnimatedRectAcrossCameraFitA
     PixelRect(overlay, 200, 450, 600, 600);
 }
 
+TEST_F(Entity2dLayoutTest, AnchoredCameraFitMovesTheOriginWithoutScalingTheLayout) {
+    View->ChangeCurrentRenderOptions(CK_RENDER_FIT2DTOCAMERA, 0);
+    View->m_ViewportData.ViewWidth = 600;
+    View->m_ViewportData.ViewHeight = 300;
+    RCK2dEntity *entity = Entity();
+    entity->SetHomogeneousCoordinates(TRUE);
+    entity->SetHomogeneousRect(VxRect(.25f, .25f, .75f, .75f));
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 200, 75, 400, 225);
+    entity->ModifyFlags(CK_2DENTITY_ANCHORCAMERAFIT);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 100, 75, 300, 225);
+    entity->ModifyFlags(CK_2DENTITY_STICKRIGHT, CK_2DENTITY_STICKLEFT);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 300, 75, 500, 225);
+    EXPECT_EQ(nullptr, entity->Pick(Vx2DVector(319, 130), TRUE));
+    EXPECT_EQ(API(entity), entity->Pick(Vx2DVector(321, 130), TRUE));
+    entity->ModifyFlags(CK_2DENTITY_STICKLEFT);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 200, 75, 400, 225);
+    View->m_ViewportData.ViewWidth = 400;
+    View->m_ViewportData.ViewHeight = 500;
+    entity->ModifyFlags(CK_2DENTITY_STICKBOTTOM, CK_2DENTITY_STICKTOP);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 100, 275, 300, 425);
+    View->ChangeCurrentRenderOptions(0, CK_RENDER_FIT2DTOCAMERA);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 100, 125, 300, 375);
+}
+
 TEST_F(Entity2dLayoutTest, CameraFitRespectsParentAndViewportOffsetsOnce) {
     View->ChangeCurrentRenderOptions(CK_RENDER_FIT2DTOCAMERA, 0);
     View->m_ViewportData.ViewWidth = 300;
