@@ -112,6 +112,46 @@ TEST_F(Entity2dLayoutTest, RootRelativeRectUsesViewportOrWindowDimensionsAtZeroO
     PixelRect(entity, 200, 300, 400, 450);
 }
 
+TEST_F(Entity2dLayoutTest, CameraFitCentersBothRootReferencesAndKeepsPickingInScreenPixels) {
+    View->m_Settings.m_Rect.right = View->m_ViewportData.ViewWidth = 2424;
+    View->m_Settings.m_Rect.bottom = View->m_ViewportData.ViewHeight = 1080;
+    View->m_ViewportData.ViewX = View->m_ViewportData.ViewY = 0;
+    View->ChangeCurrentRenderOptions(CK_RENDER_FIT2DTOCAMERA | CK_RENDER_ADJUSTFOV, CK_RENDER_USECAMERARATIO);
+    RCK2dEntity *entity = Entity();
+    entity->SetHomogeneousCoordinates(TRUE);
+    entity->SetHomogeneousRect(VxRect(0, 0, .25f, .5f));
+    PixelRect(entity, 492, 0, 852, 540);
+    entity->EnableRatioOffset(FALSE);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 492, 0, 852, 540);
+    EXPECT_EQ(nullptr, entity->Pick(Vx2DVector(490, 100), TRUE));
+    EXPECT_EQ(API(entity), entity->Pick(Vx2DVector(500, 100), TRUE));
+    View->ChangeCurrentRenderOptions(0, CK_RENDER_FIT2DTOCAMERA);
+    ASSERT_TRUE(entity->UpdateExtents(View));
+    PixelRect(entity, 0, 0, 606, 540);
+}
+
+TEST_F(Entity2dLayoutTest, CameraFitRespectsParentAndViewportOffsetsOnce) {
+    View->ChangeCurrentRenderOptions(CK_RENDER_FIT2DTOCAMERA, 0);
+    View->m_ViewportData.ViewWidth = 300;
+    View->m_ViewportData.ViewHeight = 300;
+    RCK2dEntity *parent = Entity(), *child = Entity();
+    parent->SetHomogeneousCoordinates(TRUE);
+    parent->SetHomogeneousRect(VxRect(0, 0, 1, 1));
+    ASSERT_TRUE(parent->UpdateExtents(View));
+    PixelRect(parent, 0, 37.5f, 300, 262.5f);
+    EXPECT_EQ(nullptr, parent->Pick(Vx2DVector(25, 66), TRUE));
+    EXPECT_EQ(API(parent), parent->Pick(Vx2DVector(25, 68), TRUE));
+    child->SetParent(API(parent));
+    child->SetHomogeneousCoordinates(TRUE);
+    child->SetHomogeneousRect(VxRect(.25f, 0, .75f, 1));
+    PixelRect(child, 75, 37.5f, 225, 262.5f);
+    parent->EnableRatioOffset(FALSE);
+    VxRect relative;
+    parent->GetHomogeneousRelativeRect(relative);
+    Rect(relative, 0, 0, 800, 600);
+}
+
 TEST_F(Entity2dLayoutTest, HomogeneousPositionAndSizeUpdatePixelsAndIgnorePixelReference) {
     RCK2dEntity *entity = Entity(), *reference = Entity();
     reference->SetRect(VxRect(500, 600, 900, 1000)); entity->SetHomogeneousCoordinates(TRUE);

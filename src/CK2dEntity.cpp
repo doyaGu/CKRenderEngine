@@ -259,19 +259,8 @@ void RCK2dEntity::GetHomogeneousRelativeRect(VxRect &rect) {
         return;
     }
 
-    if (IsRatioOffset()) {
-        if (ctx) {
-            ctx->GetViewRect(rect);
-        }
-    } else {
-        if (ctx) {
-            ctx->GetWindowRect(rect, FALSE);
-        }
-    }
-
-    // Translate rect so that its top-left is at origin
-    Vx2DVector offset(-rect.left, -rect.top);
-    rect.Translate(offset);
+    if (ctx)
+        rect = ctx->Get2dRect(IsRatioOffset());
 }
 
 void RCK2dEntity::SetSourceRect(VxRect &rect) {

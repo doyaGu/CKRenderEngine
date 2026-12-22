@@ -377,6 +377,32 @@ TEST_F(RenderContextOptionsTest, UnchangedRootDimensionsDoNotRelayoutDescendants
 }
 
 
+TEST_F(RenderContextOptionsTest, Fit2dUsesLiveCameraAspectWithoutChangingProjectionOrWindow) {
+    RCKCamera *camera = Camera();
+    ASSERT_NE(nullptr, camera);
+    Device->SetCurrentRenderOptions(CK_RENDER_CLEARZ | CK_RENDER_ADJUSTFOV);
+    Device->PrepareCameras();
+    const VxMatrix projection = Device->GetProjectionTransformationMatrix();
+    const VxRect window(0, 0, 640, 360);
+    EXPECT_EQ(window, Device->Get2dRect());
+    Device->ChangeCurrentRenderOptions(CK_RENDER_FIT2DTOCAMERA, 0);
+    Device->PrepareCameras();
+    EXPECT_EQ(VxRect(80, 0, 560, 360), Device->Get2dRect());
+    EXPECT_EQ(Device->Get2dRect(), Device->Get2dRect(TRUE));
+    Matrix(projection, Device->GetProjectionTransformationMatrix());
+    VxRect actual;
+    Device->GetViewRect(actual);
+    EXPECT_EQ(window, actual);
+    Device->GetWindowRect(actual, FALSE);
+    EXPECT_EQ(window, actual);
+    camera->SetAspectRatio(16, 9);
+    EXPECT_EQ(window, Device->Get2dRect());
+    camera->SetAspectRatio(2, 1);
+    EXPECT_EQ(VxRect(0, 20, 640, 340), Device->Get2dRect());
+    Device->ChangeCurrentRenderOptions(0, CK_RENDER_FIT2DTOCAMERA);
+    EXPECT_EQ(window, Device->Get2dRect());
+}
+
 TEST_F(RenderContextOptionsTest, AdjustFovPreservesVerticalViewWithoutChangingCamera) {
     RCKCamera *camera = Camera();
     ASSERT_NE(nullptr, camera);

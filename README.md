@@ -48,6 +48,29 @@ the renderer to include the backend identity in each driver descriptor.
 
 Tests and reference provenance live in `tests/` and `tests/reference/`. The original `CKDX8Rasterizer.dll` is the visual oracle. The scene capture tool compares procedural scenes; GPU pixel gates require a real visible window for local acceptance.
 
+## Widescreen compositions
+
+The default context fits the 3D viewport to the camera. To fill the window
+and preserve the authored interface, set these options before the first frame
+on each new render context.
+
+```cpp
+render->ChangeCurrentRenderOptions(CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA,
+                                   CK_RENDER_USECAMERARATIO);
+```
+
+`CK_RENDER_ADJUSTFOV` preserves the vertical perspective field of view.
+`CK_RENDER_FIT2DTOCAMERA` independently centers the largest rectangle with
+the attached camera's aspect ratio (4:3 without a camera). Root homogeneous
+entities and screen-relative 2D text use that layout. Child coordinates
+remain relative to their parent. Absolute pixel coordinates, the camera
+itself, and the window and viewport APIs retain their original meanings.
+
+Use `Get2dRect()` for window-local layout or `Get2dRect(TRUE)` for
+viewport-local layout. Include the rectangle's origin when converting
+between pixels and normalized coordinates. Pass the original pointer
+position to `Pick2D` so the layout offset is applied only once.
+
 ## Support scope
 
 The instructions in this document describe CKRenderEngine's `sdl` branch. [NeMo2](https://github.com/doyaGu/NeMo2) builds and tests it on Windows, Linux, and macOS, including backend runtime gates for Direct3D 12, Vulkan and Metal.
