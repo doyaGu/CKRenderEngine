@@ -1110,7 +1110,6 @@ static void CommonInterleaveMatchesGenericPacking()
         data.NormalStride = sizeof(normals[0]);
         data.TexCoordPtr = (void *)texcoords;
         data.TexCoordStride = sizeof(texcoords[0]);
-        data.TexCoordPtrs[0] = (void *)normals;
         data.TexCoordStrides[0] = sizeof(normals[0]);
         data.ColorPtr = (void *)diffuse;
         data.ColorStride = sizeof(diffuse[0]);
@@ -1118,10 +1117,12 @@ static void CommonInterleaveMatchesGenericPacking()
         data.SpecularColorStride = sizeof(specular[0]);
 
         const CKDWORD stride = CKFFVertexLayout::ComputeStride(layouts[layout]);
-        for (CKBYTE componentCount = 1; componentCount <= 4; ++componentCount) {
+        const CKBYTE uvWidths[][2] = {{1, 4}, {2, 4}, {3, 4}, {4, 4}, {2, 2}, {2, 0}};
+        for (const auto &widths : uvWidths) {
             CKBYTE componentCounts[CKFF_MAX_TEXTURE_STAGES] = {};
-            componentCounts[0] = componentCount;
-            componentCounts[1] = 4;
+            componentCounts[0] = widths[0];
+            componentCounts[1] = widths[1];
+            data.TexCoordPtrs[0] = widths[1] ? (void *)normals : nullptr;
             XBuffer<CKBYTE> fast(stride * data.VertexCount, 0xCD);
             XBuffer<CKBYTE> generic(stride * data.VertexCount, 0xCD);
             CKTransientGeometry::InterleaveVertices(

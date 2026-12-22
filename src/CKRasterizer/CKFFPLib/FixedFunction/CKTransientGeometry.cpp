@@ -1448,13 +1448,17 @@ void CKTransientGeometry::InterleaveVertices(void *dst, CKDWORD stride, CKDWORD 
 {
     CKRE_PROFILE_SCOPE("CKRE.FFP.Interleave");
 
-    // DrawPrimitiveDataToFormatFlags produces one of these three layouts for
+    // DrawPrimitiveDataToFormatFlags produces these common layouts for
     // the ordinary mesh/particle path. Hoist format, default and stream
     // decisions out of the vertex loop instead of rechecking every optional
     // attribute and all eight texture stages for every vertex.
     const CKDWORD common = CKFF_VF_TEXCOORD0 | CKFF_VF_COLOR0 | CKFF_VF_COLOR1;
     const bool position3 = formatFlags == (common | CKFF_VF_POSITION);
-    const bool positionNormal = formatFlags == (common | CKFF_VF_POSITION | CKFF_VF_NORMAL);
+    const CKDWORD lit = common | CKFF_VF_POSITION | CKFF_VF_NORMAL;
+    const bool dualUV = formatFlags == (lit | CKFF_VF_TEXCOORD1) &&
+                        TexcoordComponentCount(texcoordComponentCounts, 0) == 2 &&
+                        TexcoordComponentCount(texcoordComponentCounts, 1) == 2;
+    const bool positionNormal = formatFlags == lit || dualUV;
     const bool positionT = formatFlags == (common | CKFF_VF_POSITIONT);
     if (data && (position3 || positionNormal || positionT)) {
         const CKDWORD texcoordComponentCount = TexcoordComponentCount(texcoordComponentCounts, 0);
@@ -1462,7 +1466,7 @@ void CKTransientGeometry::InterleaveVertices(void *dst, CKDWORD stride, CKDWORD 
         const CKDWORD positionBytes = positionT ? 16 : 12;
         const CKDWORD normalOffset = positionBytes;
         const CKDWORD texcoordOffset = normalOffset + (positionNormal ? 12 : 0);
-        const CKDWORD color0Offset = texcoordOffset + 16;
+        const CKDWORD color0Offset = texcoordOffset + (dualUV ? 32 : 16);
         const CKDWORD color1Offset = color0Offset + 4;
         const float defaultPosition3[3] = {0.0f, 0.0f, 0.0f};
         const float defaultPositionT[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -1487,6 +1491,10 @@ void CKTransientGeometry::InterleaveVertices(void *dst, CKDWORD stride, CKDWORD 
         const CKDWORD defaultSpecular = positionT ? 0xFF000000u : 0x00000000u;
         CKBYTE *out = (CKBYTE *)dst;
         if (texcoordComponentCount == 2) {
+            const CKBYTE *uv1 = dualUV && data->TexCoordPtrs[0]
+                                    ? (const CKBYTE *)data->TexCoordPtrs[0]
+                                    : (const CKBYTE *)defaultTexcoord;
+            const CKDWORD uv1Stride = dualUV && data->TexCoordPtrs[0] ? data->TexCoordStrides[0] : 0;
             for (CKDWORD i = 0; i < vertexCount; ++i) {
                 if (positionT)
                     memcpy(out, positions, 16);
@@ -1496,6 +1504,10 @@ void CKTransientGeometry::InterleaveVertices(void *dst, CKDWORD stride, CKDWORD 
                     memcpy(out + normalOffset, normals, 12);
                 memcpy(out + texcoordOffset, texcoords, 8);
                 memset(out + texcoordOffset + 8, 0, 8);
+                if (dualUV) {
+                    memcpy(out + texcoordOffset + 16, uv1 + i * uv1Stride, 8);
+                    memset(out + texcoordOffset + 24, 0, 8);
+                }
 
                 CKDWORD color0 = 0xFFFFFFFFu;
                 if (colors) {
