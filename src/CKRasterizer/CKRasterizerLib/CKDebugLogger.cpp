@@ -41,13 +41,9 @@ CKDebugLogger::CKDebugLogger() : CKDebugLogger(true)
 {}
 
 CKDebugLogger::CKDebugLogger(bool legacy)
-    : m_OutputEnabled(CKRenderDebugSettings().GetBool("Output", false)), m_DebuggerEnabled(true),
-      m_FileEnabled(true), m_File(nullptr), m_Append(!legacy)
+    : m_DefaultLogFile("CK2_3D_Debug.log"), m_OutputEnabled(CKRenderDebugSettings().GetBool("Output", false)),
+      m_DebuggerEnabled(true), m_FileEnabled(true), m_File(nullptr), m_Append(!legacy)
 {
-    m_LogFilePath = CKRenderUserFile((const void *)&CKDebugLogger::Instance, "CK2_3D_Debug.log");
-    if (m_LogFilePath.Length() == 0)
-        m_LogFilePath = "CK2_3D_Debug.log";
-
     XString configPath;
     if (CKRenderDebugSettings().GetString("LogPath", configPath))
         m_LogFilePath = configPath;
@@ -97,6 +93,21 @@ void CKDebugLogger::SetLogFilePath(const char *path)
 
     VxMutexLock lock(m_Mutex);
     m_LogFilePath = path;
+    if (m_File) {
+        fclose(m_File);
+        m_File = nullptr;
+    }
+}
+
+void CKDebugLogger::SetDefaultLogFile(const char *name)
+{
+    if (!name || !*name) {
+        return;
+    }
+
+    VxMutexLock lock(m_Mutex);
+    m_DefaultLogFile = name;
+    m_LogFilePath = "";
     if (m_File) {
         fclose(m_File);
         m_File = nullptr;
@@ -181,7 +192,17 @@ void CKDebugLogger::OpenFileIfNeeded()
         return;
     }
 
-    m_File = fopen(m_LogFilePath.CStr(), m_Append ? "a" : "w");
+    m_File = OpenFile(m_Append ? "a" : "w");
+}
+
+FILE *CKDebugLogger::OpenFile(const char *mode)
+{
+    if (m_LogFilePath.Empty()) {
+        m_LogFilePath = CKRenderUserFile((const void *)&CKDebugLogger::Instance, m_DefaultLogFile.CStr());
+        if (m_LogFilePath.Empty())
+            m_LogFilePath = m_DefaultLogFile;
+    }
+    return fopen(m_LogFilePath.CStr(), mode);
 }
 
 void CKDebugLogger::WriteTagged(const char *tag, const char *message)
@@ -210,7 +231,7 @@ void CKDebugLogger::WriteFileLine(const char *message)
         return;
     VxMutexLock lock(m_Mutex);
     if (!m_File)
-        m_File = fopen(m_LogFilePath.CStr(), "a");
+        m_File = OpenFile("a");
     if (m_File) {
         fprintf(m_File, "%s\n", message);
         fflush(m_File);

@@ -25,6 +25,8 @@ public:
     void EnableDebuggerOutput(bool enable);
     void EnableFileOutput(bool enable);
     void SetLogFilePath(const char *path);
+    // A name in the user's folder. The folder is looked up, and by that made, only when the file is opened.
+    void SetDefaultLogFile(const char *name);
 
     void Log(const char *msg);
     void Logf(const char *fmt, ...);
@@ -39,8 +41,10 @@ private:
     CKDebugLogger &operator=(const CKDebugLogger &) = delete;
 
     void OpenFileIfNeeded();
+    FILE *OpenFile(const char *mode);
 
-    XString m_LogFilePath;
+    XString m_LogFilePath;      // empty: m_DefaultLogFile in the user's folder
+    XString m_DefaultLogFile;
     std::atomic<bool> m_OutputEnabled;
     bool m_DebuggerEnabled;
     bool m_FileEnabled;
