@@ -83,11 +83,20 @@ TEST_F(CurvePointTransformTest, SetPositionTransformsReferencePointIncludingTran
     reference.SetWorldMatrix(Pose()); Prime(owner, other, point); const VxVector position(1, 2, 3);
     Entity(point)->SetPosition(&position, Entity(reference)); Vec(point.GetWorldMatrix()[3], 4, 22, 42); DirtyOnlyOwner(owner, other);
 }
-TEST_F(CurvePointTransformTest, ParentRelativeSetPositionRetainsLocalDisplacementAtLargeTranslation) {
+TEST_F(CurvePointTransformTest, ParentRelativeSetPositionDerivesLocalDisplacementFromRoundedWorldPosition) {
     RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context); owner.SetPosition3f(100000000, 0, 0);
     Prime(owner, other, point); const VxVector position(4, 2, 3); VxVector result;
     Entity(point)->SetPosition(&position, Entity(owner)); Entity(point)->GetPosition(&result, Entity(owner));
-    Vec(result, 4, 2, 3); DirtyOnlyOwner(owner, other);
+    // At 100000000 adjacent floats are 8 units apart. The halfway offset rounds back to the parent.
+    Vec(point.GetWorldMatrix()[3], 100000000, 2, 3);
+    Vec(result, 0, 2, 3); DirtyOnlyOwner(owner, other);
+}
+TEST_F(CurvePointTransformTest, ParentRelativeSetPositionRetainsRepresentableDisplacementAtLargeTranslation) {
+    RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context); owner.SetPosition3f(100000000, 0, 0);
+    Prime(owner, other, point); const VxVector position(8, 2, 3); VxVector result;
+    Entity(point)->SetPosition(&position, Entity(owner)); Entity(point)->GetPosition(&result, Entity(owner));
+    Vec(point.GetWorldMatrix()[3], 100000008, 2, 3);
+    Vec(result, 8, 2, 3); DirtyOnlyOwner(owner, other);
 }
 TEST_F(CurvePointTransformTest, SetPositionKeepChildrenPreservesChildWorldCoordinates) {
     RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context); RCK3dEntity child(Context);
