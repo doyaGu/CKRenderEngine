@@ -211,21 +211,44 @@ TEST_F(CurveGeometryTest, ParentTransformContributesToWorldSamplingAndNotLocalCu
     ASSERT_EQ(CK_OK, curve.GetPos(0.5f, &position, &direction)); Vec(position, 14, 20, 30); Vec(direction, 1, 0, 0);
     EXPECT_EQ(4.0f, curve.GetLength());
 }
-TEST_F(CurveGeometryTest, LocalPointCacheSurvivesLargeWorldTranslationWithoutRoundTripLoss) {
+TEST_F(CurveGeometryTest, LocalMatrixAndParentRelativePositionDifferAfterLargeWorldTranslation) {
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context);
-    Attach(curve, a, 0, 0, 0); Attach(curve, b, 4, 0, 0);
+    Attach(curve, a, 0, 0, 0); Attach(curve, b, 2, 0, 0);
     VxMatrix moved = curve.GetLocalMatrix(); moved[3].Set(100000000.0f, 0, 0); curve.SetLocalMatrix(moved);
-    const VxVector local(4, 0, 0); b.SetPosition(&local, Entity(curve));
+    VxMatrix local = b.GetLocalMatrix();
+    local[3].Set(4, 0, 0);
+    b.SetLocalMatrix(local);
     EXPECT_EQ(4.0f, curve.GetLength()); VxVector position;
     ASSERT_EQ(CK_OK, curve.GetLocalPos(0.5f, &position)); Vec(position, 2, 0, 0);
     b.GetReservedVector(&position); Vec(position, 4, 0, 0);
+
+    // The world position loses the four-unit offset before the inverse transform.
+    b.SetPosition(&local[3], Entity(curve));
+    EXPECT_EQ(moved[3].x, b.GetWorldMatrix()[3].x);
+    EXPECT_EQ(0.0f, b.GetLocalMatrix()[3].x);
+    EXPECT_EQ(0.0f, curve.GetLength());
+    ASSERT_EQ(CK_OK, curve.GetLocalPos(0.5f, &position)); Vec(position, 0, 0, 0);
+    b.GetReservedVector(&position); Vec(position, 0, 0, 0);
 }
-TEST_F(CurveGeometryTest, LocalPointCacheSurvivesCollapsedWorldScaleThroughParentReferential) {
+TEST_F(CurveGeometryTest, LocalMatrixAndParentRelativePositionUseDistinctPathsAtZeroScale) {
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context);
-    Attach(curve, a, 0, 0, 0); Attach(curve, b, 4, 0, 0);
+    Attach(curve, a, 0, 0, 0); Attach(curve, b, 2, 0, 0);
     const VxVector scale(0, 2, 3); curve.SetScale(&scale);
-    const VxVector local(4, 0, 0); b.SetPosition(&local, Entity(curve));
+    VxMatrix local = b.GetLocalMatrix();
+    local[3].Set(4, 0, 0);
+    b.SetLocalMatrix(local);
     EXPECT_EQ(4.0f, curve.GetLength()); VxVector position;
     ASSERT_EQ(CK_OK, curve.GetLocalPos(0.5f, &position)); Vec(position, 2, 0, 0);
     ASSERT_EQ(CK_OK, curve.GetPos(0.5f, &position)); Vec(position, 0, 0, 0);
+
+    // SetScale substitutes a small nonzero axis. The curve caches the inverse-transformed point.
+    b.SetPosition(&local[3], Entity(curve));
+    VxVector recovered;
+    curve.InverseTransform(&recovered, &b.GetWorldMatrix()[3], nullptr);
+    EXPECT_EQ(recovered.x, b.GetLocalMatrix()[3].x);
+    EXPECT_EQ(recovered.x, curve.GetLength());
+    ASSERT_EQ(CK_OK, curve.GetLocalPos(0.5f, &position));
+    EXPECT_EQ(recovered.x * 0.5f, position.x);
+    b.GetReservedVector(&position);
+    EXPECT_EQ(recovered.x, position.x);
 }
