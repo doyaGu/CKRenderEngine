@@ -16,6 +16,20 @@
 #include "RCKObjectAnimation.h"
 #include "RCKSkin.h"
 
+// BallanceMMO x87-soft headless engine (VX_X87_GAME): the 2002 CK2_3D.dll computes SetOrientation's cross product and
+// its normalise-and-rescale with its own x87 helpers (0xBF80, 0xBEC0, 0xBFF0; CK2_3DX87.cpp); other builds keep the
+// float formulas.
+#if defined(VX_X87_GAME)
+#include "CK2_3DX87.h"
+#define X87_CROSS(a, b) ck2_3d_x87_cross((a), (b))
+#define X87_MAGNITUDE(v) ck2_3d_x87_magnitude(v)
+#define X87_NORMALIZED_SCALED(v, s) ck2_3d_x87_scaled(ck2_3d_x87_normalized(v), (s))
+#else
+#define X87_CROSS(a, b) CrossProduct((a), (b))
+#define X87_MAGNITUDE(v) Magnitude(v)
+#define X87_NORMALIZED_SCALED(v, s) (Normalize(v) * (s))
+#endif
+
 extern int (*g_RayIntersection)(RCKMesh *, VxVector &, VxVector &, VxIntersectionDesc *, CK_RAYINTERSECTION, VxMatrix const &);
 
 CK_CLASSID RCK3dEntity::m_ClassID = CKCID_3DENTITY;
@@ -1528,7 +1542,7 @@ void RCK3dEntity::SetOrientation(const VxVector *Dir, const VxVector *Up, const 
         if (Right) {
             Vx3DRotateVector(&rotRight, Ref->GetWorldMatrix(), Right);
         } else {
-            rotRight = CrossProduct(rotUp, rotDir);
+            rotRight = X87_CROSS(rotUp, rotDir);
         }
 
         m_WorldMatrix[0][0] = (rotRight.x == 0.0f) ? kEps : rotRight.x;
@@ -1548,7 +1562,7 @@ void RCK3dEntity::SetOrientation(const VxVector *Dir, const VxVector *Up, const 
             m_WorldMatrix[0][1] = (Right->y == 0.0f) ? kEps : Right->y;
             m_WorldMatrix[0][2] = (Right->z == 0.0f) ? kEps : Right->z;
         } else {
-            const VxVector cross = CrossProduct(*Up, *Dir);
+            const VxVector cross = X87_CROSS(*Up, *Dir);
             m_WorldMatrix[0][0] = (cross.x == 0.0f) ? kEps : cross.x;
             m_WorldMatrix[0][1] = (cross.y == 0.0f) ? kEps : cross.y;
             m_WorldMatrix[0][2] = (cross.z == 0.0f) ? kEps : cross.z;
@@ -1566,7 +1580,7 @@ void RCK3dEntity::SetOrientation(const VxVector *Dir, const VxVector *Up, const 
     const float savedScale[3] = {prevScale.x, prevScale.y, prevScale.z};
     for (int i = 0; i < 3; ++i) {
         VxVector axis(m_WorldMatrix[i][0], m_WorldMatrix[i][1], m_WorldMatrix[i][2]);
-        axis = Normalize(axis) * savedScale[i];
+        axis = X87_NORMALIZED_SCALED(axis, savedScale[i]);
         m_WorldMatrix[i][0] = axis.x;
         m_WorldMatrix[i][1] = axis.y;
         m_WorldMatrix[i][2] = axis.z;
@@ -2432,9 +2446,9 @@ void RCK3dEntity::GetScale(VxVector *Scale, CKBOOL Local) {
     VxVector axis0 = mat[0];
     VxVector axis1 = mat[1];
     VxVector axis2 = mat[2];
-    Scale->x = Magnitude(axis0);
-    Scale->y = Magnitude(axis1);
-    Scale->z = Magnitude(axis2);
+    Scale->x = X87_MAGNITUDE(axis0);
+    Scale->y = X87_MAGNITUDE(axis1);
+    Scale->z = X87_MAGNITUDE(axis2);
 }
 
 static void RCK3dEntity_ConstructMatrix(VxMatrix &dst, const VxVector *pos, const VxVector *scale, const VxQuaternion *quat) {
