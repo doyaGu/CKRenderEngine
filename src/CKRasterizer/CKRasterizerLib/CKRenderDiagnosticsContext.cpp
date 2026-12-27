@@ -72,19 +72,17 @@ void CKRenderDiagnosticsContext::Configure(CKRenderSettingsState *settings)
     CKRenderSettingsView debug(CKRenderSettingsSection::Debug,
                                settings ? &settings->Configuration : nullptr);
     XString path;
-    const bool explicitPath = debug.GetString("LogPath", path) && !path.Empty();
-    if (!explicitPath) {
+    if (debug.GetString("LogPath", path) && !path.Empty()) {
+        m_Storage->Output.SetLogFilePath(path.CStr());
+    } else {
         char filename[96];
         if (m_Storage->Interface.Id)
             snprintf(filename, sizeof(filename), "CK2_3D_Debug.context-%llu.log",
                      static_cast<unsigned long long>(m_Storage->Interface.Id));
         else
             snprintf(filename, sizeof(filename), "CK2_3D_Debug.log");
-        path = CKRenderUserFile((const void *)&CKRenderCurrentDiagnostics, filename);
-        if (path.Empty())
-            path = filename;
+        m_Storage->Output.SetDefaultLogFile(filename);
     }
-    m_Storage->Output.SetLogFilePath(path.CStr());
     m_Storage->Output.EnableOutput(debug.GetBool("Output", false));
 }
 
