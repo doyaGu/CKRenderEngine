@@ -1521,7 +1521,7 @@ void RCK3dEntity::SetOrientation(const VxVector *Dir, const VxVector *Up, const 
         if (Right) {
             Vx3DRotateVector(&rotRight, Ref->GetWorldMatrix(), Right);
         } else {
-            rotRight = CrossProduct(rotUp, rotDir);
+            rotRight = Vx3DCrossProduct(rotUp, rotDir);
         }
 
         m_WorldMatrix[0][0] = (rotRight.x == 0.0f) ? kEps : rotRight.x;
@@ -1541,7 +1541,7 @@ void RCK3dEntity::SetOrientation(const VxVector *Dir, const VxVector *Up, const 
             m_WorldMatrix[0][1] = (Right->y == 0.0f) ? kEps : Right->y;
             m_WorldMatrix[0][2] = (Right->z == 0.0f) ? kEps : Right->z;
         } else {
-            const VxVector cross = CrossProduct(*Up, *Dir);
+            const VxVector cross = Vx3DCrossProduct(*Up, *Dir);
             m_WorldMatrix[0][0] = (cross.x == 0.0f) ? kEps : cross.x;
             m_WorldMatrix[0][1] = (cross.y == 0.0f) ? kEps : cross.y;
             m_WorldMatrix[0][2] = (cross.z == 0.0f) ? kEps : cross.z;
@@ -1559,7 +1559,7 @@ void RCK3dEntity::SetOrientation(const VxVector *Dir, const VxVector *Up, const 
     const float savedScale[3] = {prevScale.x, prevScale.y, prevScale.z};
     for (int i = 0; i < 3; ++i) {
         VxVector axis(m_WorldMatrix[i][0], m_WorldMatrix[i][1], m_WorldMatrix[i][2]);
-        axis = Normalize(axis) * savedScale[i];
+        axis = Vx3DNormalizeVector(axis, savedScale[i]);
         m_WorldMatrix[i][0] = axis.x;
         m_WorldMatrix[i][1] = axis.y;
         m_WorldMatrix[i][2] = axis.z;
@@ -2425,9 +2425,9 @@ void RCK3dEntity::GetScale(VxVector *Scale, CKBOOL Local) {
     VxVector axis0 = mat[0];
     VxVector axis1 = mat[1];
     VxVector axis2 = mat[2];
-    Scale->x = Magnitude(axis0);
-    Scale->y = Magnitude(axis1);
-    Scale->z = Magnitude(axis2);
+    Scale->x = Vx3DVectorLength(axis0);
+    Scale->y = Vx3DVectorLength(axis1);
+    Scale->z = Vx3DVectorLength(axis2);
 }
 
 static void RCK3dEntity_ConstructMatrix(VxMatrix &dst, const VxVector *pos, const VxVector *scale, const VxQuaternion *quat) {
