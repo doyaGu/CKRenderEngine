@@ -1458,12 +1458,6 @@ Implementation based on decompilation at 0x10006ad8:
 - Calls WorldPositionChanged to update matrices and propagate to children
 *************************************************/
 void RCK3dEntity::SetPosition(const VxVector *Pos, CK3dEntity *Ref, CKBOOL KeepChildren) {
-    // Keep the requested parent-local value through world float rounding.
-    // Snapshot first because Pos can refer to the current local matrix.
-    const bool parentRelative = Ref && Ref == reinterpret_cast<CK3dEntity *>(m_Parent);
-    VxVector requestedLocal;
-    if (parentRelative) requestedLocal = *Pos;
-
     // Get pointer to translation component (row 3) of world matrix
     VxVector *worldPos = &m_WorldMatrix[3];
 
@@ -1476,7 +1470,6 @@ void RCK3dEntity::SetPosition(const VxVector *Pos, CK3dEntity *Ref, CKBOOL KeepC
     }
     // Preserve world/inverse matrix flags and propagate transform updates to children.
     WorldPositionChanged(KeepChildren, TRUE);
-    if (parentRelative) m_LocalMatrix[3] = requestedLocal;
 }
 
 /*************************************************
