@@ -336,13 +336,11 @@ CKObjectAnimation *RCKKeyedAnimation::GetAnimation(int index) {
 }
 
 void RCKKeyedAnimation::Clear() {
-    // Clear is also called by the SDL destructor. A child may already have
-    // unregistered itself, so only detach pointers still owned by the context.
-    // ClearAll deletes the children too, so there is none to detach.
+    // ClearAll destroys objects in reverse ID order. Detach children that
+    // outlive this group without dereferencing those already destroyed.
     for (CKObject **it = m_Animations.Begin(); it != m_Animations.End(); ++it) {
         RCKObjectAnimation *anim = static_cast<RCKObjectAnimation *>(*it);
-        if (!m_Context->m_InClearAll && m_Context->m_ObjectManager->IsObjectSafe(anim) &&
-            anim->m_ParentKeyedAnimation == this)
+        if (m_Context->m_ObjectManager->IsObjectSafe(anim) && anim->m_ParentKeyedAnimation == this)
             SetParentKeyedAnimation(anim, nullptr);
     }
     m_Animations.Clear();
