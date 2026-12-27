@@ -30,6 +30,11 @@ RCKCurvePoint::RCKCurvePoint(CKContext *Context, CKSTRING name)
  * @brief RCKCurvePoint destructor
  */
 RCKCurvePoint::~RCKCurvePoint() {
+    // When the context deletes it, PreDelete has undone its links to the entities that stay, and CheckPreDeletion of the
+    // curves that stay has taken it out of their lists. What still names it is deleted along with it.
+    if (IsToBeDeleted())
+        return;
+
     // A point may remain listed by multiple curves after it is reassigned.
     const CK_ID lastID = static_cast<CK_ID>(m_Context->GetObjectCount());
     bool parentAlive = false;
