@@ -56,6 +56,20 @@ protected:
 };
 }
 
+TEST_F(CurveLifecycleTest, DestroyPointWithoutNotificationRemovesItFromSurvivingCurves) {
+    new RCKRenderManager(Context);
+    RCKCurve first(Context), second(Context);
+    auto *point = static_cast<RCKCurvePoint *>(Context->CreateObject(CKCID_CURVEPOINT));
+    ASSERT_NE(nullptr, point);
+    ASSERT_EQ(CK_OK, first.AddControlPoint(API(*point)));
+    ASSERT_EQ(CK_OK, second.AddControlPoint(API(*point)));
+    CKDependencies dependencies;
+    dependencies.m_Flags = CK_DEPENDENCIES_NONE;
+    ASSERT_EQ(CK_OK, Context->DestroyObject(point, CK_DESTROY_NONOTIFY, &dependencies));
+    EXPECT_EQ(0, first.GetControlPointCount());
+    EXPECT_EQ(0, second.GetControlPointCount());
+}
+
 TEST_F(CurveLifecycleTest, RegisteredIdentityDefaultsAndActualPlatformLayout) {
     RCKCurve *curve = static_cast<RCKCurve *>(Context->CreateObject(CKCID_CURVE)); ASSERT_NE(nullptr, curve);
     EXPECT_EQ(43, curve->GetClassID()); EXPECT_EQ(curve, Context->GetObject(curve->GetID()));

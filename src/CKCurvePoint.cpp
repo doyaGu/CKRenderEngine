@@ -2,6 +2,7 @@
 
 #include "CKStateChunk.h"
 #include "CKFile.h"
+#include "CKContext.h"
 #include "CKObject.h"
 #include "CKBeObject.h"
 #include "CKCurve.h"
@@ -30,6 +31,11 @@ RCKCurvePoint::RCKCurvePoint(CKContext *Context, CKSTRING name)
  * @brief RCKCurvePoint destructor
  */
 RCKCurvePoint::~RCKCurvePoint() {
+    // ClearAll also deletes every curve. A leaf owned by its curve has no surviving entity links.
+    // Ordinary deletion can suppress CheckPreDeletion with CK_DESTROY_NONOTIFY.
+    if (m_Context->m_InClearAll && !GetChildrenCount() && (!GetParent() || GetParent() == m_Curve))
+        return;
+
     // A point may remain listed by multiple curves after it is reassigned.
     const CK_ID lastID = static_cast<CK_ID>(m_Context->GetObjectCount());
     bool parentAlive = false;
