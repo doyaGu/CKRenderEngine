@@ -702,6 +702,7 @@ RCK3dEntity::RCK3dEntity(CKContext *Context, CKSTRING name) : RCKRenderObject(Co
     m_LocalMatrix = VxMatrix::Identity();
     m_WorldMatrix = VxMatrix::Identity();
     m_InverseWorldMatrix = VxMatrix::Identity();
+    m_RenderExtents = VxRect(0.0f, 0.0f, 0.0f, 0.0f);
 
     m_MoveableFlags = VX_MOVEABLE_PICKABLE | VX_MOVEABLE_VISIBLE | VX_MOVEABLE_WORLDALIGNED | VX_MOVEABLE_RENDERCHANNELS;
 
