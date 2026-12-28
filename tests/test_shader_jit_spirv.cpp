@@ -113,6 +113,8 @@ enum {
     kGlslSMin = 39,
     kGlslSMax = 42,
     kGlslFClamp = 43,
+    kGlslNormalize = 69,
+    kGlslReflect = 71,
     kGlslNMin = 79,
     kGlslNMax = 80,
 };
@@ -1013,6 +1015,29 @@ void TestRejects() {
     TestCheck(!CKJitEmitSpirv(shader, kLayout, words), "shaders that fail verification are refused");
 }
 
+void TestVertexReflection() {
+    CKJitBuilder b(0);
+    const CKJitValue position = b.Input({0, 4, CKJIT_INPUT_ATTRIBUTE});
+    const CKJitValue view = b.Swizzle(position, "xyz");
+    const CKJitValue normal = b.Input({1, 3, CKJIT_INPUT_ATTRIBUTE});
+    const CKJitValue eye = b.Mul(view, b.Rsqrt(b.Dot(view, view)));
+    const CKJitValue projection = b.Dot(normal, eye);
+    const CKJitValue reflection = b.Sub(eye, b.Mul(b.Mul(projection, b.Float(2)), normal));
+    const CKJitValue tangent = b.Sub(eye, b.Mul(projection, normal));
+    const CKJitValue scaled = b.Mul(normal, b.Rsqrt(b.Dot(view, view)));
+    const CKJitVertexOutput outputs[] = {{0, CKJIT_INPUT_SMOOTH, reflection},
+                                         {1, CKJIT_INPUT_SMOOTH, tangent},
+                                         {2, CKJIT_INPUT_SMOOTH, scaled}};
+    CKJitVertexShader shader;
+    XArray<uint32_t> words;
+    TestCheck(b.FinishVertex(position, outputs, 3, shader) && CKJitEmitSpirv(shader, kVertexLayout, words),
+              "emit cube reflection coordinates");
+    Save("vertex_reflection", words);
+    const Module module(words);
+    TestCheck(module.CountGlsl(kGlslNormalize) == 1 && module.CountGlsl(kGlslReflect) == 1,
+              "only normalization and reflection match the precompiled vertex instructions");
+}
+
 void TestVertexShaders() {
     for (unsigned i = 0; i < sizeof(kVertexCases) / sizeof(kVertexCases[0]); ++i) {
         CKJitVertexShader shader;
@@ -1073,6 +1098,7 @@ int main(int argc, char **argv) {
     framework.Run("declarations are unique", TestDeclarationsAreUnique);
     framework.Run("constant outputs", TestConstantOutputs);
     framework.Run("rejects", TestRejects);
+    framework.Run("vertex reflection", TestVertexReflection);
     framework.Run("vertex shaders", TestVertexShaders);
     return framework.ExitCode();
 }

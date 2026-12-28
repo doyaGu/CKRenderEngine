@@ -146,6 +146,8 @@ enum {
     GLSLstd450FClamp = 43,
     GLSLstd450FMix = 46,
     GLSLstd450Fma = 50,
+    GLSLstd450Normalize = 69,
+    GLSLstd450Reflect = 71,
     GLSLstd450NMin = 79,
     GLSLstd450NMax = 80,
 };
@@ -294,6 +296,7 @@ private:
     uint32_t Translate(uint32_t index);
     uint32_t Control(uint32_t index);
     uint32_t Swizzle(const CKJitNode &node);
+    uint32_t VertexGeometry(const CKJitNode &node);
     uint32_t VectorTimesMatrix(const CKJitNode &node);
     uint32_t Select(const CKJitNode &node);
     uint32_t Sample(const CKJitNode &node);
@@ -772,12 +775,56 @@ uint32_t SpirvEmitter::VectorTimesMatrix(const CKJitNode &node)
     return 0;
 }
 
+// Match DXC's geometric instructions for vertex normals and cube coordinates.
+// The builder can commute both multiplication and dot product operands.
+uint32_t SpirvEmitter::VertexGeometry(const CKJitNode &node)
+{
+    const auto &nodes = m_Shader.Nodes;
+    const bool reflect = node.Op == CKJIT_OP_SUB;
+    const CKJitNode &product = reflect ? nodes[(int)node.Operands[1]] : node;
+    if (product.Op != CKJIT_OP_MUL)
+        return 0;
+
+    for (unsigned side = 0; side < 2; ++side) {
+        const uint32_t vector = product.Operands[side];
+        const CKJitNode &splat = nodes[(int)product.Operands[1 - side]];
+        if (splat.Op != CKJIT_OP_SWIZZLE)
+            continue;
+        const CKJitNode &scale = nodes[(int)splat.Operands[0]];
+        if (scale.Type != CKJIT_TYPE_FLOAT)
+            continue;
+
+        if (!reflect && scale.Op == CKJIT_OP_RSQRT) {
+            const CKJitNode &dot = nodes[(int)scale.Operands[0]];
+            if (dot.Op == CKJIT_OP_DOT && dot.Operands[0] == vector && dot.Operands[1] == vector)
+                return Glsl(GLSLstd450Normalize, FloatType(3), {Value(vector)});
+        }
+        if (reflect && scale.Op == CKJIT_OP_MUL) {
+            const uint32_t incident = node.Operands[0];
+            for (unsigned i = 0; i < 2; ++i) {
+                const CKJitNode &factor = nodes[(int)scale.Operands[i]];
+                const CKJitNode &dot = nodes[(int)scale.Operands[1 - i]];
+                if (factor.Op != CKJIT_OP_CONSTANT || factor.Imm[0] != 0x40000000u || dot.Op != CKJIT_OP_DOT)
+                    continue;
+                if ((dot.Operands[0] == incident && dot.Operands[1] == vector) ||
+                    (dot.Operands[1] == incident && dot.Operands[0] == vector))
+                    return Glsl(GLSLstd450Reflect, FloatType(3), {Value(incident), Value(vector)});
+            }
+        }
+    }
+    return 0;
+}
+
 uint32_t SpirvEmitter::Translate(uint32_t index)
 {
     const CKJitNode &node = m_Shader.Nodes[(int)index];
     const uint32_t type = TypeOf(node.Type);
     const uint32_t a = node.OperandCount > 0 ? Value(node.Operands[0]) : 0;
     const uint32_t b = node.OperandCount > 1 ? Value(node.Operands[1]) : 0;
+    if (m_Vertex && node.Type == CKJIT_TYPE_FLOAT3 && (node.Op == CKJIT_OP_MUL || node.Op == CKJIT_OP_SUB)) {
+        if (uint32_t geometry = VertexGeometry(node))
+            return geometry;
+    }
     switch (node.Op) {
     case CKJIT_OP_CONSTANT:
         return Constant(node.Type, node.Imm);
