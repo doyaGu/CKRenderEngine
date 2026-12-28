@@ -120,6 +120,12 @@ TEST_F(Entity3dGeometryTest, SkinUpdateMovesActualModifierVerticesFromBoneAndRej
 
 TEST_F(Entity3dGeometryTest, HeadlessPointProjectionAndRenderExtentAccessorExposeCurrentState) {
     new RCKRenderManager(Context); RCKRenderContext renderContext(Context); RCK3dEntity *object = Entity();
+    VxRect initial(1, 2, 3, 4);
+    object->GetRenderExtents(initial);
+    EXPECT_FLOAT_EQ(0, initial.left);
+    EXPECT_FLOAT_EQ(0, initial.top);
+    EXPECT_FLOAT_EQ(0, initial.right);
+    EXPECT_FLOAT_EQ(0, initial.bottom);
     object->m_RenderExtents = VxRect(1, 2, 3, 4); EXPECT_FALSE(object->IsInViewFrustrum(nullptr)); EXPECT_FALSE(object->IsInViewFrustrumHierarchic(nullptr));
     VxRect output; object->GetRenderExtents(output); EXPECT_FLOAT_EQ(1, output.left); EXPECT_FLOAT_EQ(2, output.top); EXPECT_FLOAT_EQ(3, output.right); EXPECT_FLOAT_EQ(4, output.bottom);
     // The default identity camera and zero-sized viewport map the origin to (0,0).
