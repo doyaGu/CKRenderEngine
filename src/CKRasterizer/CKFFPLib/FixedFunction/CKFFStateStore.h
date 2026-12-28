@@ -62,6 +62,8 @@ struct CKFFStateStore {
     CKFFColorTargetFormat ColorTargetFormat;
     CK_DEPTH_FORMAT DepthBiasFormat;
 
+    static VxMatrix ComposeTransform(const VxMatrix &first, const VxMatrix &second);
+
     CKBOOL EnsureViewProjection();
 
     const VxMatrix &ViewProjection() const { return m_ViewProjection; }

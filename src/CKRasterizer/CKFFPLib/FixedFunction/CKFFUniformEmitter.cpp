@@ -185,8 +185,8 @@ void CKFFUniformEmitter::EmitObjectMatrixUniforms(const CKFFUniformEmissionConte
         matrices[0] = m_State.ObjectViewProjection();
         matrices[2] = m_State.View;
     } else {
-        Vx3DMultiplyMatrix4(matrices[0], m_State.ObjectViewProjection(), m_State.World);
-        Vx3DMultiplyMatrix4(matrices[2], m_State.View, m_State.World);
+        matrices[0] = CKFFStateStore::ComposeTransform(m_State.World, m_State.ObjectViewProjection());
+        matrices[2] = CKFFStateStore::ComposeTransform(m_State.World, m_State.View);
     }
     if (CKFFNeedsNormalMatrix(context->ProgramContext->ShaderKey.VS, m_ShaderTargetFlags))
         matrices[3] = NormalMatrix(matrices[2]);
