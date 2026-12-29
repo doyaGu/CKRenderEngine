@@ -6,7 +6,6 @@
 
 extern void SetProcessorSpecific_FunctionsPtr();
 
-namespace {
 class CurvePointTransformTest : public ::testing::Test {
 protected:
     CKContext *Context = nullptr;
@@ -39,7 +38,6 @@ protected:
         EXPECT_FALSE(owner.IsUpToDate()); EXPECT_TRUE(other.IsUpToDate());
     }
 };
-}
 
 TEST_F(CurvePointTransformTest, RotateThroughSDKChangesAxesKeepsPositionAndInvalidatesOnlyOwner) {
     RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context);
@@ -92,11 +90,17 @@ TEST_F(CurvePointTransformTest, ParentRelativeSetPositionDerivesLocalDisplacemen
     Vec(result, 0, 2, 3); DirtyOnlyOwner(owner, other);
 }
 TEST_F(CurvePointTransformTest, ParentRelativeSetPositionRetainsRepresentableDisplacementAtLargeTranslation) {
-    RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context); owner.SetPosition3f(100000000, 0, 0);
-    Prime(owner, other, point); const VxVector position(8, 2, 3); VxVector result;
-    Entity(point)->SetPosition(&position, Entity(owner)); Entity(point)->GetPosition(&result, Entity(owner));
+    RCKCurve owner(Context), other(Context);
+    RCKCurvePoint point(Context);
+    owner.SetPosition3f(100000000, 0, 0);
+    Prime(owner, other, point);
+    const VxVector position(8, 2, 3);
+    VxVector result;
+    Entity(point)->SetPosition(&position, Entity(owner));
+    Entity(point)->GetPosition(&result, Entity(owner));
     Vec(point.GetWorldMatrix()[3], 100000008, 2, 3);
-    Vec(result, 8, 2, 3); DirtyOnlyOwner(owner, other);
+    Vec(result, 8, 2, 3);
+    DirtyOnlyOwner(owner, other);
 }
 TEST_F(CurvePointTransformTest, SetPositionKeepChildrenPreservesChildWorldCoordinates) {
     RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context); RCK3dEntity child(Context);

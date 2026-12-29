@@ -33,7 +33,7 @@ RCKCurvePoint::RCKCurvePoint(CKContext *Context, CKSTRING name)
 RCKCurvePoint::~RCKCurvePoint() {
     // ClearAll also deletes every curve. A leaf owned by its curve has no surviving entity links.
     // Ordinary deletion can suppress CheckPreDeletion with CK_DESTROY_NONOTIFY.
-    if (m_Context->m_InClearAll && !GetChildrenCount() && (!GetParent() || GetParent() == m_Curve))
+    if (m_Context->IsInClearAll() && !GetChildrenCount() && (!GetParent() || GetParent() == m_Curve))
         return;
 
     // A point may remain listed by multiple curves after it is reassigned.

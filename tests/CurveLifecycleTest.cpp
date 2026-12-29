@@ -9,7 +9,6 @@
 
 extern void SetProcessorSpecific_FunctionsPtr();
 
-namespace {
 class CurveLifecycleProbe : public RCKCurve {
 public:
     explicit CurveLifecycleProbe(CKContext *context) : RCKCurve(context) {}
@@ -20,7 +19,7 @@ public:
     static void RecordLayout(RCKCurve &curve) {
         const std::uintptr_t begin = reinterpret_cast<std::uintptr_t>(&curve);
         std::size_t previous = sizeof(RCK3dEntity);
-#define FIELD(field) { auto member = &CurveLifecycleProbe::field; \
+#define FIELD(field) { decltype(&CurveLifecycleProbe::field) member = &CurveLifecycleProbe::field; \
         const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(&(curve.*member)); \
         const std::size_t offset = address - begin; EXPECT_GE(offset, previous); \
         EXPECT_LE(offset + sizeof(curve.*member), sizeof(RCKCurve)); \
@@ -54,12 +53,11 @@ protected:
     static CKCurve *API(RCKCurve &curve) { return reinterpret_cast<CKCurve *>(&curve); }
     static CKCurvePoint *API(RCKCurvePoint &point) { return reinterpret_cast<CKCurvePoint *>(&point); }
 };
-}
 
 TEST_F(CurveLifecycleTest, DestroyPointWithoutNotificationRemovesItFromSurvivingCurves) {
     new RCKRenderManager(Context);
     RCKCurve first(Context), second(Context);
-    auto *point = static_cast<RCKCurvePoint *>(Context->CreateObject(CKCID_CURVEPOINT));
+    RCKCurvePoint *point = static_cast<RCKCurvePoint *>(Context->CreateObject(CKCID_CURVEPOINT));
     ASSERT_NE(nullptr, point);
     ASSERT_EQ(CK_OK, first.AddControlPoint(API(*point)));
     ASSERT_EQ(CK_OK, second.AddControlPoint(API(*point)));
