@@ -779,7 +779,7 @@ uint32_t SpirvEmitter::VectorTimesMatrix(const CKJitNode &node)
 // The builder can commute both multiplication and dot product operands.
 uint32_t SpirvEmitter::VertexGeometry(const CKJitNode &node)
 {
-    const auto &nodes = m_Shader.Nodes;
+    const XArray<CKJitNode> &nodes = m_Shader.Nodes;
     const bool reflect = node.Op == CKJIT_OP_SUB;
     const CKJitNode &product = reflect ? nodes[(int)node.Operands[1]] : node;
     if (product.Op != CKJIT_OP_MUL)
