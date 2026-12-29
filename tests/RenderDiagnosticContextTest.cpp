@@ -29,7 +29,7 @@ protected:
     XText Path(const char *name) { return XPathText((Directory / name)); }
     void Configure(CKRenderSettingsState &settings, CKRenderDiagnosticsContext &context,
                    const char *name, int warmup, int samples, int drawLimit = 1, bool explicitPath = true) {
-        const auto ini = Path((XText(name) + ".ini").CStr());
+        const XText ini = Path((XText(name) + ".ini").CStr());
         std::ofstream file(ini.CStr());
         XText logPath = explicitPath ? Path(name) : "";
         for (char &c : logPath)
@@ -75,8 +75,8 @@ TEST_F(RenderDiagnosticContextTest, InterleavedScopesKeepLogsCountersAndWarmupIn
             EXPECT_EQ(7, CKFFDebugConfig::Get().DrawLogLimit);
             struct Library { VxSharedLibrary Value; ~Library() { Value.ReleaseLibrary(); } } module;
             ASSERT_NE(nullptr, module.Value.Load(CKRE_DIAGNOSTIC_PROBE));
-            using Probe = void (*)(const CKRenderDiagnosticHandle *);
-            auto probe = reinterpret_cast<Probe>(module.Value.GetFunctionPtr("CKREDiagnosticProbe"));
+            typedef void (*Probe)(const CKRenderDiagnosticHandle *);
+            Probe probe = reinterpret_cast<Probe>(module.Value.GetFunctionPtr("CKREDiagnosticProbe"));
             ASSERT_NE(nullptr, probe);
             probe(a.Handle());
             module.Value.ReleaseLibrary();
@@ -102,26 +102,28 @@ TEST_F(RenderDiagnosticContextTest, InterleavedScopesKeepLogsCountersAndWarmupIn
     EXPECT_EQ(XText::NPos, Read("b.log").Find("alpha"));
 }
 
+static void RunDiagnosticFrames(CKRenderDiagnosticsContext *context, const char *message, int count) {
+    CKRenderDiagnosticScope scope(context->Handle());
+    CKRenderPerfBeginFrame(0, 0, 0, 0);
+    CKRenderFrameCostStatsBeginRenderFrame(0, 0, 0, 0);
+    for (int i = 0; i < count; ++i) {
+        CK_LOG("Thread", message);
+        ++CKRenderPerfCurrent().DrawPrimitiveCalls;
+        CKRenderFrameCostStatsAddDrawPrimitive();
+    }
+    CKRenderFrameCostStatsEndRenderFrame();
+    CKRenderFrameCostStatsAddPlayerTiming(1, 0, 0, 0, TRUE, TRUE);
+}
+
 TEST_F(RenderDiagnosticContextTest, ConcurrentContextsAndOutputGatesDoNotShareState) {
     CKRenderSettingsState aSettings, bSettings;
     CKRenderDiagnosticsContext a, b;
     Configure(aSettings, a, "a.log", 0, 1);
     Configure(bSettings, b, "b.log", 0, 1);
-    auto run = [](CKRenderDiagnosticsContext &context, const char *message, int count) {
-        CKRenderDiagnosticScope scope(context.Handle());
-        CKRenderPerfBeginFrame(0, 0, 0, 0);
-        CKRenderFrameCostStatsBeginRenderFrame(0, 0, 0, 0);
-        for (int i = 0; i < count; ++i) {
-            CK_LOG("Thread", message);
-            ++CKRenderPerfCurrent().DrawPrimitiveCalls;
-            CKRenderFrameCostStatsAddDrawPrimitive();
-        }
-        CKRenderFrameCostStatsEndRenderFrame();
-        CKRenderFrameCostStatsAddPlayerTiming(1, 0, 0, 0, TRUE, TRUE);
-    };
-    std::thread first([&] { run(a, "thread-alpha", 19); });
-    std::thread second([&] { run(b, "thread-beta", 37); });
-    first.join(); second.join();
+    std::thread first(RunDiagnosticFrames, &a, "thread-alpha", 19);
+    std::thread second(RunDiagnosticFrames, &b, "thread-beta", 37);
+    first.join();
+    second.join();
     CKRenderFrameCostStatsSnapshot snapshot = {};
     {
         CKRenderDiagnosticScope scope(a.Handle());
@@ -248,27 +250,41 @@ TEST_F(RenderDiagnosticContextTest, FixedFunctionEntriesSelectTheirBoundOwner) {
     EXPECT_NE(XText::NPos, Read("b.log").Find("FFPReject"));
 }
 
+TEST_F(RenderDiagnosticContextTest, ExplicitLogPathOverridesThePendingDefault) {
+    CKRenderSettingsState settings;
+    CKRenderDiagnosticsContext context;
+    Configure(settings, context, "pending", 0, 1, 1, false);
+    CKRenderDiagnosticScope scope(context.Handle());
+    CKDebugLogger &logger = CKDebugLogger::Instance();
+    const XText path = Path("chosen.log");
+    logger.SetLogFilePath(path.CStr());
+    CK_LOG("Test", "explicit destination");
+    logger.EnableOutput(false);
+    EXPECT_NE(XText::NPos, Read("chosen.log").Find("explicit destination"));
+}
+
+static XText WriteDefaultLog(CKRenderDiagnosticsContext &context, const char *message) {
+    const XText name = "CK2_3D_Debug.context-" + XNumberText(context.Handle()->Id) + ".log";
+    XString resolved = CKRenderUserFile((const void *)&CKRenderCurrentDiagnostics, name.CStr());
+    const XText path = resolved.Empty() ? name : resolved.CStr();
+    std::remove(path.CStr());
+    CKRenderDiagnosticScope scope(context.Handle());
+    CK_LOG("Test", message);
+    CKDebugLogger::Instance().EnableOutput(false);
+    std::ifstream file(path.CStr());
+    const XText contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    file.close();
+    std::remove(path.CStr());
+    return contents;
+}
+
 TEST_F(RenderDiagnosticContextTest, EmptyLogPathsSelectSeparateDefaultFiles) {
     CKRenderSettingsState aSettings, bSettings;
     CKRenderDiagnosticsContext a, b;
     Configure(aSettings, a, "a", 0, 1, 1, false);
     Configure(bSettings, b, "b", 0, 1, 1, false);
-    auto write = [](CKRenderDiagnosticsContext &context, const char *message) {
-        const XText name = "CK2_3D_Debug.context-" + XNumberText(context.Handle()->Id) + ".log";
-        XString resolved = CKRenderUserFile((const void *)&CKRenderCurrentDiagnostics, name.CStr());
-        const XText path = resolved.Empty() ? name : resolved.CStr();
-        std::remove(path.CStr());
-        CKRenderDiagnosticScope scope(context.Handle());
-        CK_LOG("Test", message);
-        CKDebugLogger::Instance().EnableOutput(false);
-        std::ifstream file(path.CStr());
-        const XText contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-        file.close();
-        std::remove(path.CStr());
-        return contents;
-    };
-    const auto first = write(a, "default-alpha");
-    const auto second = write(b, "default-beta");
+    const XText first = WriteDefaultLog(a, "default-alpha");
+    const XText second = WriteDefaultLog(b, "default-beta");
     EXPECT_NE(XText::NPos, first.Find("default-alpha"));
     EXPECT_EQ(XText::NPos, first.Find("default-beta"));
     EXPECT_NE(XText::NPos, second.Find("default-beta"));
