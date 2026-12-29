@@ -3,6 +3,7 @@
 #include "RCKCurve.h"
 #include "RCKCurvePoint.h"
 #include "RCKRenderObject.h"
+#include "RotationTest.h"
 
 extern void SetProcessorSpecific_FunctionsPtr();
 
@@ -44,7 +45,8 @@ TEST_F(CurvePointTransformTest, RotateThroughSDKChangesAxesKeepsPositionAndInval
     point.SetPosition3f(3, 4, 5); Prime(owner, other, point);
     const VxVector axis(0, 0, 1), x(1, 0, 0); VxVector result;
     Entity(point)->Rotate(&axis, 1.5707963267948966f); Entity(point)->TransformVector(&result, &x);
-    Vec(result, 0, -1, 0); Vec(point.GetWorldMatrix()[3], 3, 4, 5); DirtyOnlyOwner(owner, other);
+    Vec(result, 0, -UnitAxisFactor(), 0);
+    Vec(point.GetWorldMatrix()[3], 3, 4, 5); DirtyOnlyOwner(owner, other);
 }
 TEST_F(CurvePointTransformTest, NegligibleRotationStillNotifiesOwnerWithoutChangingPose) {
     RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context); Prime(owner, other, point);
@@ -199,8 +201,11 @@ TEST_F(CurvePointTransformTest, NonzeroInheritedRotate3fDispatchesActualRotation
     RCKCurve owner(Context), other(Context); RCKCurvePoint point(Context); point.SetPosition3f(3, 4, 5); Prime(owner, other, point);
     Entity(point)->Rotate3f(0, 0, 1, 1.5707963267948966f);
     const VxVector x(1, 0, 0), y(0, 1, 0); VxVector result;
-    Entity(point)->TransformVector(&result, &x); Vec(result, 0, -1, 0);
-    Entity(point)->TransformVector(&result, &y); Vec(result, 1, 0, 0);
+    const float axisScale = UnitAxisFactor();
+    Entity(point)->TransformVector(&result, &x);
+    Vec(result, 0, -axisScale, 0);
+    Entity(point)->TransformVector(&result, &y);
+    Vec(result, axisScale, 0, 0);
     Vec(point.GetWorldMatrix()[3], 3, 4, 5); DirtyOnlyOwner(owner, other);
 }
 TEST_F(CurvePointTransformTest, DetachedPointTransformsNormallyAndCannotInvalidateUnrelatedCurves) {

@@ -2,6 +2,7 @@
 #include "CKAll.h"
 #include "RCKRenderObject.h"
 #include "RCK3dEntity.h"
+#include "RotationTest.h"
 
 extern void SetProcessorSpecific_FunctionsPtr();
 
@@ -116,8 +117,16 @@ TEST_F(Entity3dTransformTest, ZeroScaleComponentsUseNativeInvertibleEpsilonAndNe
 
 TEST_F(Entity3dTransformTest, RotationAndLookAtPreservePositionAndScaleWithIndependentNumericAxes) {
     RCK3dEntity *object = Entity(); object->SetPosition3f(3, 4, 5); object->Rotate3f(0, 0, 1, 1.5707963267948966f);
-    const VxVector x(1, 0, 0); VxVector result; object->TransformVector(&result, &x); Expect(result, 0, -1, 0); Expect(object->GetWorldMatrix()[3], 3, 4, 5);
-    const VxVector axis(0, 0, 1); object->Rotate(&axis, -1.5707963267948966f); object->TransformVector(&result, &x); Expect(result, 1, 0, 0);
+    const float axisScale = UnitAxisFactor();
+    const VxVector x(1, 0, 0);
+    VxVector result;
+    object->TransformVector(&result, &x);
+    Expect(result, 0, -axisScale, 0);
+    Expect(object->GetWorldMatrix()[3], 3, 4, 5);
+    const VxVector axis(0, 0, 1);
+    object->Rotate(&axis, -1.5707963267948966f);
+    object->TransformVector(&result, &x);
+    Expect(result, axisScale * axisScale, 0, 0);
     object->SetScale3f(2, 3, 4); const VxVector target(13, 4, 15); object->LookAt(&target); VxVector direction, up, right;
     object->GetOrientation(&direction, &up, &right); Expect(direction, .70710678f, 0, .70710678f); Expect(up, 0, 1, 0); Expect(right, .70710678f, 0, -.70710678f);
     object->GetScale(&result, FALSE); Expect(result, 2, 3, 4); Expect(object->GetWorldMatrix()[3], 3, 4, 5);

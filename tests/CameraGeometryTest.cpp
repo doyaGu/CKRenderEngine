@@ -3,6 +3,7 @@
 #include "CKAll.h"
 #include "RCKRenderObject.h"
 #include "RCKCamera.h"
+#include "RotationTest.h"
 
 extern void SetProcessorSpecific_FunctionsPtr();
 
@@ -63,21 +64,27 @@ TEST_F(CameraGeometryTest, OppositeRollsRestoreThePoseAndZeroRollKeepsTranslatio
 TEST_F(CameraGeometryTest, RollPropagatesTheNewOrientationToChildren) {
     RCKCamera *c = Camera(); RCK3dEntity *child = Entity(); ASSERT_NE(nullptr, c); ASSERT_NE(nullptr, child);
     c->SetPosition3f(10, 20, 30); ASSERT_TRUE(child->SetParent(API(c), FALSE)); child->SetPosition3f(2, 0, 0, API(c));
-    c->Roll(PI / 2); VxVector position; child->GetPosition(&position); Expect(position, 10, 18, 30);
+    c->Roll(PI / 2); VxVector position; child->GetPosition(&position); Expect(position, 10, 20 - 2 * UnitAxisFactor(), 30);
 }
 TEST_F(CameraGeometryTest, NonuniformScaleFollowsNativeLocalMatrixCompositionIncludingShear) {
     RCKCamera *c = Camera(); ASSERT_NE(nullptr, c);
     VxMatrix pose = VxMatrix::Identity(); pose[0].Set(2, 0, 0); pose[1].Set(0, 3, 0);
     pose[2].Set(0, 0, 4); pose[3].Set(7, 11, -3); c->SetLocalMatrix(pose); c->Roll(PI / 4);
-    const float halfRootTwo = std::sqrt(.5f);
+    const float axisScale = UnitAxisFactor();
+    const float cosine = std::sqrt(.5f);
+    const float sine = cosine * axisScale;
     const VxMatrix &local = c->GetLocalMatrix();
-    Expect(local[0], 2 * halfRootTwo, -3 * halfRootTwo, 0);
-    Expect(local[1], 2 * halfRootTwo, 3 * halfRootTwo, 0);
-    Expect(local[2], 0, 0, 4); Expect(local[3], 7, 11, -3);
-    EXPECT_NEAR(-2.5f, DotProduct(local[0], local[1]), 1e-5f);
-    const VxVector x(1, 0, 0), y(0, 1, 0); VxVector point;
-    c->Transform(&point, &x); Expect(point, 7 + 2 * halfRootTwo, 11 - 3 * halfRootTwo, -3);
-    c->Transform(&point, &y); Expect(point, 7 + 2 * halfRootTwo, 11 + 3 * halfRootTwo, -3);
+    Expect(local[0], 2 * cosine, -3 * sine, 0);
+    Expect(local[1], 2 * sine, 3 * cosine, 0);
+    Expect(local[2], 0, 0, 4 * (cosine + (1 - cosine) * axisScale * axisScale));
+    Expect(local[3], 7, 11, -3);
+    EXPECT_NEAR(-5 * sine * cosine, DotProduct(local[0], local[1]), 1e-5f);
+    const VxVector x(1, 0, 0), y(0, 1, 0);
+    VxVector point;
+    c->Transform(&point, &x);
+    Expect(point, 7 + 2 * cosine, 11 - 3 * sine, -3);
+    c->Transform(&point, &y);
+    Expect(point, 7 + 2 * sine, 11 + 3 * cosine, -3);
 }
 TEST_F(CameraGeometryTest, ResetRollRestoresWorldUpWhenLookingForward) {
     RCKCamera *c = Camera(); ASSERT_NE(nullptr, c); c->SetPosition3f(5, 6, 7); c->Roll(.9f); c->ResetRoll();
@@ -118,5 +125,5 @@ TEST_F(CameraGeometryTest, ResetRollIsIdempotentAndPropagatesTheUprightPoseToChi
     c->SetPosition3f(10, 20, 30); c->Roll(PI / 2); ASSERT_TRUE(child->SetParent(API(c), FALSE));
     child->SetPosition3f(2, 0, 0, API(c)); c->ResetRoll(); c->ResetRoll();
     Axes(*c, VxVector(0, 0, 1), VxVector(0, 1, 0), VxVector(1, 0, 0));
-    VxVector position; child->GetPosition(&position); Expect(position, 12, 20, 30);
+    VxVector position; child->GetPosition(&position); Expect(position, 10 + 2 * UnitAxisFactor(), 20, 30);
 }

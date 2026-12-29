@@ -1,6 +1,7 @@
 #include "TextureTestObserver.h"
 #include "RCKPatchMesh.h"
 #include "RCKMaterial.h"
+#include "RotationTest.h"
 
 namespace {
 class ModifierPatch : public RCKPatchMesh {
@@ -183,14 +184,25 @@ TEST_F(PatchMeshModifierTest, RotateBeforeBuildUsesTheCombinedAuthorStreamAndInd
     ModifierPatch mesh(Context); Quad(mesh); VxVector original[16]; for(int i=0;i<16;++i) original[i]=mesh.GetVerts()[i];
     RCKMesh &api=mesh; VxVector axis(0,0,1); api.RotateVertices(&axis,1.5707963267948966f);
     // Native row-vector axis rotation maps +X toward -Y for positive Z angles.
-    for(int i=0;i<16;++i) IsVector(mesh.GetVerts()[i],VxVector(original[i].y,-original[i].x,original[i].z));
-    mesh.BuildRenderMesh(); IsVector(Position(mesh,1),VxVector(0,-3,0)); IsVector(Position(mesh,2),VxVector(3,-3,0));
+    const float axisScale = UnitAxisFactor();
+    for (int i = 0; i < 16; ++i) {
+        const VxVector &p = original[i];
+        IsVector(mesh.GetVerts()[i], VxVector(p.y * axisScale, -p.x * axisScale, p.z * axisScale * axisScale));
+    }
+    mesh.BuildRenderMesh();
+    IsVector(Position(mesh, 1), VxVector(0, -3 * axisScale, 0));
+    IsVector(Position(mesh, 2), VxVector(3 * axisScale, -3 * axisScale, 0));
 }
 
 TEST_F(PatchMeshModifierTest, RotateAfterBuildPersistsAcrossRetessellationWithCorrectFacingNormals) {
     ModifierPatch mesh(Context); Quad(mesh); mesh.BuildRenderMesh(); RCKMesh &api=mesh; VxVector axis(1,0,0); api.RotateVertices(&axis,1.5707963267948966f);
     // The same native convention maps +Y toward -Z for positive X angles.
-    mesh.SetIterationCount(2); mesh.BuildRenderMesh(); IsVector(mesh.GetVerts()[2],VxVector(3,0,-3)); IsVector(Position(mesh,2),VxVector(3,0,-3));
+    const float axisScale = UnitAxisFactor();
+    const VxVector expected(3 * axisScale * axisScale, 0, -3 * axisScale);
+    mesh.SetIterationCount(2);
+    mesh.BuildRenderMesh();
+    IsVector(mesh.GetVerts()[2], expected);
+    IsVector(Position(mesh, 2), expected);
     for(int i=0;i<mesh.GetVertexCount();++i) IsVector(Normal(mesh,i),VxVector(0,-1,0));
 }
 } // namespace

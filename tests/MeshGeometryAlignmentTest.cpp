@@ -3,6 +3,7 @@
 #include "RCKMesh.h"
 #include "RCKMaterial.h"
 #include "RCKRenderManager.h"
+#include "RotationTest.h"
 
 extern void SetProcessorSpecific_FunctionsPtr();
 
@@ -194,7 +195,9 @@ TEST_F(MeshGeometryAlignmentTest, AxisRotationUsesModifierVerticesAndInvalidates
     RCKMesh mesh(Context); mesh.SetVertexCount(1); Position(mesh, 0, 1, 0, 0); mesh.GetLocalBox();
     VxVector axis(0, 0, 1); mesh.RotateVertices(&axis, 1.5707963267948966f);
     // Engine row-vector axis convention rotates +X toward -Y for a positive Z angle.
-    ExpectPosition(mesh, 0, 0, -1, 0); Vec(mesh.GetLocalBox().Max, 0, -1, 0);
+    const float y = -UnitAxisFactor();
+    ExpectPosition(mesh, 0, 0, y, 0);
+    Vec(mesh.GetLocalBox().Max, 0, y, 0);
 }
 TEST_F(MeshGeometryAlignmentTest, ChannelCreationCopiesBaseUVAndRejectsDuplicateMaterial) {
     RCKMesh mesh(Context); RCKMaterial material(Context); Payload(mesh, 3);
