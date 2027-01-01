@@ -311,3 +311,25 @@ TEST_F(MeshNormalGenerationTest, FaceNormalsPreserveWindingAcrossFiniteFloatScal
         ExpectUV(vertices, 3);
     }
 }
+
+TEST_F(MeshNormalGenerationTest, DispatchAccumulatesRoundedFacesBeforeNormalizingSharedVertices) {
+    VxVertex vertices[5];
+    InitializeVertices(vertices, 5);
+    vertices[0].m_Position.Set(5, 7, 11);
+    vertices[1].m_Position.Set(8, 5, 11);
+    vertices[2].m_Position.Set(11, 7, 9);
+    vertices[3].m_Position.Set(1, 4, 7);
+    CKFace faces[2] = {};
+    CKWORD indices[] = {0, 1, 2, 0, 2, 3};
+    g_BuildNormalsFunc(faces, indices, 2, vertices, 5);
+    const VxVector first = VxVector(4, 6, 12) * MeshInverseLength(196.f);
+    const VxVector second = VxVector(-6, 32, -18) * MeshInverseLength(1384.f);
+    const VxVector sum = first + second;
+    const VxVector shared = sum * MeshInverseLength((sum.x * sum.x + sum.y * sum.y) + sum.z * sum.z);
+    ExpectNormal(faces[0].m_Normal, first.x, first.y, first.z);
+    ExpectNormal(faces[1].m_Normal, second.x, second.y, second.z);
+    ExpectNormal(vertices[0].m_Normal, shared.x, shared.y, shared.z);
+    ExpectNormal(vertices[2].m_Normal, shared.x, shared.y, shared.z);
+    ExpectNormal(vertices[4].m_Normal, 0, 0, 0);
+    ExpectUV(vertices, 5);
+}
