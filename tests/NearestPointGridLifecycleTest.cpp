@@ -4,6 +4,7 @@
 #include "NearestPointGrid.h"
 #include "PlaceFitter.h"
 #include "CKAll.h"
+#include "PlaceFitReference.h"
 #include "RCK3dEntity.h"
 #include "RCKMesh.h"
 #include "RCKPlace.h"
@@ -203,9 +204,7 @@ TEST_F(NearestPointGridLifecycleTest, ActualPlaceFitterNormalizesTranslatedWorld
     VxMatrix fitted;
     ASSERT_TRUE(fitter.ComputeBestFitBBox(reinterpret_cast<CK3dEntity *>(first),
                                          reinterpret_cast<CK3dEntity *>(second), fitted));
-    EXPECT_NEAR(-10, fitted[3].x, .0001f);
-    EXPECT_NEAR(20, fitted[3].y, .0001f);
-    EXPECT_NEAR(-30, fitted[3].z, .0001f);
+    ExpectPlaceCenter(fitted, VxVector(-10, 20, -30));
     int thinAxes = 0;
     for (int axis = 0; axis < 3; ++axis) {
         EXPECT_TRUE(std::isfinite(fitted[axis].Magnitude()));

@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "CKAll.h"
+#include "PlaceFitReference.h"
 #include "PlaceFitter.h"
 #include "RCK3dEntity.h"
 #include "RCKMesh.h"
@@ -80,12 +81,6 @@ protected:
                                       (point.z - box[3].z) * basis.z) / size2;
             EXPECT_LE(std::fabs(coordinate), 1.0001f);
         }
-    }
-
-    static void ExpectCenter(const VxMatrix &box, const VxVector &point) {
-        EXPECT_NEAR(point.x, box[3].x, .0001f);
-        EXPECT_NEAR(point.y, box[3].y, .0001f);
-        EXPECT_NEAR(point.z, box[3].z, .0001f);
     }
 
     static void Quad(RCKPatchMesh *mesh) {
@@ -174,7 +169,7 @@ TEST_F(PlaceFitterHierarchyTest, MeshlessAndHiddenBranchesStillContributeTheirDe
     branch->Show(CKHIDE); leaf->Show(CKHIDE);
     PlaceFitter fitter; VxMatrix fitted;
     ASSERT_TRUE(fitter.ComputeBestFitBBox(Api(first), Api(second), fitted));
-    ExpectCenter(fitted, point); ExpectContains(fitted, point);
+    ExpectPlaceCenter(fitted, point); ExpectContains(fitted, point);
 }
 
 TEST_F(PlaceFitterHierarchyTest, RepeatedFitUsesOnlyCurrentMeshesAndDoesNotRetainEarlierPoints) {
@@ -185,7 +180,7 @@ TEST_F(PlaceFitterHierarchyTest, RepeatedFitUsesOnlyCurrentMeshesAndDoesNotRetai
     ASSERT_NE(nullptr, AttachPoints(second, &oldPoint, 1));
     PlaceFitter fitter; VxMatrix fitted;
     ASSERT_TRUE(fitter.ComputeBestFitBBox(Api(first), Api(second), fitted));
-    ExpectCenter(fitted, oldPoint);
+    ExpectPlaceCenter(fitted, oldPoint);
     ASSERT_NE(nullptr, AttachPoints(first, &newPoint, 1));
     VxMatrix unchanged = VxMatrix::Identity(); unchanged[3].Set(17, 19, 23); fitted = unchanged;
     EXPECT_FALSE(fitter.ComputeBestFitBBox(Api(first), Api(second), fitted));
@@ -194,7 +189,7 @@ TEST_F(PlaceFitterHierarchyTest, RepeatedFitUsesOnlyCurrentMeshesAndDoesNotRetai
             EXPECT_FLOAT_EQ(unchanged[row][column], fitted[row][column]);
     ASSERT_NE(nullptr, AttachPoints(second, &newPoint, 1));
     ASSERT_TRUE(fitter.ComputeBestFitBBox(Api(first), Api(second), fitted));
-    ExpectCenter(fitted, newPoint);
+    ExpectPlaceCenter(fitted, newPoint);
 }
 
 TEST_F(PlaceFitterHierarchyTest, EachDominantAxisAndIndependentUnionExtremaKeepAllCommonVertices) {
@@ -215,7 +210,7 @@ TEST_F(PlaceFitterHierarchyTest, EachDominantAxisAndIndependentUnionExtremaKeepA
         ASSERT_NE(nullptr, AttachPoints(second, right, 9));
         PlaceFitter fitter; VxMatrix fitted;
         ASSERT_TRUE(fitter.ComputeBestFitBBox(Api(first), Api(second), fitted));
-        ExpectCenter(fitted, VxVector(0, 0, 0));
+        ExpectPlaceCenter(fitted, VxVector(0, 0, 0));
         for (int i = 0; i < 8; ++i) ExpectContains(fitted, common[i]);
     }
 }
@@ -236,7 +231,7 @@ TEST_F(PlaceFitterHierarchyTest, AuthoredPatchControlPointsRemainThePortablePref
     ASSERT_NE(nullptr, AttachPoints(second, &control, 1));
     PlaceFitter fitter; VxMatrix fitted;
     ASSERT_TRUE(fitter.ComputeBestFitBBox(Api(first), Api(second), fitted));
-    ExpectCenter(fitted, control); ExpectContains(fitted, control);
+    ExpectPlaceCenter(fitted, control); ExpectContains(fitted, control);
 }
 
 TEST_F(PlaceFitterHierarchyTest, PatchWithOnlyRawMeshVerticesUsesTheExistingFallback) {

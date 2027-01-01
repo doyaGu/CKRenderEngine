@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include "CKAll.h"
+#include "PlaceFitReference.h"
 #include "RCKRenderObject.h"
 #include "RCK3dEntity.h"
 #include "RCKPlace.h"
@@ -31,9 +32,6 @@ protected:
             VxVector position = points[i]; mesh->SetVertexPosition(i, &position);
         }
         mesh->VertexMove(); entity.SetCurrentMesh(mesh); return mesh;
-    }
-    static void Vec(const VxVector &v, float x, float y, float z) {
-        EXPECT_NEAR(x, v.x, 0.0001f); EXPECT_NEAR(y, v.y, 0.0001f); EXPECT_NEAR(z, v.z, 0.0001f);
     }
     static void Same(const VxMatrix &a, const VxMatrix &b) {
         for (int row = 0; row < 4; ++row) for (int column = 0; column < 4; ++column)
@@ -78,13 +76,13 @@ TEST_F(PlaceGeometryTest, DisjointVerticesCannotProduceAPortalBox) {
 }
 TEST_F(PlaceGeometryTest, SharedCubeProducesFiniteBoxContainingAllWorldVertices) {
     RCKPlace a(Context), b(Context); VxVector points[8]; Cube(points,-1,1,1); Mesh(a,points,8); Mesh(b,points,8);
-    VxMatrix matrix; ASSERT_TRUE(a.ComputeBestFitBBox(API(b), matrix)); FiniteBox(matrix); Vec(matrix[3],0,0,0);
+    VxMatrix matrix; ASSERT_TRUE(a.ComputeBestFitBBox(API(b), matrix)); FiniteBox(matrix); ExpectPlaceCenter(matrix, VxVector(0,0,0));
     for (int i=0;i<8;++i) Contains(matrix,points[i]);
 }
 TEST_F(PlaceGeometryTest, SharedPlanarFaceHasNonzeroThicknessAndWorldCenter) {
     RCKPlace a(Context), b(Context); VxVector first[8], second[8]; Cube(first,-1,1,1); Cube(second,1,3,1);
     Mesh(a,first,8); Mesh(b,second,8); VxMatrix matrix;
-    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); Vec(matrix[3],1,0,0);
+    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); ExpectPlaceCenter(matrix, VxVector(1,0,0));
     int thinAxes=0;
     for(int i=0;i<3;++i) if(std::fabs(matrix[i].Magnitude()-.1f)<.0001f) ++thinAxes;
     EXPECT_EQ(1,thinAxes);
@@ -92,7 +90,7 @@ TEST_F(PlaceGeometryTest, SharedPlanarFaceHasNonzeroThicknessAndWorldCenter) {
 }
 TEST_F(PlaceGeometryTest, OneSharedVertexProducesFinitePaddedBox) {
     RCKPlace a(Context), b(Context); const VxVector point(7,11,13); Mesh(a,&point,1); Mesh(b,&point,1); VxMatrix matrix;
-    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); Vec(matrix[3],7,11,13);
+    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); ExpectPlaceCenter(matrix, VxVector(7,11,13));
     for(int i=0;i<3;++i) EXPECT_NEAR(.1f,matrix[i].Magnitude(),.0001f);
     Contains(matrix,point);
 }
@@ -100,7 +98,7 @@ TEST_F(PlaceGeometryTest, SharedEdgeProducesBoxWithoutRequiringThreeCommonVertic
     RCKPlace a(Context), b(Context); const VxVector first[] = {VxVector(0,0,0),VxVector(1,0,0),VxVector(0,2,0)};
     const VxVector second[] = {VxVector(0,0,0),VxVector(1,0,0),VxVector(0,-2,0)};
     Mesh(a,first,3); Mesh(b,second,3); VxMatrix matrix;
-    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); Vec(matrix[3],.5f,0,0);
+    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); ExpectPlaceCenter(matrix, VxVector(.5f,0,0));
     Contains(matrix,first[0]); Contains(matrix,first[1]);
 }
 TEST_F(PlaceGeometryTest, DescendantMeshUsesWorldTransformWhenComparedWithRootMesh) {
@@ -128,5 +126,5 @@ TEST_F(PlaceGeometryTest, NearbyVerticesFitSecondPlaceWorldCoordinates) {
 TEST_F(PlaceGeometryTest, DuplicateQueryVerticesStillPermitOneSharedPoint) {
     RCKPlace a(Context), b(Context); const VxVector point(7,11,13); VxVector duplicates[4]={point,point,point,point};
     Mesh(a,&point,1); Mesh(b,duplicates,4); VxMatrix matrix;
-    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); Vec(matrix[3],7,11,13);
+    ASSERT_TRUE(a.ComputeBestFitBBox(API(b),matrix)); FiniteBox(matrix); ExpectPlaceCenter(matrix, VxVector(7,11,13));
 }

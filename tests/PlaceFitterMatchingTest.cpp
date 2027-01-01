@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "CKAll.h"
+#include "PlaceFitReference.h"
 #include "PlaceFitter.h"
 #include "RCKRenderObject.h"
 #include "RCKRenderManager.h"
@@ -81,11 +82,9 @@ protected:
         for (int row = 0; row < 4; ++row)
             for (int column = 0; column < 4; ++column)
                 EXPECT_TRUE(std::isfinite(box[row][column]));
-        EXPECT_NEAR(point.x, box[3].x, 0.000001f);
-        EXPECT_NEAR(point.y, box[3].y, 0.000001f);
-        EXPECT_NEAR(point.z, box[3].z, 0.000001f);
+        ExpectPlaceCenter(box, point);
         for (int axis = 0; axis < 3; ++axis)
-            EXPECT_NEAR(0.1f, box[axis].Magnitude(), 0.000002f);
+            EXPECT_FLOAT_EQ(0.1f * PlaceAxisScale(axis), box[axis].Magnitude());
         EXPECT_FLOAT_EQ(1.0f, box[3][3]);
     }
 
@@ -254,12 +253,10 @@ TEST_F(PlaceFitterMatchingTest, SeveralCommonPointsFitTheSecondWorldPositionsWit
     PlaceFitter fitter;
     VxMatrix box = Sentinel();
     ASSERT_TRUE(fitter.ComputeBestFitBBox(Entity(first), Entity(second), box));
-    EXPECT_NEAR(0, box[3].x, 0.00001f);
-    EXPECT_NEAR(0, box[3].y, 0.00001f);
-    EXPECT_NEAR(0.0078125f, box[3].z, 0.000001f);
+    ExpectPlaceCenter(box, VxVector(0, 0, 0.0078125f));
     int thin = 0;
     for (int axis = 0; axis < 3; ++axis)
-        if (std::fabs(box[axis].Magnitude() - 0.1f) < 0.00001f) ++thin;
+        if (std::fabs(box[axis].Magnitude() - 0.1f * PlaceAxisScale(axis)) < 0.00001f) ++thin;
     EXPECT_EQ(1, thin);
     for (int point = 0; point < 4; ++point)
         for (int axis = 0; axis < 3; ++axis) {
