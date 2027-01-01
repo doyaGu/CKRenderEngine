@@ -79,6 +79,15 @@ function(ckre_add_rasterizer_library TARGET_NAME CK2_DEP VXMATH_DEP)
         POSITION_INDEPENDENT_CODE ON
         INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE
     )
+    # MSVC x64 can fail during the CK2_3D DLL link when its rasterizer
+    # support objects are compiled for LTCG.
+    if (CKRE_BUILD_SHARED AND CK2_DEP STREQUAL "CK2" AND
+            CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND
+            CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+        set_target_properties(${TARGET_NAME} PROPERTIES
+            INTERPROCEDURAL_OPTIMIZATION_RELEASE FALSE
+        )
+    endif ()
     target_link_libraries(${TARGET_NAME} PRIVATE SDL3::SDL3)
 
     if (CKRE_INSTALL)
