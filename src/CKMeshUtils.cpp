@@ -170,61 +170,46 @@ void NormalizeGenericFunc(VxVertex *vertices, int count) {
     }
 }
 
-#if defined(VX_SIMD_SSE)
-// Mesh normals use (X*X + Y*Y) + Z*Z in both passes. The vector member uses a different order.
-static bool NormalizeMeshNormal(__m128 value, VxVector &normal) {
-    const __m128 square = VxSIMDDotProduct3(value, value);
-    const float lengthSquared = _mm_cvtss_f32(square);
-#if defined(VX_SIMD_X86) && !defined(VX_SIMD_X64) && !defined(VX_SIMD_USE_SIMDE)
-    if (!(lengthSquared >= FLT_MIN && lengthSquared <= FLT_MAX))
-        return false;
-    VxSIMDStoreFloat3(&normal.x, _mm_mul_ps(value, VxSIMDReciprocalSqrt(square)));
-#else
-    if (!(lengthSquared >= 0x1p-100f && lengthSquared <= 0x1p100f))
-        return false;
-    VxSIMDStoreFloat3(&normal.x, _mm_div_ps(value, _mm_sqrt_ps(square)));
-#endif
-    return true;
+// Generated normals accumulate X and Y first. The VxVector member
+// accumulates Z and X first, which can select a different estimate.
+static void NormalizeMeshNormal(const VxVector &value, VxVector &normal, bool face) {
+    const float square = (value.x * value.x + value.y * value.y) + value.z * value.z;
+    // Only the face pass masks the reciprocal of a zero area.
+    const float inverse = face && square == 0 ? 0 : VxReciprocalSqrtEstimate(square);
+    normal.Set(value.x * inverse, value.y * inverse, value.z * inverse);
 }
 
-static void BuildFaceNormalsSIMDFunc(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
+static void BuildFaceNormals(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int) {
     for (int i = 0; i < faceCount; ++i, indices += 3) {
         const VxVector &a = vertices[indices[0]].m_Position;
         const VxVector &b = vertices[indices[1]].m_Position;
         const VxVector &c = vertices[indices[2]].m_Position;
-        const __m128 origin = VxSIMDLoadFloat3(&a.x);
-        const __m128 ab = _mm_sub_ps(VxSIMDLoadFloat3(&b.x), origin);
-        const __m128 ac = _mm_sub_ps(VxSIMDLoadFloat3(&c.x), origin);
-        if (!NormalizeMeshNormal(VxSIMDCrossProduct3(ab, ac), faces[i].m_Normal))
-            BuildFaceNormalsGenericFunc(faces + i, indices, 1, vertices, vertexCount);
+        const VxVector ab(b.x - a.x, b.y - a.y, b.z - a.z);
+        const VxVector ac(c.x - a.x, c.y - a.y, c.z - a.z);
+        const VxVector area(ab.y * ac.z - ab.z * ac.y,
+                            ab.z * ac.x - ab.x * ac.z,
+                            ab.x * ac.y - ab.y * ac.x);
+        NormalizeMeshNormal(area, faces[i].m_Normal, true);
     }
 }
 
-static void NormalizeSIMDFunc(VxVertex *vertices, int count) {
+static void NormalizeVertexNormals(VxVertex *vertices, int count) {
     for (int i = 0; i < count; ++i) {
         VxVector &normal = vertices[i].m_Normal;
-        if (!NormalizeMeshNormal(VxSIMDLoadFloat3(&normal.x), normal))
-            NormalizeGenericFunc(vertices + i, 1);
+        NormalizeMeshNormal(normal, normal, false);
     }
 }
 
-static void BuildNormalsSIMDFunc(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
-    BuildFaceNormalsSIMDFunc(faces, indices, faceCount, vertices, vertexCount);
+static void BuildNormals(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
+    BuildFaceNormals(faces, indices, faceCount, vertices, vertexCount);
     AccumulateFaceNormals(faces, indices, faceCount, vertices, vertexCount);
-    NormalizeSIMDFunc(vertices, vertexCount);
+    NormalizeVertexNormals(vertices, vertexCount);
 }
-#endif
 
 void SetProcessorSpecific_FunctionsPtr() {
-#if defined(VX_SIMD_SSE)
-    g_BuildFaceNormalsFunc = BuildFaceNormalsSIMDFunc;
-    g_BuildNormalsFunc = BuildNormalsSIMDFunc;
-    g_NormalizeFunc = NormalizeSIMDFunc;
-#else
-    g_BuildFaceNormalsFunc = BuildFaceNormalsGenericFunc;
-    g_BuildNormalsFunc = BuildNormalsGenericFunc;
-    g_NormalizeFunc = NormalizeGenericFunc;
-#endif
+    g_BuildFaceNormalsFunc = BuildFaceNormals;
+    g_BuildNormalsFunc = BuildNormals;
+    g_NormalizeFunc = NormalizeVertexNormals;
     g_RayIntersection = RayIntersectionGenericFunc;
 }
 

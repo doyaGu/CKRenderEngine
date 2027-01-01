@@ -18,6 +18,12 @@ void ExpectNormal(const VxVector &actual, float x, float y, float z) {
     EXPECT_NEAR(z, actual.z, 0.00001f);
 }
 
+void ExpectUndefinedNormal(const VxVector &normal) {
+    EXPECT_TRUE(std::isnan(normal.x));
+    EXPECT_TRUE(std::isnan(normal.y));
+    EXPECT_TRUE(std::isnan(normal.z));
+}
+
 void InitializeVertices(VxVertex *vertices, int count) {
     for (int i = 0; i < count; ++i) {
         vertices[i].m_Position.Set(static_cast<float>(i), 7.0f, 11.0f);
@@ -215,15 +221,15 @@ TEST_F(MeshNormalGenerationTest, RepeatedProcessorSetupProvidesCallableGeometryD
         vertices[2].m_Position.Set(0, 0, 3);
         CKFace face = {}; CKWORD indices[] = {0, 1, 2};
         g_BuildFaceNormalsFunc(&face, indices, 1, vertices, 4);
-        const float faceX = 6.f * MeshInverseLength(36.f);
+        const float faceX = 6.f * VxReciprocalSqrtEstimate(36.f);
         ExpectNormal(face.m_Normal, faceX, 0, 0);
         g_BuildNormalsFunc(&face, indices, 1, vertices, 4);
-        const float vertexX = faceX * MeshInverseLength(faceX * faceX);
+        const float vertexX = faceX * VxReciprocalSqrtEstimate(faceX * faceX);
         for (int i = 0; i < 3; ++i) ExpectNormal(vertices[i].m_Normal, vertexX, 0, 0);
-        ExpectNormal(vertices[3].m_Normal, 0, 0, 0);
+        ExpectUndefinedNormal(vertices[3].m_Normal);
         vertices[0].m_Normal.Set(0, 6, 8);
         g_NormalizeFunc(vertices, 1);
-        const float inverse = MeshInverseLength(100.f);
+        const float inverse = VxReciprocalSqrtEstimate(100.f);
         ExpectNormal(vertices[0].m_Normal, 0, 6.f * inverse, 8.f * inverse);
         ExpectUV(vertices, 4);
     }
@@ -240,14 +246,15 @@ TEST_F(MeshNormalGenerationTest, PublicMeshRebuildAndNormalNotificationPreserveA
     }
     mesh.SetFaceVertexIndex(0, 0, 1, 2);
     mesh.BuildNormals();
-    const float faceZ = 12.f * MeshInverseLength(144.f);
-    const float vertexZ = faceZ * MeshInverseLength(faceZ * faceZ);
+    const float faceZ = 12.f * VxReciprocalSqrtEstimate(144.f);
+    const float vertexZ = faceZ * VxReciprocalSqrtEstimate(faceZ * faceZ);
     ExpectNormal(mesh.GetFaceNormal(0), 0, 0, faceZ);
     EXPECT_NE(0u, mesh.GetFlags() & VXMESH_GENNORMALS);
     EXPECT_NE(0u, mesh.GetFlags() & VXMESH_NORMAL_CHANGED);
     for (int i = 0; i < 4; ++i) {
         VxVector actual; mesh.GetVertexNormal(i, &actual);
-        ExpectNormal(actual, 0, 0, i == 3 ? 0.0f : vertexZ);
+        if (i == 3) ExpectUndefinedNormal(actual);
+        else ExpectNormal(actual, 0, 0, vertexZ);
     }
     VxVector authored(0, -1, 0); mesh.SetVertexNormal(0, &authored); mesh.NormalChanged();
     EXPECT_EQ(0u, mesh.GetFlags() & VXMESH_GENNORMALS);
@@ -256,7 +263,9 @@ TEST_F(MeshNormalGenerationTest, PublicMeshRebuildAndNormalNotificationPreserveA
     VxVector actual; mesh.GetVertexNormal(0, &actual); ExpectNormal(actual, 0, -1, 0);
     mesh.BuildNormals();
     for (int i = 0; i < 4; ++i) {
-        mesh.GetVertexNormal(i, &actual); ExpectNormal(actual, 0, 0, i == 3 ? 0.0f : -vertexZ);
+        mesh.GetVertexNormal(i, &actual);
+        if (i == 3) ExpectUndefinedNormal(actual);
+        else ExpectNormal(actual, 0, 0, -vertexZ);
         mesh.GetVertexPosition(i, &actual); ExpectNormal(actual, points[i].x, points[i].y, points[i].z);
         float u = 0, v = 0; mesh.GetVertexTextureCoordinates(i, &u, &v, -1);
         EXPECT_FLOAT_EQ(i + 0.25f, u); EXPECT_FLOAT_EQ(i + 0.75f, v);
@@ -315,23 +324,34 @@ TEST_F(MeshNormalGenerationTest, DispatchAccumulatesRoundedFacesBeforeNormalizin
     CKFace faces[2] = {};
     CKWORD indices[] = {0, 1, 2, 0, 2, 3};
     g_BuildNormalsFunc(faces, indices, 2, vertices, 5);
-    const VxVector first = VxVector(4, 6, 12) * MeshInverseLength(196.f);
-    const VxVector second = VxVector(-6, 32, -18) * MeshInverseLength(1384.f);
+    const VxVector first = VxVector(4, 6, 12) * VxReciprocalSqrtEstimate(196.f);
+    const VxVector second = VxVector(-6, 32, -18) * VxReciprocalSqrtEstimate(1384.f);
     const VxVector sum = first + second;
-    const VxVector shared = sum * MeshInverseLength((sum.x * sum.x + sum.y * sum.y) + sum.z * sum.z);
+    const VxVector shared = sum * VxReciprocalSqrtEstimate((sum.x * sum.x + sum.y * sum.y) + sum.z * sum.z);
     ExpectNormal(faces[0].m_Normal, first.x, first.y, first.z);
     ExpectNormal(faces[1].m_Normal, second.x, second.y, second.z);
     ExpectNormal(vertices[0].m_Normal, shared.x, shared.y, shared.z);
     ExpectNormal(vertices[2].m_Normal, shared.x, shared.y, shared.z);
-    ExpectNormal(vertices[4].m_Normal, 0, 0, 0);
+    ExpectUndefinedNormal(vertices[4].m_Normal);
     ExpectUV(vertices, 5);
+}
+
+TEST_F(MeshNormalGenerationTest, DispatchMasksOnlyZeroAreaFaces) {
+    VxVertex vertices[3];
+    InitializeVertices(vertices, 3);
+    CKWORD indices[] = {0, 1, 2};
+    CKFace face = {};
+    g_BuildNormalsFunc(&face, indices, 1, vertices, 3);
+    ExpectNormal(face.m_Normal, 0, 0, 0);
+    for (const auto &vertex : vertices) ExpectUndefinedNormal(vertex.m_Normal);
+    ExpectUV(vertices, 3);
 }
 
 TEST_F(MeshNormalGenerationTest, DispatchAddsXAndYBeforeZ) {
     VxVertex vertices[3];
     InitializeVertices(vertices, 3);
     const float y = 0x1.fff8p-6f, z = 0x1p-12f;
-    const float inverse = MeshInverseLength((1.f + y * y) + z * z);
+    const float inverse = VxReciprocalSqrtEstimate((1.f + y * y) + z * z);
     vertices[0].m_Position.Set(0, 0, 0);
     vertices[1].m_Position.Set(-y, 1, 0);
     vertices[2].m_Position.Set(-z, 0, 1);
