@@ -270,6 +270,19 @@ TEST_F(RenderManagerContextTest, RebindingPreservesSceneObjectsAndRestoresProjec
     }
 }
 
+static void CheckDetachedDevice(CKRenderContext *view) {
+    EXPECT_EQ(nullptr, view->GetRasterizerContext());
+    EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->Render());
+    EXPECT_FALSE(view->SetTextureStageState(CKRST_TSS_OP, CKRST_TOP_SELECTARG1));
+    EXPECT_FALSE(view->SetRenderTarget(nullptr));
+    VxDrawPrimitiveData data = {};
+    data.VertexCount = 3;
+    EXPECT_FALSE(view->DrawPrimitive(VX_TRIANGLELIST, nullptr, 0, &data));
+    VxImageDescEx image = {};
+    EXPECT_FALSE(view->CopyToVideo(nullptr, VXBUFFER_BACKBUFFER, image));
+    EXPECT_FALSE(view->DumpToMemory(nullptr, VXBUFFER_BACKBUFFER, image));
+}
+
 TEST_F(RenderManagerContextTest, RebindingRequiresAcknowledgedDeviceDestruction) {
     ASSERT_NO_FATAL_FAILURE(CreateHiddenWindow(320, 240));
     CKRenderContext *view = Manager->CreateRenderContext(Window);
@@ -284,7 +297,7 @@ TEST_F(RenderManagerContextTest, RebindingRequiresAcknowledgedDeviceDestruction)
     EXPECT_EQ(CKERR_INVALIDOPERATION, Manager->SetRenderContextWindow(view, nullptr));
     EXPECT_EQ(Window, view->GetWindowHandle());
     EXPECT_EQ(nullptr, Manager->GetRenderContextFromPoint(point));
-    EXPECT_EQ(nullptr, view->GetRasterizerContext());
+    CheckDetachedDevice(view);
     EXPECT_EQ(0, calls.Destroys);
     EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->Clear());
     EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->DrawScene());
@@ -300,8 +313,7 @@ TEST_F(RenderManagerContextTest, RebindingRequiresAcknowledgedDeviceDestruction)
     EXPECT_EQ(CKERR_CANCREATERENDERCONTEXT, Manager->SetRenderContextWindow(view, Window));
     EXPECT_EQ(Window, view->GetWindowHandle());
     EXPECT_EQ(nullptr, Manager->GetRenderContextFromPoint(point));
-    EXPECT_EQ(nullptr, view->GetRasterizerContext());
-    EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->Render());
+    CheckDetachedDevice(view);
     EXPECT_EQ(CKERR_INVALIDOPERATION, Manager->SetRenderContextWindow(view, Window));
     EXPECT_EQ(CKERR_INVALIDOPERATION, Manager->SetRenderContextWindow(view, nullptr));
     calls.RefuseDelete = FALSE;

@@ -595,7 +595,7 @@ CKERROR RCKRenderContext::Clear(CK_RENDER_FLAGS Flags, CKDWORD Stencil) {
     const bool frameLog = FrameLogEnabled(m_Context);
     if (frameLog)
         CK_LOG("Clear", "enter");
-    if (m_WindowDetached || !m_RasterizerContext)
+    if (!m_RasterizerContext)
         return CKERR_INVALIDRENDERCONTEXT;
 
     CKTimeManager *timeManager = m_Context ? m_Context->GetTimeManager() : nullptr;
@@ -714,7 +714,7 @@ CKERROR RCKRenderContext::DrawScene(CK_RENDER_FLAGS Flags) {
     const bool frameLog = FrameLogEnabled(m_Context);
     if (frameLog)
         CK_LOG("DrawScene", "enter");
-    if (m_WindowDetached || !m_RasterizerContext)
+    if (!m_RasterizerContext)
         return CKERR_INVALIDRENDERCONTEXT;
 
     SetProjectionFlags(inputFlags);
@@ -752,7 +752,7 @@ CKERROR RCKRenderContext::BackToFront(CK_RENDER_FLAGS Flags) {
     // IDA: 0x1006abdd
     if (m_DeviceDestroying)
         return CK_OK;
-    if (m_WindowDetached || !m_RasterizerContext)
+    if (!m_RasterizerContext)
         return CKERR_INVALIDRENDERCONTEXT;
 
     CKTimeManager *timeManager = m_Context ? m_Context->GetTimeManager() : nullptr;
@@ -1269,13 +1269,17 @@ CKERROR RCKRenderContext::SetWindow(WIN_HANDLE Window, CKRECT *rect) {
         // A driver may refuse shutdown after releasing some of its resources.
         // Stop drawing immediately but keep the window until shutdown succeeds.
         m_WindowDetached = TRUE;
-        if (m_RasterizerContext && !DestroyDevice())
+        if (m_RasterizerContext) {
+            m_PendingDevice = m_RasterizerContext;
+            m_RasterizerContext = nullptr;
+        }
+        if (m_PendingDevice && !DestroyDevice())
             return CKERR_INVALIDOPERATION;
         m_WinHandle = nullptr;
         return CK_OK;
     }
 
-    if (!m_WindowDetached || m_RasterizerContext)
+    if (!m_WindowDetached || m_PendingDevice)
         return CKERR_INVALIDOPERATION;
 
     CKRECT client;
@@ -1290,7 +1294,9 @@ CKERROR RCKRenderContext::SetWindow(WIN_HANDLE Window, CKRECT *rect) {
     CKERROR err = Create(Window, m_WindowDriverIndex, rect, FALSE, m_WindowSettings.m_Bpp,
                          m_WindowSettings.m_Zbpp, m_WindowSettings.m_StencilBpp, 0);
     if (err != CK_OK) {
-        if (!m_RasterizerContext)
+        m_PendingDevice = m_RasterizerContext;
+        m_RasterizerContext = nullptr;
+        if (!m_PendingDevice)
             m_WinHandle = nullptr;
         return err;
     }
@@ -3274,6 +3280,7 @@ RCKRenderContext::RCKRenderContext(CKContext *Context, CKSTRING name) : CKRender
     m_RenderOptionsCallBack = nullptr;
     m_RenderOptionsArgument = nullptr;
     m_WindowDetached = FALSE;
+    m_PendingDevice = nullptr;
 
     // Create RenderedScene
     m_RenderedScene = new CKRenderedScene(this);
@@ -3365,7 +3372,8 @@ RCKRenderContext::~RCKRenderContext() {
     // Based on IDA at 0x10066ebb
     const CKBOOL destroyed = DestroyDevice();
     if (!destroyed && m_RenderManager) {
-        m_RenderManager->ForgetRasterizerContext(m_RasterizerContext);
+        m_RenderManager->ForgetRasterizerContext(m_PendingDevice ? m_PendingDevice : m_RasterizerContext);
+        m_PendingDevice = nullptr;
         m_RasterizerContext = nullptr;
         m_RasterizerDriver = nullptr;
     }
@@ -3406,13 +3414,14 @@ CKBOOL RCKRenderContext::DestroyDevice() {
     m_DeviceDestroying = TRUE;
     ApplyDrawAnnotationDebugFlags(CKRST_DEBUG_NONE);
 
-    if (m_RasterizerContext && !m_RasterizerContext->BeginShutdown()) {
+    CKRasterizerContext *device = m_PendingDevice ? m_PendingDevice : m_RasterizerContext;
+    if (device && !device->BeginShutdown()) {
         m_DeviceDestroying = FALSE;
         return FALSE;
     }
 
     // Destroy the rasterizer context
-    CKRasterizerContext *destroyedContext = CKRasterizerObservation::Identity(m_RasterizerContext);
+    CKRasterizerContext *destroyedContext = CKRasterizerObservation::Identity(device);
     if (m_RasterizerDriver && destroyedContext &&
         !m_RasterizerDriver->DestroyContext(destroyedContext)) {
         m_DeviceDestroying = FALSE;
@@ -3423,6 +3432,7 @@ CKBOOL RCKRenderContext::DestroyDevice() {
         m_RenderManager->ForgetRasterizerContext(destroyedContext);
     CKRasterizerObservation::Forget(this, destroyedContext);
 
+    m_PendingDevice = nullptr;
     m_RasterizerContext = nullptr;
     m_RasterizerDriver = nullptr;
     m_TargetTexture = nullptr;

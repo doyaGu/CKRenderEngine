@@ -390,8 +390,9 @@ public:
 private:
     CK_RENDEROPTIONSCALLBACK m_RenderOptionsCallBack;
     void *m_RenderOptionsArgument;
-    // An explicitly detached device may still be awaiting driver cleanup.
     CKBOOL m_WindowDetached;
+    // Only DestroyDevice may use a device awaiting shutdown acknowledgement.
+    CKRasterizerContext *m_PendingDevice;
 };
 
 // Saves the fixed-function state the engine changes around a special draw
