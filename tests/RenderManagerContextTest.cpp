@@ -14,7 +14,10 @@ extern XClassArray<CKRasterizerInfo> g_RasterizersInfo;
 namespace {
 struct ManagerContextCalls {
     int Creates = 0, Destroys = 0, OptionWrites = 0;
+    int Begins = 0, Overlays = 0, Ends = 0;
     CKBOOL CreateResult = TRUE;
+    CKBOOL ShutdownResult = TRUE;
+    CKBOOL RefuseDelete = FALSE;
 };
 
 // Observes only the engine/driver interface. No GPU implementation runs.
@@ -25,6 +28,10 @@ public:
         m_Driver = driver;
     }
     ~ManagerContextObserver() override { ++Calls->Destroys; }
+    CKBOOL BeginScene() override { ++Calls->Begins; return TRUE; }
+    CKBOOL BeginOverlayPhase() override { ++Calls->Overlays; return TRUE; }
+    CKBOOL EndScene() override { ++Calls->Ends; return TRUE; }
+    CKBOOL BeginShutdown() override { return Calls->ShutdownResult; }
     CKBOOL Create(WIN_HANDLE window, int x, int y, int width, int height, int bpp,
                   CKBOOL fullscreen, int refresh, int zbpp, int stencil) override {
         ++Calls->Creates;
@@ -62,6 +69,9 @@ public:
         }
     }
     ~ManagerContextDriver() override { DestroyContexts(); }
+    CKBOOL DestroyContext(CKRasterizerContext *context) override {
+        return Calls.RefuseDelete ? FALSE : CKRasterizerDriver::DestroyContext(context);
+    }
     CKBOOL GetNativeCaps(CKRasterizerNativeCapsDesc *caps) const override {
         if (!HasNativeLimits) return FALSE;
         *caps = Limits;
@@ -96,6 +106,7 @@ class RenderManagerContextTest : public ::testing::Test {
 protected:
     CKContext *Context = nullptr, *OtherContext = nullptr;
     RCKRenderManager *Manager = nullptr;
+    SDL_Window *Window = nullptr;
     XClassArray<CKRasterizerInfo> SavedRasterizers;
     void SetUp() override {
         SetProcessorSpecific_FunctionsPtr();
@@ -120,6 +131,10 @@ protected:
     void TearDown() override {
         if (OtherContext) CKCloseContext(OtherContext);
         if (Context) CKCloseContext(Context);
+        if (Window) {
+            SDL_DestroyWindow(Window);
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        }
         g_RasterizersInfo = SavedRasterizers;
         CKShutdown();
     }
@@ -129,6 +144,12 @@ protected:
     CKRenderContext *Create(int driver = 0) {
         CKRECT rect = {3, 5, 323, 245};
         return Manager->CreateRenderContext(nullptr, driver, &rect, FALSE, 32, 24, 8, 75);
+    }
+    void CreateHiddenWindow(int width, int height) {
+        ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_VIDEO)) << SDL_GetError();
+        Window = SDL_CreateWindow("Render manager", width, height, SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS);
+        if (!Window) SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        ASSERT_NE(nullptr, Window) << SDL_GetError();
     }
 };
 
@@ -175,6 +196,141 @@ TEST_F(RenderManagerContextTest, ContextListOwnsPublishedEntriesAndRemoveDoesNot
     EXPECT_EQ(1, Driver()->Calls.Destroys);
     EXPECT_EQ(1, Driver(1)->Calls.Destroys);
 }
+
+#ifdef CK_RENDER_MANAGER_WINDOW_VERSION
+void DetachDuringDraw(CKRenderContext *view, void *argument) {
+    CKRenderManager *manager = view->GetCKContext()->GetRenderManager();
+    *static_cast<CKERROR *>(argument) = manager->SetRenderContextWindow(view, nullptr);
+}
+
+TEST_F(RenderManagerContextTest, DrawingRejectsWindowDetachment) {
+    CKRenderContext *view = Create();
+    ASSERT_NE(nullptr, view);
+    CKERROR result = CK_OK;
+    view->AddPreRenderCallBack(DetachDuringDraw, &result);
+    ASSERT_EQ(CK_OK, view->DrawScene(CK_RENDER_DONOTUPDATEEXTENTS));
+    view->RemovePreRenderCallBack(DetachDuringDraw, &result);
+    EXPECT_EQ(CKERR_INVALIDOPERATION, result);
+    EXPECT_EQ(1, Driver()->Calls.Begins);
+    EXPECT_EQ(1, Driver()->Calls.Overlays);
+    EXPECT_EQ(1, Driver()->Calls.Ends);
+    EXPECT_EQ(0, Driver()->Calls.Destroys);
+    EXPECT_EQ(CK_OK, Manager->SetRenderContextWindow(view, nullptr));
+    EXPECT_EQ(1, Driver()->Calls.Destroys);
+}
+
+TEST_F(RenderManagerContextTest, RebindingPreservesSceneObjectsAndRestoresProjection) {
+    ASSERT_NO_FATAL_FAILURE(CreateHiddenWindow(320, 240));
+    CKRenderManager *manager = Manager;
+    CKRenderContext *view = Create(1);
+    ASSERT_NE(nullptr, view);
+    CKRenderContext *second = Create();
+    ASSERT_NE(nullptr, second);
+    CKRasterizerContext *otherDevice = second->GetRasterizerContext();
+    CK3dEntity *root = view->GetViewpoint();
+    CKMaterial *background = view->GetBackgroundMaterial();
+    ASSERT_NE(nullptr, root);
+    ASSERT_NE(nullptr, background);
+    const CK_ID id = view->GetID(), rootId = root->GetID(), materialId = background->GetID();
+    const int count = Context->GetObjectCount();
+    view->SetStereoParameters(0.125f, 15.0f);
+    view->Activate(FALSE);
+    CKRECT rect = {7, 11, 327, 251};
+    EXPECT_EQ(CKERR_INVALIDOPERATION, manager->SetRenderContextWindow(view, Window, &rect));
+    for (int i = 0; i < 2; ++i) {
+        ASSERT_EQ(CK_OK, manager->SetRenderContextWindow(view, nullptr));
+        EXPECT_EQ(CK_OK, manager->SetRenderContextWindow(view, nullptr));
+        EXPECT_EQ(nullptr, view->GetWindowHandle());
+        EXPECT_EQ(nullptr, view->GetRasterizerContext());
+        EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->Resize(0, 0, 320, 240));
+        EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->Render());
+        CKRECT empty = {0, 0, 0, 240};
+        EXPECT_EQ(CKERR_INVALIDPARAMETER, manager->SetRenderContextWindow(view, Window, &empty));
+        EXPECT_EQ(i + 1, Driver(1)->Calls.Creates);
+        ASSERT_EQ(CK_OK, manager->SetRenderContextWindow(view, Window, &rect));
+        EXPECT_EQ(Window, view->GetWindowHandle());
+        EXPECT_EQ(1, view->GetDriverIndex());
+        EXPECT_EQ(320, view->GetWidth());
+        EXPECT_EQ(240, view->GetHeight());
+        EXPECT_TRUE(static_cast<RCKRenderContext *>(view)->m_ProjectionUpdated);
+        EXPECT_EQ(CKERR_RENDERCONTEXTINACTIVE, view->Render());
+        float separation, focal;
+        view->GetStereoParameters(separation, focal);
+        EXPECT_EQ(0.125f, separation);
+        EXPECT_EQ(15.0f, focal);
+        EXPECT_EQ(count, Context->GetObjectCount());
+        EXPECT_EQ(view, Context->GetObject(id));
+        EXPECT_EQ(root, Context->GetObject(rootId));
+        EXPECT_EQ(background, Context->GetObject(materialId));
+        EXPECT_EQ(root, view->GetViewpoint());
+        EXPECT_EQ(background, view->GetBackgroundMaterial());
+        EXPECT_EQ(view, manager->GetRenderContext(0));
+        EXPECT_EQ(second, manager->GetRenderContext(1));
+        EXPECT_EQ(otherDevice, second->GetRasterizerContext());
+    }
+}
+
+TEST_F(RenderManagerContextTest, RebindingRequiresAcknowledgedDeviceDestruction) {
+    ASSERT_NO_FATAL_FAILURE(CreateHiddenWindow(320, 240));
+    CKRenderContext *view = Manager->CreateRenderContext(Window);
+    ASSERT_NE(nullptr, view);
+    CKRECT bounds;
+    ASSERT_TRUE(VxGetWindowRect(Window, &bounds));
+    CKPOINT point = {bounds.left + 1, bounds.top + 1};
+    ASSERT_EQ(view, Manager->GetRenderContextFromPoint(point));
+    ASSERT_NE(nullptr, view->GetRasterizerContext());
+    ManagerContextCalls &calls = Driver()->Calls;
+    calls.ShutdownResult = FALSE;
+    EXPECT_EQ(CKERR_INVALIDOPERATION, Manager->SetRenderContextWindow(view, nullptr));
+    EXPECT_EQ(Window, view->GetWindowHandle());
+    EXPECT_EQ(nullptr, Manager->GetRenderContextFromPoint(point));
+    EXPECT_EQ(nullptr, view->GetRasterizerContext());
+    EXPECT_EQ(0, calls.Destroys);
+    EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->Clear());
+    EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->DrawScene());
+    EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->BackToFront());
+    EXPECT_EQ(0, calls.Begins);
+    EXPECT_EQ(CKERR_INVALIDOPERATION, Manager->SetRenderContextWindow(view, Window));
+    calls.ShutdownResult = TRUE;
+    ASSERT_EQ(CK_OK, Manager->SetRenderContextWindow(view, nullptr));
+    EXPECT_EQ(1, calls.Destroys);
+
+    calls.CreateResult = FALSE;
+    calls.RefuseDelete = TRUE;
+    EXPECT_EQ(CKERR_CANCREATERENDERCONTEXT, Manager->SetRenderContextWindow(view, Window));
+    EXPECT_EQ(Window, view->GetWindowHandle());
+    EXPECT_EQ(nullptr, Manager->GetRenderContextFromPoint(point));
+    EXPECT_EQ(nullptr, view->GetRasterizerContext());
+    EXPECT_EQ(CKERR_INVALIDRENDERCONTEXT, view->Render());
+    EXPECT_EQ(CKERR_INVALIDOPERATION, Manager->SetRenderContextWindow(view, Window));
+    EXPECT_EQ(CKERR_INVALIDOPERATION, Manager->SetRenderContextWindow(view, nullptr));
+    calls.RefuseDelete = FALSE;
+    ASSERT_EQ(CK_OK, Manager->SetRenderContextWindow(view, nullptr));
+    EXPECT_EQ(2, calls.Destroys);
+    EXPECT_EQ(CKERR_CANCREATERENDERCONTEXT, Manager->SetRenderContextWindow(view, Window));
+    EXPECT_EQ(nullptr, view->GetWindowHandle());
+    calls.CreateResult = TRUE;
+    ASSERT_EQ(CK_OK, Manager->SetRenderContextWindow(view, Window));
+    EXPECT_EQ(view, Manager->GetRenderContextFromPoint(point));
+    EXPECT_NE(nullptr, view->GetRasterizerContext());
+    EXPECT_EQ(4, calls.Creates);
+    EXPECT_EQ(3, calls.Destroys);
+}
+
+TEST_F(RenderManagerContextTest, WindowBindingRejectsSameIdFromAnotherContext) {
+    CKRenderContext *view = Create();
+    ASSERT_NE(nullptr, view);
+    ASSERT_EQ(CK_OK, CKCreateContext(&OtherContext, nullptr, 0, 0));
+    RCKRenderManager *other = new RCKRenderManager(OtherContext);
+    CKRECT rect = {0, 0, 320, 240};
+    CKRenderContext *foreign = other->CreateRenderContext(nullptr, 0, &rect);
+    ASSERT_NE(nullptr, foreign);
+    ASSERT_EQ(view->GetID(), foreign->GetID());
+    EXPECT_EQ(CKERR_INVALIDPARAMETER, Manager->SetRenderContextWindow(foreign, nullptr));
+    EXPECT_NE(nullptr, view->GetRasterizerContext());
+    EXPECT_NE(nullptr, foreign->GetRasterizerContext());
+}
+#endif
 
 TEST_F(RenderManagerContextTest, ContextDriverRegistrationRetainsIdentityAndForgetRemovesFullscreenLookup) {
     CKRenderContext *created = Create();
@@ -309,37 +465,25 @@ TEST_F(RenderManagerContextTest, DefaultMaterialIsAStableExcludedContextObjectAn
 }
 
 TEST_F(RenderManagerContextTest, ScreenPointLookupUsesARealHiddenWindowAndPublicationOrder) {
-    ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_VIDEO)) << SDL_GetError();
-    struct WindowScope {
-        SDL_Window *Window = nullptr;
-        RCKRenderContext *Views[2] = {};
-        ~WindowScope() {
-            for (int i = 0; i < 2; ++i) if (Views[i]) Views[i]->m_WinHandle = nullptr;
-            if (Window) SDL_DestroyWindow(Window);
-            SDL_QuitSubSystem(SDL_INIT_VIDEO);
-        }
-    } scope;
-    scope.Window = SDL_CreateWindow("Render manager point lookup", 64, 48, SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS);
-    ASSERT_NE(nullptr, scope.Window) << SDL_GetError();
-    ASSERT_TRUE(SDL_SetWindowPosition(scope.Window, 100, 120));
+    ASSERT_NO_FATAL_FAILURE(CreateHiddenWindow(64, 48));
+    ASSERT_TRUE(SDL_SetWindowPosition(Window, 100, 120));
     int x = 0, y = 0;
-    ASSERT_TRUE(SDL_GetWindowPosition(scope.Window, &x, &y));
-    for (int i = 0; i < 2; ++i) {
-        scope.Views[i] = static_cast<RCKRenderContext *>(Context->CreateObject(CKCID_RENDERCONTEXT));
-        ASSERT_NE(nullptr, scope.Views[i]);
-        scope.Views[i]->m_WinHandle = scope.Window;
-        Manager->m_RenderContexts.PushBack(scope.Views[i]->GetID());
-    }
+    ASSERT_TRUE(SDL_GetWindowPosition(Window, &x, &y));
+    CKRenderContext *first = Manager->CreateRenderContext(Window);
+    CKRenderContext *second = Manager->CreateRenderContext(Window);
+    ASSERT_NE(nullptr, first);
+    ASSERT_NE(nullptr, second);
     CKPOINT inside = {x + 31, y + 23}, firstCorner = {x, y}, lastCorner = {x + 64, y + 48};
     CKPOINT before = {x - 1, y + 1}, after = {x + 65, y + 49};
-    EXPECT_EQ(scope.Views[0], Manager->GetRenderContextFromPoint(inside));
-    EXPECT_EQ(scope.Views[0], Manager->GetRenderContextFromPoint(firstCorner));
-    EXPECT_EQ(scope.Views[0], Manager->GetRenderContextFromPoint(lastCorner));
+    EXPECT_EQ(first, Manager->GetRenderContextFromPoint(inside));
+    EXPECT_EQ(first, Manager->GetRenderContextFromPoint(firstCorner));
+    EXPECT_EQ(first, Manager->GetRenderContextFromPoint(lastCorner));
     EXPECT_EQ(nullptr, Manager->GetRenderContextFromPoint(before));
     EXPECT_EQ(nullptr, Manager->GetRenderContextFromPoint(after));
-    Manager->RemoveRenderContext(scope.Views[0]);
-    EXPECT_EQ(scope.Views[1], Manager->GetRenderContextFromPoint(inside));
+    Manager->RemoveRenderContext(first);
+    EXPECT_EQ(second, Manager->GetRenderContextFromPoint(inside));
 }
+
 TEST_F(RenderManagerContextTest, DriverStorageRetainsIdentityAndPublishesBothCapabilityBlocks) {
     for (int i = 0; i < 3; ++i) {
         VxDriverDescEx *stored = Manager->GetDriverDescription(i);
