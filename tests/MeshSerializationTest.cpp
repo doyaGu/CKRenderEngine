@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "CKAll.h"
+#include "MeshNormalReference.h"
 #include "RCKMesh.h"
 #include "RCKMaterial.h"
 #include "RCKRenderManager.h"
@@ -272,7 +273,14 @@ TEST_F(MeshSerializationTest, FullLoadRebuildsOmittedNormalsFromLiteralFaces) {
     chunk.WriteIdentifier(0x100000); chunk.WriteInt(1); chunk.WriteObject(nullptr); chunk.WriteInt(0);
     chunk.WriteIdentifier(0x10000); chunk.WriteInt(1); chunk.WriteDwordAsWords(0x00010000); chunk.WriteDwordAsWords(2);
     chunk.CloseChunk(); ASSERT_EQ(CK_OK, mesh.Load(&chunk, nullptr));
-    for (int i = 0; i < 3; ++i) { VxVector n; mesh.GetVertexNormal(i, &n); EXPECT_FLOAT_EQ(0, n.x); EXPECT_FLOAT_EQ(0, n.y); EXPECT_FLOAT_EQ(1, n.z); }
+    const float vertexZ = MeshAxisNormal(MeshAxisNormal(6.f));
+    for (int i = 0; i < 3; ++i) {
+        VxVector n;
+        mesh.GetVertexNormal(i, &n);
+        EXPECT_FLOAT_EQ(0, n.x);
+        EXPECT_FLOAT_EQ(0, n.y);
+        EXPECT_FLOAT_EQ(vertexZ, n.z);
+    }
 }
 TEST_F(MeshSerializationTest, ModernMaterialTableMapsLaterNullSlotsBackToFirstStoredGroup) {
     MeshLoadAccess mesh(Context); RCKMaterial first(Context), second(Context); Seed(mesh);

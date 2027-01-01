@@ -1,4 +1,5 @@
 #include "TextureTestObserver.h"
+#include "MeshNormalReference.h"
 #include "RCKPatchMesh.h"
 #include "RCKMaterial.h"
 
@@ -116,7 +117,7 @@ TEST_F(PatchMeshTopologyTest, ControlStorageAliasesAccessorsAndFeedsActualMesh) 
 
 TEST_F(PatchMeshTopologyTest, ControlVertexEditsRebuildPositionAndNormals) {
     TopologyPatch mesh(Context); Quad(mesh); mesh.BuildRenderMesh();
-    VxVector normal; mesh.GetVertexNormal(0, &normal); EXPECT_NEAR(1.0f, fabsf(normal.z), .0001f);
+    VxVector normal; mesh.GetVertexNormal(0, &normal); EXPECT_NEAR(1.0f, fabsf(normal.z), UnitDirectionTolerance(2 * FLT_EPSILON));
     VxVector moved(0, 3, 3); mesh.SetVert(3, &moved); mesh.BuildRenderMesh();
     EXPECT_GE(At(mesh, moved), 0); mesh.GetVertexNormal(0, &normal); EXPECT_GT(fabsf(normal.x) + fabsf(normal.y), .1f);
 }

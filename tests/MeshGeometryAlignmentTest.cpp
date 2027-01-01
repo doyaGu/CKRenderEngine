@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "CKAll.h"
+#include "MeshNormalReference.h"
 #include "RCKMesh.h"
 #include "RCKMaterial.h"
 #include "RCKRenderManager.h"
@@ -279,7 +280,7 @@ TEST_F(MeshGeometryAlignmentTest, NonuniformScalingKeepsNormalsPerpendicularToTr
     mesh.SetFaceCount(1); mesh.SetFaceVertexIndex(0, 0, 1, 2); mesh.BuildNormals(); mesh.ScaleVertices3f(2, 1, 1);
     VxVector normal; mesh.GetVertexNormal(0, &normal);
     EXPECT_NEAR(0, 2.0f * normal.x + normal.z, 0.0001f); EXPECT_NEAR(0, normal.y, 0.0001f);
-    EXPECT_NEAR(1.0f, normal.SquareMagnitude(), 0.0001f);
+    EXPECT_NEAR(1.0f, normal.Magnitude(), UnitDirectionTolerance(2 * FLT_EPSILON));
     const VxVector &face = mesh.GetFaceNormal(0);
     // Face and vertex lengths differ after the separate reciprocal square root estimates.
     VxVector expected(-1, 0, 2);

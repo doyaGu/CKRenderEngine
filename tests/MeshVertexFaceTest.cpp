@@ -69,8 +69,8 @@ TEST_F(MeshVertexFaceTest, FaceCornerReferenceAndRawIndexStreamAddressTheAuthore
 TEST_F(MeshVertexFaceTest, FaceNormalPointerStrideSeparatesActualFaceNormals) {
     RCKMesh mesh(Context); Triangle(mesh,2); mesh.SetFaceVertexIndex(1,0,2,1); mesh.BuildFaceNormals();
     CKDWORD stride=0; CKBYTE *normals=mesh.GetFaceNormalsPtr(&stride); ASSERT_NE(nullptr,normals);
-    EXPECT_EQ(sizeof(CKFace),stride); Vec(*reinterpret_cast<VxVector *>(normals),0,0,MeshAxisNormal(1.f));
-    Vec(*reinterpret_cast<VxVector *>(normals+stride),0,0,MeshAxisNormal(-1.f));
+    EXPECT_EQ(sizeof(CKFace),stride); Vec(*reinterpret_cast<VxVector *>(normals),0,0,MeshAxisNormal(6.f));
+    Vec(*reinterpret_cast<VxVector *>(normals+stride),0,0,MeshAxisNormal(-6.f));
 }
 TEST_F(MeshVertexFaceTest, EmptyFaceNormalsHaveNoDataAndStillReportStride) {
     RCKMesh mesh(Context); CKDWORD stride=0; EXPECT_EQ(nullptr,mesh.GetFaceNormalsPtr(&stride)); EXPECT_EQ(sizeof(CKFace),stride);

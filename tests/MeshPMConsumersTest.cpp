@@ -236,7 +236,8 @@ TEST_F(MeshPMConsumersTest, RebuiltNormalsRemainAssociatedWithSurvivingAuthoredF
     Vec(mesh.GetFaceNormal(0),1,2,3); Vec(mesh.GetFaceNormal(1),0,0,MeshAxisNormal(16.f));
     mesh.DefaultRender(Device,nullptr); ASSERT_EQ(1,State.Count);
     const CKWORD indices[] = {0,1,3}; ExactIndices(0,indices,3);
-    Vec(State.Draws[0].Normals[0],0,0,1); Vec(State.Draws[0].Normals[1],0,0,1); Vec(State.Draws[0].Normals[3],0,0,1);
+    const float vertexZ = MeshAxisNormal(MeshAxisNormal(16.f));
+    for (int i : {0, 1, 3}) Vec(State.Draws[0].Normals[i], 0, 0, vertexZ);
 }
 TEST_F(MeshPMConsumersTest, GeomorphNormalRebuildMapsCompactFacesWithoutOverwritingOmittedFace) {
     PMMeshProbe mesh(Context); Geometry(mesh,2);
@@ -246,6 +247,6 @@ TEST_F(MeshPMConsumersTest, GeomorphNormalRebuildMapsCompactFacesWithoutOverwrit
     Vec(mesh.GetFaceNormal(0),1,2,3); Vec(mesh.GetFaceNormal(1),0,0,MeshAxisNormal(8.f));
     VxVector sourceNormal; mesh.GetVertexNormal(3,&sourceNormal); Vec(sourceNormal,0,1,0);
     mesh.DefaultRender(Device,nullptr); ASSERT_EQ(1,State.Count);
-    Vec(State.Draws[0].Positions[3],0,4,0); Vec(State.Draws[0].Normals[3],0,0,1);
+    Vec(State.Draws[0].Positions[3],0,4,0); Vec(State.Draws[0].Normals[3],0,0,MeshAxisNormal(MeshAxisNormal(8.f)));
 }
 }

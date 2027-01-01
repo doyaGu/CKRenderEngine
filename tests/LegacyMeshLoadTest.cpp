@@ -147,7 +147,10 @@ protected:
                     EXPECT_FLOAT_EQ(ys[i] + ((flags & 16) ? 200.0f : 0.0f), position.y);
                     EXPECT_FLOAT_EQ((flags & 16) ? 10.0f : 0.0f, position.z);
                     if (flags & 4) {
-                        EXPECT_FLOAT_EQ(0, normal.x); EXPECT_FLOAT_EQ(0, normal.y); EXPECT_FLOAT_EQ(1, normal.z);
+                        const float sum = (i == 0 || i == 2 ? 2.f : 1.f) * MeshAxisNormal(6.f);
+                        EXPECT_FLOAT_EQ(0, normal.x);
+                        EXPECT_FLOAT_EQ(0, normal.y);
+                        EXPECT_FLOAT_EQ(MeshAxisNormal(sum), normal.z);
                     } else {
                         EXPECT_FLOAT_EQ((prelit ? 20.0f : 4.0f) + i, normal.x);
                         EXPECT_FLOAT_EQ(prelit ? 30.0f + i : -2.0f - i, normal.y);
