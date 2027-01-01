@@ -496,12 +496,8 @@ CKERROR RCKCurve::GetLocalPos(float step, VxVector *Pos, VxVector *Dir) {
 
     if (linear) {
         LinearInterpolate(Pos, p0, p1, u);
-        if (Dir) {
-            Dir->x = p1.x - p0.x;
-            Dir->y = p1.y - p0.y;
-            Dir->z = p1.z - p0.z;
-            Dir->Normalize();
-        }
+        if (Dir)
+            *Dir = Normalize(p1 - p0);
         return CK_OK;
     }
 
