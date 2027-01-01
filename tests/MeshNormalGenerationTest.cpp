@@ -333,3 +333,20 @@ TEST_F(MeshNormalGenerationTest, DispatchAccumulatesRoundedFacesBeforeNormalizin
     ExpectNormal(vertices[4].m_Normal, 0, 0, 0);
     ExpectUV(vertices, 5);
 }
+
+TEST_F(MeshNormalGenerationTest, DispatchAddsXAndYBeforeZ) {
+    VxVertex vertices[3];
+    InitializeVertices(vertices, 3);
+    const float y = 0x1.fff8p-6f, z = 0x1p-12f;
+    const float inverse = MeshInverseLength((1.f + y * y) + z * z);
+    vertices[0].m_Position.Set(0, 0, 0);
+    vertices[1].m_Position.Set(-y, 1, 0);
+    vertices[2].m_Position.Set(-z, 0, 1);
+    CKFace face = {};
+    CKWORD indices[] = {0, 1, 2};
+    g_BuildFaceNormalsFunc(&face, indices, 1, vertices, 3);
+    EXPECT_FLOAT_EQ(face.m_Normal.x, inverse);
+    vertices[0].m_Normal.Set(1, y, z);
+    g_NormalizeFunc(vertices, 1);
+    EXPECT_FLOAT_EQ(vertices[0].m_Normal.x, inverse);
+}
