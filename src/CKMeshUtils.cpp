@@ -133,11 +133,7 @@ void BuildFaceNormalsGenericFunc(CKFace *faces, CKWORD *indices, int faceCount, 
     }
 }
 
-// IDA @ 0x1002e2cb: Build vertex normals by averaging face normals
-void BuildNormalsGenericFunc(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
-    // First build face normals (IDA line 15)
-    BuildFaceNormalsGenericFunc(faces, indices, faceCount, vertices, vertexCount);
-
+static void AccumulateFaceNormals(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
     // Clear all vertex normals (IDA lines 16-20)
     VxVertex *v = vertices;
     for (int i = 0; i < vertexCount; ++i) {
@@ -163,8 +159,12 @@ void BuildNormalsGenericFunc(CKFace *faces, CKWORD *indices, int faceCount, VxVe
         indexOffset = idx2 + 1; // v14 = v15 + 1 (IDA line 33)
         ++facePtr;              // IDA line 35: ++a2
     }
+}
 
-    // Normalize all vertex normals (IDA lines 37-43)
+// IDA @ 0x1002e2cb: Build vertex normals by averaging face normals
+void BuildNormalsGenericFunc(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
+    BuildFaceNormalsGenericFunc(faces, indices, faceCount, vertices, vertexCount);
+    AccumulateFaceNormals(faces, indices, faceCount, vertices, vertexCount);
     NormalizeGenericFunc(vertices, vertexCount);
 }
 
