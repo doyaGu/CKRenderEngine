@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include "CKAll.h"
 #include "RCKSprite3D.h"
 #include "RCKRenderObject.h"
@@ -36,8 +37,8 @@ protected:
     }
     void TearDown() override { if (Context) CKCloseContext(Context); CKShutdown(); }
     static CKRenderContext *API(RCKRenderContext &view) { return reinterpret_cast<CKRenderContext *>(&view); }
-    static void Vec(const VxVector &v, float x, float y, float z) {
-        EXPECT_NEAR(x, v.x, .0001f); EXPECT_NEAR(y, v.y, .0001f); EXPECT_NEAR(z, v.z, .0001f);
+    static void Vec(const VxVector &v, float x, float y, float z, float tolerance = .0001f) {
+        EXPECT_NEAR(x, v.x, tolerance); EXPECT_NEAR(y, v.y, tolerance); EXPECT_NEAR(z, v.z, tolerance);
     }
     static void Same(const VxMatrix &a, const VxMatrix &b) {
         for (int row = 0; row < 4; ++row) for (int column = 0; column < 4; ++column) EXPECT_NEAR(a[row][column], b[row][column], .0001f);
@@ -68,14 +69,14 @@ TEST_F(Sprite3DOrientationTest, XLockedModeProjectsCameraUpOntoYZPlaneAndBuildsO
     SpriteViewProbe view(Context); SpriteOrientationProbe sprite(Context); VxMatrix camera = VxMatrix::Identity();
     camera[0].Set(1, 0, 0); camera[1].Set(0, .8f, .6f); camera[2].Set(0, -.6f, .8f); Root(view).SetWorldMatrix(camera);
     sprite.SetPosition3f(2, 3, 4); sprite.SetMode(VXSPRITE3D_XROTATE); sprite.Orient(API(view));
-    Vec(sprite.GetWorldMatrix()[0], 1, 0, 0); Vec(sprite.GetWorldMatrix()[1], 0, .8f, .6f);
-    Vec(sprite.GetWorldMatrix()[2], 0, -.6f, .8f); Vec(sprite.GetWorldMatrix()[3], 2, 3, 4);
+    Vec(sprite.GetWorldMatrix()[0], 1, 0, 0); Vec(sprite.GetWorldMatrix()[1], 0, .8f, .6f, UnitDirectionTolerance(.0001f));
+    Vec(sprite.GetWorldMatrix()[2], 0, -.6f, .8f, UnitDirectionTolerance(.0001f)); Vec(sprite.GetWorldMatrix()[3], 2, 3, 4);
 }
 TEST_F(Sprite3DOrientationTest, YLockedModeProjectsCameraForwardOntoXZPlaneAndBuildsOrthogonalAxes) {
     SpriteViewProbe view(Context); SpriteOrientationProbe sprite(Context); VxMatrix camera = VxMatrix::Identity();
     camera[0].Set(.8f, 0, -.6f); camera[2].Set(.6f, 0, .8f); Root(view).SetWorldMatrix(camera);
     sprite.SetMode(VXSPRITE3D_YROTATE); sprite.UpdateCameraFacingOrientation(API(view));
-    Vec(sprite.GetWorldMatrix()[0], .8f, 0, -.6f); Vec(sprite.GetWorldMatrix()[1], 0, 1, 0); Vec(sprite.GetWorldMatrix()[2], .6f, 0, .8f);
+    Vec(sprite.GetWorldMatrix()[0], .8f, 0, -.6f, UnitDirectionTolerance(.0001f)); Vec(sprite.GetWorldMatrix()[1], 0, 1, 0); Vec(sprite.GetWorldMatrix()[2], .6f, 0, .8f, UnitDirectionTolerance(.0001f));
 }
 TEST_F(Sprite3DOrientationTest, OrientableAndUnknownModesLeaveActualWorldTransformUnchanged) {
     SpriteViewProbe view(Context); SpriteOrientationProbe sprite(Context); VxMatrix world = VxMatrix::Identity();

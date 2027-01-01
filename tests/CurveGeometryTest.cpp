@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include <cmath>
 #include "CKAll.h"
 #include "RCKCurve.h"
@@ -131,7 +132,7 @@ TEST_F(CurveGeometryTest, OpenSamplingUsesDistanceWeightedSegmentRatherThanUnifo
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context), c(Context);
     Attach(curve, a, 0, 0, 0); Attach(curve, b, 3, 0, 0); Attach(curve, c, 3, 4, 0);
     VxVector position, direction; ASSERT_EQ(CK_OK, curve.GetLocalPos(0.5f, &position, &direction));
-    Vec(position, 3, 0.5f, 0); Vec(direction, 0, 1, 0);
+    Vec(position, 3, 0.5f, 0); Vec(direction, 0, 1, 0, UnitDirectionTolerance(.0001f));
 }
 TEST_F(CurveGeometryTest, OpenStepsClampToEndpointPositions) {
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context);
@@ -143,16 +144,16 @@ TEST_F(CurveGeometryTest, OriginAndExactControlPointDistancesSelectOutgoingSegme
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context), c(Context);
     Attach(curve, a, 0, 0, 0); Attach(curve, b, 3, 0, 0); Attach(curve, c, 3, 4, 0);
     VxVector position, direction;
-    ASSERT_EQ(CK_OK, curve.GetLocalPos(0.0f, &position, &direction)); Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0);
-    ASSERT_EQ(CK_OK, curve.GetLocalPos(3.0f / 7.0f, &position, &direction)); Vec(position, 3, 0, 0); Vec(direction, 0, 1, 0);
-    ASSERT_EQ(CK_OK, curve.GetPos(3.0f / 7.0f, &position, &direction)); Vec(position, 3, 0, 0); Vec(direction, 0, 1, 0);
+    ASSERT_EQ(CK_OK, curve.GetLocalPos(0.0f, &position, &direction)); Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0, UnitDirectionTolerance(.0001f));
+    ASSERT_EQ(CK_OK, curve.GetLocalPos(3.0f / 7.0f, &position, &direction)); Vec(position, 3, 0, 0); Vec(direction, 0, 1, 0, UnitDirectionTolerance(.0001f));
+    ASSERT_EQ(CK_OK, curve.GetPos(3.0f / 7.0f, &position, &direction)); Vec(position, 3, 0, 0); Vec(direction, 0, 1, 0, UnitDirectionTolerance(.0001f));
 }
 TEST_F(CurveGeometryTest, ClosedLinearOriginIgnoresExplicitTangentsAndUsesActualChord) {
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context), c(Context);
     Attach(curve, a, 0, 0, 0); Attach(curve, b, 3, 0, 0); Attach(curve, c, 3, 4, 0); curve.Close();
     VxVector outgoing(0, 0, 9); a.SetTangents(nullptr, &outgoing); VxVector position, direction;
-    ASSERT_EQ(CK_OK, curve.GetLocalPos(0.0f, &position, &direction)); Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0);
-    ASSERT_EQ(CK_OK, curve.GetPos(0.0f, &position, &direction)); Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0);
+    ASSERT_EQ(CK_OK, curve.GetLocalPos(0.0f, &position, &direction)); Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0, UnitDirectionTolerance(.0001f));
+    ASSERT_EQ(CK_OK, curve.GetPos(0.0f, &position, &direction)); Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0, UnitDirectionTolerance(.0001f));
 }
 TEST_F(CurveGeometryTest, ClosedStepsWrapPositiveAndNegativeCycles) {
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context), c(Context);
@@ -165,8 +166,8 @@ TEST_F(CurveGeometryTest, ClosedOriginDirectionUsesFirstSegmentAndWrapsWholeCycl
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context), c(Context);
     Attach(curve, a, 0, 0, 0); Attach(curve, b, 3, 0, 0); Attach(curve, c, 3, 4, 0); curve.Close();
     VxVector position, direction; ASSERT_EQ(CK_OK, curve.GetLocalPos(0.0f, &position, &direction));
-    Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0);
-    ASSERT_EQ(CK_OK, curve.GetLocalPos(1.0f, &position, &direction)); Vec(direction, 1, 0, 0);
+    Vec(position, 0, 0, 0); Vec(direction, 1, 0, 0, UnitDirectionTolerance(.0001f));
+    ASSERT_EQ(CK_OK, curve.GetLocalPos(1.0f, &position, &direction)); Vec(direction, 1, 0, 0, UnitDirectionTolerance(.0001f));
 }
 TEST_F(CurveGeometryTest, CoincidentLinearPointsProduceFiniteStationarySample) {
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context);
@@ -191,7 +192,7 @@ TEST_F(CurveGeometryTest, HermiteDirectionUsesNativeForwardDifferenceIncludingEn
     VxVector position, direction; ASSERT_EQ(CK_OK, curve.GetLocalPos(0.5f, &position, &direction));
     Vec(position, 2, 2, 0); EXPECT_GT(direction.x, 0.999f); EXPECT_NEAR(-0.0133339f, direction.y, 0.0001f);
     ASSERT_EQ(CK_OK, curve.GetLocalPos(1.0f, &position, &direction)); Vec(position, 4, 0, 0);
-    EXPECT_LT(direction.x, -0.01f); EXPECT_LT(direction.y, -0.999f); EXPECT_NEAR(1.0f, direction.Magnitude(), 0.0001f);
+    EXPECT_LT(direction.x, -0.01f); EXPECT_LT(direction.y, -0.999f); EXPECT_NEAR(1.0f, direction.Magnitude(), UnitDirectionTolerance(.0001f));
 }
 TEST_F(CurveGeometryTest, WorldSamplingTransformsPositionsAndNormalizesScaledDirections) {
     GeometryCurveProbe curve(Context); RCKCurvePoint a(Context), b(Context);
@@ -200,7 +201,7 @@ TEST_F(CurveGeometryTest, WorldSamplingTransformsPositionsAndNormalizesScaledDir
     curve.ModifyObjectFlags(0, CK_OBJECT_UPTODATE); VxVector local, world, direction;
     ASSERT_EQ(CK_OK, curve.GetLocalPos(0.5f, &local)); Vec(local, 2, 2, 0);
     ASSERT_EQ(CK_OK, curve.GetPos(0.5f, &world, &direction)); Vec(world, 14, 26, 30);
-    Vec(direction, 2.0f / std::sqrt(13.0f), 3.0f / std::sqrt(13.0f), 0);
+    Vec(direction, 2.0f / std::sqrt(13.0f), 3.0f / std::sqrt(13.0f), 0, UnitDirectionTolerance(.0001f));
     EXPECT_NEAR(std::sqrt(32.0f), curve.GetLength(), 0.0001f);
 }
 TEST_F(CurveGeometryTest, ParentTransformContributesToWorldSamplingAndNotLocalCurveLength) {
@@ -208,7 +209,7 @@ TEST_F(CurveGeometryTest, ParentTransformContributesToWorldSamplingAndNotLocalCu
     Attach(curve, a, 0, 0, 0); Attach(curve, b, 4, 0, 0); curve.SetParent(Entity(parent), FALSE);
     const VxVector translation(10, 20, 30), scale(2, 3, 4); parent.SetScale(&scale); parent.SetPosition(&translation);
     curve.ModifyObjectFlags(0, CK_OBJECT_UPTODATE); VxVector position, direction;
-    ASSERT_EQ(CK_OK, curve.GetPos(0.5f, &position, &direction)); Vec(position, 14, 20, 30); Vec(direction, 1, 0, 0);
+    ASSERT_EQ(CK_OK, curve.GetPos(0.5f, &position, &direction)); Vec(position, 14, 20, 30); Vec(direction, 1, 0, 0, UnitDirectionTolerance(.0001f));
     EXPECT_EQ(4.0f, curve.GetLength());
 }
 TEST_F(CurveGeometryTest, LocalMatrixAndParentRelativePositionDifferAfterLargeWorldTranslation) {

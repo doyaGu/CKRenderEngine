@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include "CKAll.h"
 #include "RCKRenderObject.h"
 #include "RCK3dEntity.h"
@@ -178,7 +179,9 @@ TEST_F(MaterialDP3Test, DirectionalXAxisUsesInverseObjectRotationAndDoesNotUseCa
     RCKMaterial material(Context); DP3ObservedTexture color(Context,&State,&Calls,41), normal(Context,&State,&Calls,42); Textures(material,color,normal);
     VxMatrix lightWorld=VxMatrix::Identity(); lightWorld[0].Set(0,0,-1,0); lightWorld[2].Set(1,0,0,0); RCKLight *light=Light(VX_LIGHTDIREC,lightWorld); ASSERT_NE(nullptr,light); Reference(material,light);
     VxMatrix world=VxMatrix::Identity(); world[0].Set(0,1,0,0); world[1].Set(-1,0,0,0); world[3].Set(20,30,40,1); Device->SetWorldTransformationMatrix(world);
-    Device->SetViewTransformationMatrix(VxMatrix::Identity()); ASSERT_EQ(2u,material.DP3Effect(Device,0)); EXPECT_EQ(0xFF8080FFu,State.States[VXRENDERSTATE_TEXTUREFACTOR]);
+    Device->SetViewTransformationMatrix(VxMatrix::Identity()); ASSERT_EQ(2u,material.DP3Effect(Device,0));
+    const CKDWORD encodedZ = static_cast<CKDWORD>(127.f * MeshAxisNormal(1.f) + 128.f);
+    EXPECT_EQ(0xFF808000u | encodedZ, State.States[VXRENDERSTATE_TEXTUREFACTOR]);
 }
 TEST_F(MaterialDP3Test, PointLightUsesRelativePositionInsteadOfOrientation) {
     RCKMaterial material(Context); DP3ObservedTexture color(Context,&State,&Calls,41), normal(Context,&State,&Calls,42); Textures(material,color,normal);
@@ -199,7 +202,9 @@ TEST_F(MaterialDP3Test, EntityReferentialUsesPositionLikeNondirectionalLight) {
 TEST_F(MaterialDP3Test, NullParameterValueFallsBackToViewpointInsteadOfZeroDirection) {
     RCKMaterial material(Context); DP3ObservedTexture color(Context,&State,&Calls,41), normal(Context,&State,&Calls,42); Textures(material,color,normal);
     Root->SetPosition3f(-3,0,0); Reference(material,nullptr);
-    ASSERT_EQ(2u,material.DP3Effect(Device,0)); EXPECT_EQ(0xFFFF8080u,State.States[VXRENDERSTATE_TEXTUREFACTOR]);
+    ASSERT_EQ(2u,material.DP3Effect(Device,0));
+    const CKDWORD encodedX = static_cast<CKDWORD>(127.f * MeshAxisNormal(3.f) + 128.f);
+    EXPECT_EQ(0xFF008080u | (encodedX << 16), State.States[VXRENDERSTATE_TEXTUREFACTOR]);
 }
 TEST_F(MaterialDP3Test, OptionalNormalTextureLeavesEmptyFirstStageAndStillBindsColorOnSecondStage) {
     RCKMaterial material(Context); DP3ObservedTexture color(Context,&State,&Calls,41); material.SetTexture0(&color);

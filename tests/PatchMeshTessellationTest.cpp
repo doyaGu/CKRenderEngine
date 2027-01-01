@@ -1,4 +1,5 @@
 #include "TextureTestObserver.h"
+#include "MeshNormalReference.h"
 #include "RCKPatchMesh.h"
 #include "RCKMaterial.h"
 #include <climits>
@@ -170,7 +171,7 @@ TEST_F(PatchMeshTessellationTest, TriangleLatticeHasCompleteNondegenerateFacesAn
         EXPECT_NEAR(4.5, area, 0.0001);
         // Native Build emits reverse control-corner winding; its face-normal
         // function is normalize((p1-p0) cross (p2-p0)), so this plane faces -Z.
-        for (int vertex = 0; vertex < mesh.GetVertexCount(); ++vertex) VecIs(Normal(mesh, vertex), VxVector(0, 0, -1));
+        for (int vertex = 0; vertex < mesh.GetVertexCount(); ++vertex) VecIs(Normal(mesh, vertex), VxVector(0, 0, -1), UnitDirectionTolerance(.0001f));
     }
 }
 
@@ -179,7 +180,7 @@ TEST_F(PatchMeshTessellationTest, QuadLatticeSamplesPositionsBilinearUVAndNative
     ASSERT_EQ(25, mesh.GetVertexCount()); ASSERT_EQ(32, mesh.GetFaceCount());
     for (int vertex = 0; vertex < mesh.GetVertexCount(); ++vertex) {
         VxVector actual = Position(mesh, vertex); EXPECT_FLOAT_EQ(0, actual.z);
-        UVIs(mesh, vertex, actual.x / 3, actual.y / 3); VecIs(Normal(mesh, vertex), VxVector(0, 0, -1));
+        UVIs(mesh, vertex, actual.x / 3, actual.y / 3); VecIs(Normal(mesh, vertex), VxVector(0, 0, -1), UnitDirectionTolerance(.0001f));
     }
     for (int y = 0; y <= 4; ++y) for (int x = 0; x <= 4; ++x) {
         int matches[4]; ASSERT_EQ(1, VerticesAt(mesh, VxVector(x * .75f, y * .75f, 0), matches));
@@ -205,14 +206,15 @@ TEST_F(PatchMeshTessellationTest, TriangleGridUVsIdentifyTheIndependentQuarticSa
 TEST_F(PatchMeshTessellationTest, NoTexturePayloadDoesNotCreateArtificialHardGeometryEdges) {
     TessellatedPatch mesh(Context); Adjacent(mesh, 2, false, true, false); mesh.BuildRenderMesh();
     int matches[4]; ASSERT_EQ(1, VerticesAt(mesh, VxVector(1, .5f, 0), matches));
-    VxVector expected(0.70710678f, 0, -1.70710678f); expected.Normalize(); VecIs(Normal(mesh, matches[0]), expected);
+    const VxVector expected = Normalize(VxVector(0.70710678f, 0, -1.70710678f));
+    VecIs(Normal(mesh, matches[0]), expected, UnitDirectionTolerance(.0001f));
 }
 
 TEST_F(PatchMeshTessellationTest, BaseUVSeamDuplicatesCoordinatesButPreservesSmoothingGroupNormals) {
     TessellatedPatch mesh(Context); Adjacent(mesh, 2, true, true); mesh.BuildRenderMesh();
     int matches[4]; ASSERT_EQ(2, VerticesAt(mesh, VxVector(1, .5f, 0), matches));
     VxVector expected(0.70710678f, 0, -1.70710678f); expected.Normalize();
-    for (int i = 0; i < 2; ++i) VecIs(Normal(mesh, matches[i]), expected);
+    for (int i = 0; i < 2; ++i) VecIs(Normal(mesh, matches[i]), expected, UnitDirectionTolerance(.0001f));
     float firstU, firstV, secondU, secondV; mesh.GetVertexTextureCoordinates(matches[0], &firstU, &firstV, -1); mesh.GetVertexTextureCoordinates(matches[1], &secondU, &secondV, -1);
     EXPECT_FLOAT_EQ(.5f, firstV); EXPECT_FLOAT_EQ(.5f, secondV); EXPECT_TRUE((firstU == 1 && secondU == 10) || (firstU == 10 && secondU == 1));
 }

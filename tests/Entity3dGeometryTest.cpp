@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include "CKAll.h"
 #include "RCKRenderObject.h"
 #include "RCK3dEntity.h"
@@ -50,7 +51,7 @@ TEST_F(Entity3dGeometryTest, ChangeReferentialRebasesEveryMeshAndNormalsWithoutR
         VxVector position, normal, world; meshes[m]->GetVertexPosition(0, &position); Expect(position, -24, 15, 6);
         object->Transform(&world, &position); Expect(world, 10, 20, 30);
         meshes[m]->GetVertexPosition(1, &position); Expect(position, -24, 15, 8); object->Transform(&world, &position); Expect(world, 12, 20, 30);
-        meshes[m]->GetVertexNormal(0, &normal); Expect(normal, -1, 0, 0);
+        meshes[m]->GetVertexNormal(0, &normal); Expect(normal, MeshAxisNormal(-1.f), 0, 0);
     }
     Box(object->GetBoundingBox(FALSE), 10, 20, 30, 12, 22, 30);
 }

@@ -1,4 +1,5 @@
 #include "TextureTestObserver.h"
+#include "MeshNormalReference.h"
 #include "RCKPatchMesh.h"
 #include "RCKMaterial.h"
 #include "RotationTest.h"
@@ -13,8 +14,8 @@ public:
         m_TexturePatches[1].SubType=VXCHANNEL_ACTIVE | VXCHANNEL_SAMEUV;
     }
 };
-void IsVector(const VxVector &actual,const VxVector &expected) {
-    EXPECT_NEAR(expected.x,actual.x,.0001f); EXPECT_NEAR(expected.y,actual.y,.0001f); EXPECT_NEAR(expected.z,actual.z,.0001f);
+void IsVector(const VxVector &actual,const VxVector &expected, float tolerance = .0001f) {
+    EXPECT_NEAR(expected.x,actual.x,tolerance); EXPECT_NEAR(expected.y,actual.y,tolerance); EXPECT_NEAR(expected.z,actual.z,tolerance);
 }
 VxVector Position(RCKMesh &mesh,int index) { VxVector actual; mesh.GetVertexPosition(index,&actual); return actual; }
 VxVector Normal(RCKMesh &mesh,int index) { VxVector actual; mesh.GetVertexNormal(index,&actual); return actual; }
@@ -177,7 +178,7 @@ TEST_F(PatchMeshModifierTest, PivotScaleBeforeBuildTransformsAuthorControlsAndTh
 TEST_F(PatchMeshModifierTest, ScaleVertices3fAfterBuildPersistsAcrossAnotherBuildAndRecomputesNormals) {
     ModifierPatch mesh(Context); Quad(mesh); mesh.BuildRenderMesh(); RCKMesh &api=mesh; api.ScaleVertices3f(-2,3,1,nullptr);
     mesh.SetIterationCount(2); mesh.BuildRenderMesh(); IsVector(mesh.GetVerts()[2],VxVector(-6,9,0)); IsVector(Position(mesh,2),VxVector(-6,9,0));
-    for(int i=0;i<mesh.GetVertexCount();++i) IsVector(Normal(mesh,i),VxVector(0,0,1));
+    for(int i=0;i<mesh.GetVertexCount();++i) IsVector(Normal(mesh,i),VxVector(0,0,1),UnitDirectionTolerance(.0001f));
 }
 
 TEST_F(PatchMeshModifierTest, RotateBeforeBuildUsesTheCombinedAuthorStreamAndIndependentQuarterTurn) {
@@ -203,6 +204,6 @@ TEST_F(PatchMeshModifierTest, RotateAfterBuildPersistsAcrossRetessellationWithCo
     mesh.BuildRenderMesh();
     IsVector(mesh.GetVerts()[2], expected);
     IsVector(Position(mesh, 2), expected);
-    for(int i=0;i<mesh.GetVertexCount();++i) IsVector(Normal(mesh,i),VxVector(0,-1,0));
+    for(int i=0;i<mesh.GetVertexCount();++i) IsVector(Normal(mesh,i),VxVector(0,-1,0),UnitDirectionTolerance(.0001f));
 }
 } // namespace

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include <cstring>
 #include "CKAll.h"
 #include "RCKMesh.h"
@@ -234,8 +235,8 @@ TEST_F(MeshVertexStorageTest, FaceNormalConsumerPreservesMaterialsMasksIndicesAn
     mesh.SetFaceChannelMask(1, 2);
     mesh.BuildFaceNormals();
 
-    ExpectVector(mesh.GetFaceNormal(0), VxVector(0, 0, 1));
-    ExpectVector(mesh.GetFaceNormal(1), VxVector(0, 1, 0));
+    ExpectVector(mesh.GetFaceNormal(0), VxVector(0, 0, MeshAxisNormal(6.f)));
+    ExpectVector(mesh.GetFaceNormal(1), VxVector(0, MeshAxisNormal(8.f), 0));
     EXPECT_EQ(&first, mesh.GetFaceMaterial(0));
     EXPECT_EQ(&second, mesh.GetFaceMaterial(1));
     EXPECT_EQ(1u, mesh.GetFaceChannelMask(0));
@@ -287,13 +288,13 @@ TEST_F(MeshVertexStorageTest, FaceResizePreservesActiveMetadataAndKeepsTopologyI
     }
     EXPECT_EQ(&second, mesh.GetFaceMaterial(1));
     EXPECT_EQ(2u, mesh.GetFaceChannelMask(1));
-    ExpectVector(mesh.GetFaceNormal(1), VxVector(0, 1, 0));
+    ExpectVector(mesh.GetFaceNormal(1), VxVector(0, MeshAxisNormal(8.f), 0));
 
     ASSERT_TRUE(mesh.SetFaceCount(1));
     ASSERT_TRUE(mesh.SetFaceCount(3));
     EXPECT_EQ(&first, mesh.GetFaceMaterial(0));
     EXPECT_EQ(1u, mesh.GetFaceChannelMask(0));
-    ExpectVector(mesh.GetFaceNormal(0), VxVector(0, 0, 1));
+    ExpectVector(mesh.GetFaceNormal(0), VxVector(0, 0, MeshAxisNormal(6.f)));
     ExpectTriangle(mesh, 0, 0, 1, 2);
     for (int face = 1; face < 3; ++face) {
         EXPECT_EQ(0xFFFFu, mesh.GetFaceChannelMask(face));
@@ -321,8 +322,8 @@ TEST_F(MeshVertexStorageTest, MeshCopyKeepsSemanticFaceAndVertexStorageIndepende
     EXPECT_EQ(&second, copy.GetFaceMaterial(1));
     EXPECT_EQ(1u, copy.GetFaceChannelMask(0));
     EXPECT_EQ(2u, copy.GetFaceChannelMask(1));
-    ExpectVector(copy.GetFaceNormal(0), VxVector(0, 0, 1));
-    ExpectVector(copy.GetFaceNormal(1), VxVector(0, 1, 0));
+    ExpectVector(copy.GetFaceNormal(0), VxVector(0, 0, MeshAxisNormal(6.f)));
+    ExpectVector(copy.GetFaceNormal(1), VxVector(0, MeshAxisNormal(8.f), 0));
 
     Payload changed = InitialPayload(9);
     SetPayload(source, 1, changed);
@@ -336,7 +337,7 @@ TEST_F(MeshVertexStorageTest, MeshCopyKeepsSemanticFaceAndVertexStorageIndepende
     ExpectTriangle(copy, 0, 0, 1, 2);
     EXPECT_EQ(&first, copy.GetFaceMaterial(0));
     EXPECT_EQ(1u, copy.GetFaceChannelMask(0));
-    ExpectVector(copy.GetFaceNormal(0), VxVector(0, 0, 1));
+    ExpectVector(copy.GetFaceNormal(0), VxVector(0, 0, MeshAxisNormal(6.f)));
 
     Payload secondChange = InitialPayload(12);
     SetPayload(copy, 3, secondChange);
@@ -350,6 +351,6 @@ TEST_F(MeshVertexStorageTest, MeshCopyKeepsSemanticFaceAndVertexStorageIndepende
     ExpectTriangle(source, 1, 0, 3, 1);
     EXPECT_EQ(&second, source.GetFaceMaterial(1));
     EXPECT_EQ(2u, source.GetFaceChannelMask(1));
-    ExpectVector(source.GetFaceNormal(1), VxVector(0, 1, 0));
+    ExpectVector(source.GetFaceNormal(1), VxVector(0, MeshAxisNormal(8.f), 0));
 }
 } // namespace

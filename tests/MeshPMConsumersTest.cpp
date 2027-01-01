@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include <cstring>
 #include "CKAll.h"
 #include "RCKMesh.h"
@@ -232,7 +233,7 @@ TEST_F(MeshPMConsumersTest, RebuiltNormalsRemainAssociatedWithSurvivingAuthoredF
     mesh.SetFaceVertexIndex(0,0,4,5); mesh.SetFaceVertexIndex(1,0,1,5);
     VxVector omitted(1,2,3), surviving(4,5,6); mesh.SeedFaceNormal(0,omitted); mesh.SeedFaceNormal(1,surviving);
     mesh.SetFlags(mesh.GetFlags() | VXMESH_PM_BUILDNORM); Prepare(mesh,4,FALSE);
-    Vec(mesh.GetFaceNormal(0),1,2,3); Vec(mesh.GetFaceNormal(1),0,0,1);
+    Vec(mesh.GetFaceNormal(0),1,2,3); Vec(mesh.GetFaceNormal(1),0,0,MeshAxisNormal(16.f));
     mesh.DefaultRender(Device,nullptr); ASSERT_EQ(1,State.Count);
     const CKWORD indices[] = {0,1,3}; ExactIndices(0,indices,3);
     Vec(State.Draws[0].Normals[0],0,0,1); Vec(State.Draws[0].Normals[1],0,0,1); Vec(State.Draws[0].Normals[3],0,0,1);
@@ -242,7 +243,7 @@ TEST_F(MeshPMConsumersTest, GeomorphNormalRebuildMapsCompactFacesWithoutOverwrit
     mesh.SetFaceVertexIndex(0,0,4,5); mesh.SetFaceVertexIndex(1,0,1,5);
     VxVector omitted(1,2,3), surviving(4,5,6); mesh.SeedFaceNormal(0,omitted); mesh.SeedFaceNormal(1,surviving);
     mesh.SetFlags(mesh.GetFlags() | VXMESH_PM_BUILDNORM); Prepare(mesh);
-    Vec(mesh.GetFaceNormal(0),1,2,3); Vec(mesh.GetFaceNormal(1),0,0,1);
+    Vec(mesh.GetFaceNormal(0),1,2,3); Vec(mesh.GetFaceNormal(1),0,0,MeshAxisNormal(8.f));
     VxVector sourceNormal; mesh.GetVertexNormal(3,&sourceNormal); Vec(sourceNormal,0,1,0);
     mesh.DefaultRender(Device,nullptr); ASSERT_EQ(1,State.Count);
     Vec(State.Draws[0].Positions[3],0,4,0); Vec(State.Draws[0].Normals[3],0,0,1);

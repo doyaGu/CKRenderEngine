@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include "../src/CKMesh.cpp"
 #include "RCKRenderManager.h"
 
@@ -207,15 +208,17 @@ TEST_F(MeshLodBuildTest, NonMorphNormalsUseCompactSurvivorsAndPreserveOmittedFac
     const CKWORD expected[] = {0,1,3,0,1,3,0,1,3};
     for (int i = 0; i < 9; ++i) EXPECT_EQ(expected[i], BuildMeshNormalIndices[i]);
     ExpectBuildMeshVector(mesh.GetFaceNormal(1),101,201,301);
-    ExpectBuildMeshVector(mesh.GetFaceNormal(0),0,0,1); ExpectBuildMeshVector(mesh.GetFaceNormal(2),0,0,1);
-    ExpectBuildMeshVector(mesh.Source()[3].m_Normal,0,0,1); EXPECT_EQ(0u, mesh.GetFlags() & VXMESH_PM_BUILDNORM);
+    const float faceNormal = MeshAxisNormal(16.f);
+    ExpectBuildMeshVector(mesh.GetFaceNormal(0),0,0,faceNormal); ExpectBuildMeshVector(mesh.GetFaceNormal(2),0,0,faceNormal);
+    ExpectBuildMeshVector(mesh.Source()[3].m_Normal,0,0,MeshAxisNormal(3.f * faceNormal)); EXPECT_EQ(0u, mesh.GetFlags() & VXMESH_PM_BUILDNORM);
 }
 
 TEST_F(MeshLodBuildTest, MorphNormalsUseScratchWithoutChangingAuthoredVertexNormals) {
     BuildMeshProbe mesh(Context); Geometry(mesh); mesh.Configure(3, TRUE, 2); mesh.PendingNormals(TRUE);
     mesh.BuildRenderMesh(); ASSERT_EQ(1, BuildMeshNormalCalls); EXPECT_EQ(3, BuildMeshNormalFaceCount);
     EXPECT_EQ(4, BuildMeshNormalVertexCount); EXPECT_EQ(mesh.Scratch(), BuildMeshNormalVertices);
-    ExpectBuildMeshVector(mesh.Scratch()[3].m_Normal,0,0,1); ExpectBuildMeshVector(mesh.Source()[3].m_Normal,0,2,0);
+    ExpectBuildMeshVector(mesh.Scratch()[3].m_Normal,0,0,MeshAxisNormal(3.f * MeshAxisNormal(16.f)));
+    ExpectBuildMeshVector(mesh.Source()[3].m_Normal,0,2,0);
     ExpectBuildMeshVector(mesh.GetFaceNormal(1),101,201,301); EXPECT_EQ(0u, mesh.GetFlags() & VXMESH_PM_BUILDNORM);
 }
 

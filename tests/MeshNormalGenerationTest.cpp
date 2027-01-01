@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include "CKAll.h"
+#include "MeshNormalReference.h"
 #include "RCKMesh.h"
 #include "RCKRenderManager.h"
 
@@ -15,14 +16,6 @@ void ExpectNormal(const VxVector &actual, float x, float y, float z) {
     EXPECT_NEAR(x, actual.x, 0.00001f);
     EXPECT_NEAR(y, actual.y, 0.00001f);
     EXPECT_NEAR(z, actual.z, 0.00001f);
-}
-
-float MeshInverseLength(float square) {
-#if defined(VX_SIMD_SSE)
-    return _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(square)));
-#else
-    return 1.f / std::sqrt(square);
-#endif
 }
 
 void InitializeVertices(VxVertex *vertices, int count) {

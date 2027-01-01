@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 
 // Test the actual legacy parser and public Load path, including private helper
 // dispatch, without an exported test hook or a second parser implementation.
@@ -162,7 +163,7 @@ protected:
                 ASSERT_NE(nullptr, faceNormals);
                 for (int i = 0; i < 2; ++i) {
                     VxVector *normal = reinterpret_cast<VxVector *>(faceNormals + i * stride);
-                    EXPECT_FLOAT_EQ(0, normal->x); EXPECT_FLOAT_EQ(0, normal->y); EXPECT_FLOAT_EQ(1, normal->z);
+                    EXPECT_FLOAT_EQ(0, normal->x); EXPECT_FLOAT_EQ(0, normal->y); EXPECT_FLOAT_EQ(MeshAxisNormal(6.f), normal->z);
                 }
                 ExpectFace(mesh, 0, 0, 1, 2, nullptr); ExpectFace(mesh, 1, 0, 2, 3, nullptr);
                 int a = -1, b = -1; mesh.GetLine(0, &a, &b); EXPECT_EQ(3, a); EXPECT_EQ(1, b);

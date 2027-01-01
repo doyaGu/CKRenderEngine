@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshNormalReference.h"
 #include "CKContext.h"
 #define CKRE_STATIC_RENDER_ENGINE 1
 #include "../src/CK2_3D.cpp"
@@ -86,7 +87,7 @@ TEST_F(RenderEnginePluginInfoTest, QueryRestoresTheProcessorDispatcherAndRegiste
     for (int i = 0; i < 3; ++i) mesh->SetVertexPosition(i, &vertices[i]);
     mesh->BuildFaceNormals();
     const VxVector &normal = mesh->GetFaceNormal(0);
-    EXPECT_FLOAT_EQ(0, normal.x); EXPECT_FLOAT_EQ(0, normal.y); EXPECT_FLOAT_EQ(1, normal.z);
+    EXPECT_FLOAT_EQ(0, normal.x); EXPECT_FLOAT_EQ(0, normal.y); EXPECT_FLOAT_EQ(MeshAxisNormal(1.f), normal.z);
 }
 
 TEST_F(RenderEnginePluginInfoTest, ReturnedInitCallbackCreatesIndependentManagersForTwoContexts) {

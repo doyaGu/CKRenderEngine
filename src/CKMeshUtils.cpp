@@ -175,9 +175,15 @@ void NormalizeGenericFunc(VxVertex *vertices, int count) {
 static bool NormalizeMeshNormal(__m128 value, VxVector &normal) {
     const __m128 square = VxSIMDDotProduct3(value, value);
     const float lengthSquared = _mm_cvtss_f32(square);
+#if defined(VX_SIMD_X86) && !defined(VX_SIMD_X64) && !defined(VX_SIMD_USE_SIMDE)
     if (!(lengthSquared >= FLT_MIN && lengthSquared <= FLT_MAX))
         return false;
     VxSIMDStoreFloat3(&normal.x, _mm_mul_ps(value, VxSIMDReciprocalSqrt(square)));
+#else
+    if (!(lengthSquared >= 0x1p-100f && lengthSquared <= 0x1p100f))
+        return false;
+    VxSIMDStoreFloat3(&normal.x, _mm_div_ps(value, _mm_sqrt_ps(square)));
+#endif
     return true;
 }
 
