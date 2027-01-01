@@ -179,7 +179,7 @@ static void NormalizeMeshNormal(const VxVector &value, VxVector &normal, bool fa
     normal.Set(value.x * inverse, value.y * inverse, value.z * inverse);
 }
 
-static void BuildFaceNormals(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int) {
+static void BuildFaceNormalsScalar(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int) {
     for (int i = 0; i < faceCount; ++i, indices += 3) {
         const VxVector &a = vertices[indices[0]].m_Position;
         const VxVector &b = vertices[indices[1]].m_Position;
@@ -193,17 +193,79 @@ static void BuildFaceNormals(CKFace *faces, CKWORD *indices, int faceCount, VxVe
     }
 }
 
-static void NormalizeVertexNormals(VxVertex *vertices, int count) {
+static void NormalizeVertexNormalsScalar(VxVertex *vertices, int count) {
     for (int i = 0; i < count; ++i) {
         VxVector &normal = vertices[i].m_Normal;
         NormalizeMeshNormal(normal, normal, false);
     }
 }
 
+#if defined(VX_SIMD_SSE)
+static void NormalizeMeshNormalSIMD(__m128 value, VxVector &normal, bool face) {
+    float products[4];
+    _mm_storeu_ps(products, _mm_mul_ps(value, value));
+    const float square = (products[0] + products[1]) + products[2];
+    __m128 inverse = _mm_set1_ps(VxReciprocalSqrtEstimate(square));
+    if (face)
+        inverse = _mm_andnot_ps(_mm_cmpeq_ps(_mm_set1_ps(square), _mm_setzero_ps()), inverse);
+    VxSIMDStoreFloat3(&normal.x, _mm_mul_ps(value, inverse));
+}
+
+static void BuildFaceNormalsSIMD(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int) {
+    for (int i = 0; i < faceCount; ++i, indices += 3) {
+        const __m128 a = VxSIMDLoadFloat3(&vertices[indices[0]].m_Position.x);
+        const __m128 ab = _mm_sub_ps(VxSIMDLoadFloat3(&vertices[indices[1]].m_Position.x), a);
+        const __m128 ac = _mm_sub_ps(VxSIMDLoadFloat3(&vertices[indices[2]].m_Position.x), a);
+        NormalizeMeshNormalSIMD(VxSIMDCrossProduct3(ab, ac), faces[i].m_Normal, true);
+    }
+}
+
+static void NormalizeVertexNormalsSIMD(VxVertex *vertices, int count) {
+    for (int i = 0; i < count; ++i) {
+        VxVector &normal = vertices[i].m_Normal;
+        NormalizeMeshNormalSIMD(VxSIMDLoadFloat3(&normal.x), normal, false);
+    }
+}
+
+static void BuildNormalsSIMD(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
+    BuildFaceNormalsSIMD(faces, indices, faceCount, vertices, vertexCount);
+    for (int i = 0; i < vertexCount; ++i)
+        vertices[i].m_Normal.Set(0, 0, 0);
+    for (int i = 0; i < faceCount; ++i, indices += 3) {
+        const __m128 face = VxSIMDLoadFloat3(&faces[i].m_Normal.x);
+        for (int j = 0; j < 3; ++j) {
+            VxVector &normal = vertices[indices[j]].m_Normal;
+            VxSIMDStoreFloat3(&normal.x, _mm_add_ps(VxSIMDLoadFloat3(&normal.x), face));
+        }
+    }
+    NormalizeVertexNormalsSIMD(vertices, vertexCount);
+}
+#endif
+
+static void BuildFaceNormals(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
+#if defined(VX_SIMD_SSE)
+    if (VxGetSIMDEffectiveBackend() != VX_SIMD_MODE_NONE)
+        return BuildFaceNormalsSIMD(faces, indices, faceCount, vertices, vertexCount);
+#endif
+    BuildFaceNormalsScalar(faces, indices, faceCount, vertices, vertexCount);
+}
+
+static void NormalizeVertexNormals(VxVertex *vertices, int count) {
+#if defined(VX_SIMD_SSE)
+    if (VxGetSIMDEffectiveBackend() != VX_SIMD_MODE_NONE)
+        return NormalizeVertexNormalsSIMD(vertices, count);
+#endif
+    NormalizeVertexNormalsScalar(vertices, count);
+}
+
 static void BuildNormals(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
-    BuildFaceNormals(faces, indices, faceCount, vertices, vertexCount);
+#if defined(VX_SIMD_SSE)
+    if (VxGetSIMDEffectiveBackend() != VX_SIMD_MODE_NONE)
+        return BuildNormalsSIMD(faces, indices, faceCount, vertices, vertexCount);
+#endif
+    BuildFaceNormalsScalar(faces, indices, faceCount, vertices, vertexCount);
     AccumulateFaceNormals(faces, indices, faceCount, vertices, vertexCount);
-    NormalizeVertexNormals(vertices, vertexCount);
+    NormalizeVertexNormalsScalar(vertices, vertexCount);
 }
 
 void SetProcessorSpecific_FunctionsPtr() {

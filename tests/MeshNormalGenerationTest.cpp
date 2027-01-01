@@ -208,7 +208,26 @@ TEST_F(MeshNormalGenerationTest, UnsignedWordIndicesReachVerticesAboveTheSignedW
     ExpectNormal(vertices[first - 1].m_Normal, 0, 0, 0);
 }
 
-TEST_F(MeshNormalGenerationTest, RepeatedProcessorSetupProvidesCallableGeometryDispatchEntries) {
+class MeshNormalDispatchTest : public MeshNormalGenerationTest, public testing::WithParamInterface<int> {
+protected:
+    int previous = VX_SIMD_MODE_AUTO;
+    void SetUp() override {
+        MeshNormalGenerationTest::SetUp();
+        previous = VxGetSIMDOverride();
+        ASSERT_TRUE(VxSetSIMDOverride(GetParam()));
+#if defined(VX_SIMD_SSE2)
+        ASSERT_EQ(VxGetSIMDEffectiveBackend(), GetParam());
+#else
+        ASSERT_EQ(VxGetSIMDEffectiveBackend(), VX_SIMD_MODE_NONE);
+#endif
+    }
+    void TearDown() override {
+        EXPECT_TRUE(VxSetSIMDOverride(previous));
+        MeshNormalGenerationTest::TearDown();
+    }
+};
+
+TEST_P(MeshNormalDispatchTest, RepeatedProcessorSetupProvidesCallableGeometryDispatchEntries) {
     for (int iteration = 0; iteration < 2; ++iteration) {
         g_BuildFaceNormalsFunc = nullptr; g_BuildNormalsFunc = nullptr;
         g_NormalizeFunc = nullptr; g_RayIntersection = nullptr;
@@ -235,7 +254,7 @@ TEST_F(MeshNormalGenerationTest, RepeatedProcessorSetupProvidesCallableGeometryD
     }
 }
 
-TEST_F(MeshNormalGenerationTest, PublicMeshRebuildAndNormalNotificationPreserveAuthoredPayload) {
+TEST_P(MeshNormalDispatchTest, PublicMeshRebuildAndNormalNotificationPreserveAuthoredPayload) {
     RCKMesh mesh(Context); ASSERT_TRUE(mesh.SetVertexCount(4)); mesh.SetFaceCount(1);
     const VxVector points[] = {VxVector(0, 0, 0), VxVector(3, 0, 0), VxVector(0, 4, 0), VxVector(11, 13, 17)};
     for (int i = 0; i < 4; ++i) {
@@ -314,7 +333,7 @@ TEST_F(MeshNormalGenerationTest, FaceNormalsPreserveWindingAcrossFiniteFloatScal
     }
 }
 
-TEST_F(MeshNormalGenerationTest, DispatchAccumulatesRoundedFacesBeforeNormalizingSharedVertices) {
+TEST_P(MeshNormalDispatchTest, DispatchAccumulatesRoundedFacesBeforeNormalizingSharedVertices) {
     VxVertex vertices[5];
     InitializeVertices(vertices, 5);
     vertices[0].m_Position.Set(5, 7, 11);
@@ -336,7 +355,7 @@ TEST_F(MeshNormalGenerationTest, DispatchAccumulatesRoundedFacesBeforeNormalizin
     ExpectUV(vertices, 5);
 }
 
-TEST_F(MeshNormalGenerationTest, DispatchMasksOnlyZeroAreaFaces) {
+TEST_P(MeshNormalDispatchTest, DispatchMasksOnlyZeroAreaFaces) {
     VxVertex vertices[3];
     InitializeVertices(vertices, 3);
     CKWORD indices[] = {0, 1, 2};
@@ -347,7 +366,7 @@ TEST_F(MeshNormalGenerationTest, DispatchMasksOnlyZeroAreaFaces) {
     ExpectUV(vertices, 3);
 }
 
-TEST_F(MeshNormalGenerationTest, DispatchAddsXAndYBeforeZ) {
+TEST_P(MeshNormalDispatchTest, DispatchAddsXAndYBeforeZ) {
     VxVertex vertices[3];
     InitializeVertices(vertices, 3);
     const float y = 0x1.fff8p-6f, z = 0x1p-12f;
@@ -363,3 +382,6 @@ TEST_F(MeshNormalGenerationTest, DispatchAddsXAndYBeforeZ) {
     g_NormalizeFunc(vertices, 1);
     EXPECT_FLOAT_EQ(vertices[0].m_Normal.x, inverse);
 }
+
+INSTANTIATE_TEST_SUITE_P(ScalarAndSSE2, MeshNormalDispatchTest,
+                         testing::Values(VX_SIMD_MODE_NONE, VX_SIMD_MODE_SSE2));
