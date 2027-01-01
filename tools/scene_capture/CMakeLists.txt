@@ -144,12 +144,16 @@ ckre_copy_runtime_dependencies(ckre_scene_capture)
 # Linux golden frames use VxMath's verified bundled font. Prepare it for
 # standalone capture jobs and renderer tests that do not build FontTest.
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND COMMAND vx_prepare_font_assets)
-    vx_prepare_font_assets(_ckre_font_directory _ckre_font_files)
     target_compile_definitions(ckre_scene_capture PRIVATE CKRE_SCENE_CAPTURE_BUNDLED_FONT)
-    add_custom_command(TARGET ckre_scene_capture POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:ckre_scene_capture>/Fonts"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_ckre_font_files} "$<TARGET_FILE_DIR:ckre_scene_capture>/Fonts"
-        COMMAND_EXPAND_LISTS VERBATIM)
+    if (TARGET vxmath_test_fonts)
+        add_dependencies(ckre_scene_capture vxmath_test_fonts)
+    else ()
+        vx_prepare_font_assets(_ckre_font_directory _ckre_font_files)
+        add_custom_command(TARGET ckre_scene_capture POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:ckre_scene_capture>/Fonts"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_ckre_font_files} "$<TARGET_FILE_DIR:ckre_scene_capture>/Fonts"
+            COMMAND_EXPAND_LISTS VERBATIM)
+    endif ()
 endif ()
 
 if (CKRE_BUILD_TESTS AND TARGET CKSdlGpuRasterizer)
