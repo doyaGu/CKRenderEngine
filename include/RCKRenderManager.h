@@ -47,6 +47,9 @@ public:
     CKRenderContext *CreateRenderContext(void *Window, int Driver = 0, CKRECT *rect = NULL, CKBOOL Fullscreen = FALSE, int Bpp = -1, int Zbpp = -1, int StencilBpp = -1, int RefreshRate = 0) override;
     CKERROR DestroyRenderContext(CKRenderContext *context) override;
     void RemoveRenderContext(CKRenderContext *context) override;
+#ifdef CK_RENDER_MANAGER_WINDOW_VERSION
+    CKERROR SetRenderContextWindow(CKRenderContext *context, WIN_HANDLE Window, CKRECT *rect = NULL) override;
+#endif
     CKVertexBuffer *CreateVertexBuffer() override;
     void DestroyVertexBuffer(CKVertexBuffer *VB) override;
     void SetRenderOptions(CKSTRING RenderOptionString, CKDWORD Value) override;

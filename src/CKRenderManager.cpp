@@ -666,15 +666,12 @@ CKRenderContext *RCKRenderManager::GetRenderContext(int pos) {
 CKRenderContext *RCKRenderManager::GetRenderContextFromPoint(CKPOINT &pt) {
     for (CK_ID *it = m_RenderContexts.Begin(); it != m_RenderContexts.End(); ++it) {
         RCKRenderContext *ctx = (RCKRenderContext *) m_Context->GetObject(*it);
-        if (ctx) {
-            WIN_HANDLE win = ctx->GetWindowHandle();
-            if (win) {
-                CKRECT rect;
-                VxGetWindowRect(win, &rect);
-                if (VxPtInRect(&rect, &pt))
-                    return ctx;
-            }
-        }
+        if (!ctx || ctx->m_WindowDetached)
+            continue;
+        WIN_HANDLE win = ctx->GetWindowHandle();
+        CKRECT rect;
+        if (win && VxGetWindowRect(win, &rect) && VxPtInRect(&rect, &pt))
+            return ctx;
     }
     return nullptr;
 }
@@ -750,6 +747,15 @@ void RCKRenderManager::RemoveRenderContext(CKRenderContext *context) {
     if (context)
         m_RenderContexts.Remove(context->GetID());
 }
+
+#ifdef CK_RENDER_MANAGER_WINDOW_VERSION
+CKERROR RCKRenderManager::SetRenderContextWindow(CKRenderContext *context, WIN_HANDLE Window, CKRECT *rect) {
+    if (!context || context->GetCKContext() != m_Context || !m_RenderContexts.FindID(context->GetID()))
+        return CKERR_INVALIDPARAMETER;
+
+    return static_cast<RCKRenderContext *>(context)->SetWindow(Window, rect);
+}
+#endif
 
 CKVertexBuffer *RCKRenderManager::CreateVertexBuffer() {
     RCKVertexBuffer *vertexBuffer = new RCKVertexBuffer(m_Context);

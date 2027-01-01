@@ -595,7 +595,7 @@ CKERROR RCKRenderContext::Clear(CK_RENDER_FLAGS Flags, CKDWORD Stencil) {
     const bool frameLog = FrameLogEnabled(m_Context);
     if (frameLog)
         CK_LOG("Clear", "enter");
-    if (!m_RasterizerContext)
+    if (m_WindowDetached || !m_RasterizerContext)
         return CKERR_INVALIDRENDERCONTEXT;
 
     CKTimeManager *timeManager = m_Context ? m_Context->GetTimeManager() : nullptr;
@@ -714,7 +714,7 @@ CKERROR RCKRenderContext::DrawScene(CK_RENDER_FLAGS Flags) {
     const bool frameLog = FrameLogEnabled(m_Context);
     if (frameLog)
         CK_LOG("DrawScene", "enter");
-    if (!m_RasterizerContext)
+    if (m_WindowDetached || !m_RasterizerContext)
         return CKERR_INVALIDRENDERCONTEXT;
 
     SetProjectionFlags(inputFlags);
@@ -752,7 +752,7 @@ CKERROR RCKRenderContext::BackToFront(CK_RENDER_FLAGS Flags) {
     // IDA: 0x1006abdd
     if (m_DeviceDestroying)
         return CK_OK;
-    if (!m_RasterizerContext)
+    if (m_WindowDetached || !m_RasterizerContext)
         return CKERR_INVALIDRENDERCONTEXT;
 
     CKTimeManager *timeManager = m_Context ? m_Context->GetTimeManager() : nullptr;
@@ -817,6 +817,8 @@ CKERROR RCKRenderContext::BackToFront(CK_RENDER_FLAGS Flags) {
 }
 
 CKERROR RCKRenderContext::Render(CK_RENDER_FLAGS Flags) {
+    if (m_WindowDetached)
+        return CKERR_INVALIDRENDERCONTEXT;
     CK_CONTEXT_DIAGNOSTIC_SCOPE(m_Context);
     CKRE_PROFILE_SCOPE("CKRE.CK3D.Render");
     CK_RENDER_FLAGS inputFlags = ResolveRenderFlags(Flags);
@@ -1025,6 +1027,8 @@ void RCKRenderContext::Transform(VxVector *Dest, VxVector *Src, CK3dEntity *Ref)
 }
 
 CKERROR RCKRenderContext::GoFullScreen(int Width, int Height, int Bpp, int Driver, int RefreshRate) {
+    if (m_WindowDetached)
+        return CKERR_INVALIDRENDERCONTEXT;
     // IDA: 0x1006c0cb
     CKERROR err = CK_OK;
 
@@ -1136,7 +1140,7 @@ int RCKRenderContext::GetDriverIndex() {
 CKBOOL RCKRenderContext::ChangeDriver(int NewDriver) {
     // IDA: 0x1006765b
     // Cannot change driver while fullscreen
-    if (m_Fullscreen)
+    if (m_Fullscreen || m_WindowDetached)
         return FALSE;
 
     // Already on this driver
@@ -1257,6 +1261,45 @@ WIN_HANDLE RCKRenderContext::GetWindowHandle() {
     return m_WinHandle;
 }
 
+CKERROR RCKRenderContext::SetWindow(WIN_HANDLE Window, CKRECT *rect) {
+    if (m_Fullscreen || m_DeviceDestroying || m_DrawSceneCalls || CKRasterizerCallbackScope::InCallback(this))
+        return CKERR_INVALIDOPERATION;
+
+    if (!Window) {
+        // A driver may refuse shutdown after releasing some of its resources.
+        // Stop drawing immediately but keep the window until shutdown succeeds.
+        m_WindowDetached = TRUE;
+        if (m_RasterizerContext && !DestroyDevice())
+            return CKERR_INVALIDOPERATION;
+        m_WinHandle = nullptr;
+        return CK_OK;
+    }
+
+    if (!m_WindowDetached || m_RasterizerContext)
+        return CKERR_INVALIDOPERATION;
+
+    CKRECT client;
+    if (!rect) {
+        if (!VxGetClientRect(Window, &client))
+            return CKERR_INVALIDPARAMETER;
+        rect = &client;
+    }
+    if (rect->right <= rect->left || rect->bottom <= rect->top)
+        return CKERR_INVALIDPARAMETER;
+
+    CKERROR err = Create(Window, m_WindowDriverIndex, rect, FALSE, m_WindowSettings.m_Bpp,
+                         m_WindowSettings.m_Zbpp, m_WindowSettings.m_StencilBpp, 0);
+    if (err != CK_OK) {
+        if (!m_RasterizerContext)
+            m_WinHandle = nullptr;
+        return err;
+    }
+
+    m_RenderedScene->UpdateViewportSize(TRUE, CK_RENDER_USECURRENTSETTINGS);
+    m_WindowDetached = FALSE;
+    return CK_OK;
+}
+
 void RCKRenderContext::ScreenToClient(Vx2DVector *ioPoint) {
     // IDA: 0x1006c075
     if (!ioPoint)
@@ -1345,7 +1388,7 @@ int RCKRenderContext::GetWidth() {
 
 CKERROR RCKRenderContext::Resize(int PosX, int PosY, int SizeX, int SizeY, CKDWORD Flags) {
     // IDA: 0x1006cb04
-    if (m_DeviceDestroying)
+    if (m_DeviceDestroying || m_WindowDetached)
         return CKERR_INVALIDRENDERCONTEXT;
     if (Flags & ~(VX_RESIZE_NOMOVE | VX_RESIZE_NOSIZE))
         return CKERR_INVALIDPARAMETER;
@@ -1645,7 +1688,7 @@ CKBOOL RCKRenderContext::SetTextureStageState(CKRST_TEXTURESTAGESTATETYPE State,
 }
 
 CKRasterizerContext *RCKRenderContext::GetRasterizerContext() {
-    return m_RasterizerContext;
+    return m_WindowDetached ? nullptr : m_RasterizerContext;
 }
 
 void RCKRenderContext::ApplyRenderOptions() {
@@ -3049,8 +3092,10 @@ CKERROR RCKRenderContext::Create(void *Window, int Driver, CKRECT *rect, CKBOOL 
     m_SmoothedFps = 0.0f;
     m_TimeFpsCalc = 0;
     m_RenderTimeProfiler.Reset();
-    m_EyeSeparation = 0.4f;
-    m_FocalLength = 100.0f;
+    if (!m_WindowDetached) {
+        m_EyeSeparation = 0.4f;
+        m_FocalLength = 100.0f;
+    }
 
     // Check if another context is fullscreen
     if (m_RenderManager->GetFullscreenContext())
@@ -3194,7 +3239,8 @@ CKERROR RCKRenderContext::Create(void *Window, int Driver, CKRECT *rect, CKBOOL 
 
     m_DeviceDestroying = FALSE;
     m_ProjectionUpdated = FALSE;
-    m_Active = TRUE;
+    if (!m_WindowDetached)
+        m_Active = TRUE;
     m_VertexBufferCount = 0;
     m_DpFlags = 0;
     m_VertexBufferIndex = 0;
@@ -3227,6 +3273,7 @@ RCKRenderContext::RCKRenderContext(CKContext *Context, CKSTRING name) : CKRender
     m_ProjectionFlags = m_RenderFlags;
     m_RenderOptionsCallBack = nullptr;
     m_RenderOptionsArgument = nullptr;
+    m_WindowDetached = FALSE;
 
     // Create RenderedScene
     m_RenderedScene = new CKRenderedScene(this);

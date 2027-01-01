@@ -252,7 +252,11 @@ PLUGIN_EXPORT CKPluginInfo *CKGetPluginInfo(int) {
     g_PluginInfo.m_Description = "Default Render Engine";
     g_PluginInfo.m_Extension = "";
     g_PluginInfo.m_Type = CKPLUGIN_RENDERENGINE_DLL;
+#ifdef CK_RENDER_MANAGER_WINDOW_VERSION
+    g_PluginInfo.m_Version = CK_RENDER_MANAGER_WINDOW_VERSION;
+#else
     g_PluginInfo.m_Version = 0x000001;
+#endif
     g_PluginInfo.m_InitInstanceFct = InitInstanceFct;
     g_PluginInfo.m_ExitInstanceFct = nullptr; // Rasterizer DLLs belong to the module.
     g_PluginInfo.m_GUID = VIRTOOLS_RENDERENGIEN_GUID;

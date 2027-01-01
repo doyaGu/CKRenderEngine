@@ -245,6 +245,7 @@ public:
     static CK_CLASSID m_ClassID;
 
 private:
+    CKERROR SetWindow(WIN_HANDLE Window, CKRECT *rect);
     CK_RENDER_FLAGS ResolveRenderFlags(CK_RENDER_FLAGS Flags) const;
     void ExecutePreRenderCallbacks();
     void ExecutePostRenderCallbacks(CKBOOL beforeTransparent);
@@ -389,6 +390,8 @@ public:
 private:
     CK_RENDEROPTIONSCALLBACK m_RenderOptionsCallBack;
     void *m_RenderOptionsArgument;
+    // An explicitly detached device may still be awaiting driver cleanup.
+    CKBOOL m_WindowDetached;
 };
 
 // Saves the fixed-function state the engine changes around a special draw

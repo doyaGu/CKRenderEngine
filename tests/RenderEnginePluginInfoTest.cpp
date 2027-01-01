@@ -38,7 +38,12 @@ protected:
         EXPECT_STREQ("Default Render Engine", info->m_Description.CStr());
         EXPECT_STREQ("Virtools Default Rendering Engine", info->m_Summary.CStr());
         EXPECT_STREQ("", static_cast<char *>(info->m_Extension));
-        EXPECT_EQ(5, static_cast<int>(info->m_Type)); EXPECT_EQ(1u, info->m_Version);
+        EXPECT_EQ(5, static_cast<int>(info->m_Type));
+#ifdef CK_RENDER_MANAGER_WINDOW_VERSION
+        EXPECT_EQ(2u, info->m_Version);
+#else
+        EXPECT_EQ(1u, info->m_Version);
+#endif
         EXPECT_EQ(&InitInstanceFct, info->m_InitInstanceFct);
         EXPECT_EQ(nullptr, info->m_ExitInstanceFct);
     }
@@ -49,7 +54,7 @@ protected:
     }
 };
 
-TEST_F(RenderEnginePluginInfoTest, DescriptorMatchesOriginalMetadataAndDoesNotPublishAnInstanceExit) {
+TEST_F(RenderEnginePluginInfoTest, DescriptorIdentifiesTheRenderEngineAndDoesNotPublishAnInstanceExit) {
     CKPluginInfo *info = CKGetPluginInfo(0); Metadata(info);
     EXPECT_EQ(&g_PluginInfo, info); EXPECT_TRUE(g_EnumerationDone); EXPECT_GT(g_RasterizersInfo.Size(), 0);
 }
