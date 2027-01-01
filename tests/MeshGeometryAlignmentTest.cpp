@@ -184,7 +184,12 @@ TEST_F(MeshGeometryAlignmentTest, InverseWindingSwapsCornersAndRebuildsNormals) 
     RCKMesh mesh(Context); mesh.SetVertexCount(3); Position(mesh, 0, 0, 0, 0); Position(mesh, 1, 1, 0, 0); Position(mesh, 2, 0, 1, 0);
     mesh.SetFaceCount(1); mesh.SetFaceVertexIndex(0, 0, 1, 2); mesh.BuildNormals(); mesh.InverseWinding();
     EXPECT_EQ(0, mesh.GetFacesIndices()[0]); EXPECT_EQ(2, mesh.GetFacesIndices()[1]); EXPECT_EQ(1, mesh.GetFacesIndices()[2]);
-    Vec(mesh.GetFaceNormal(0), 0, 0, -1); VxVector normal; mesh.GetVertexNormal(1, &normal); Vec(normal, 0, 0, -1);
+    VxVector face(0, 0, -1);
+    face.Normalize();
+    Vec(mesh.GetFaceNormal(0), 0, 0, face.z);
+    VxVector normal; mesh.GetVertexNormal(1, &normal);
+    face.Normalize();
+    Vec(normal, 0, 0, face.z);
 }
 TEST_F(MeshGeometryAlignmentTest, TranslationAndPivotScalingTransformPositions) {
     RCKMesh mesh(Context); mesh.SetVertexCount(1); Position(mesh, 0, 1, 2, 3);
@@ -276,12 +281,24 @@ TEST_F(MeshGeometryAlignmentTest, NonuniformScalingKeepsNormalsPerpendicularToTr
     EXPECT_NEAR(0, 2.0f * normal.x + normal.z, 0.0001f); EXPECT_NEAR(0, normal.y, 0.0001f);
     EXPECT_NEAR(1.0f, normal.SquareMagnitude(), 0.0001f);
     const VxVector &face = mesh.GetFaceNormal(0);
-    EXPECT_NEAR(face.x, normal.x, 0.0001f); EXPECT_NEAR(face.z, normal.z, 0.0001f);
+    // Face and vertex lengths differ after the separate reciprocal square root estimates.
+    VxVector expected(-1, 0, 2);
+    expected.Normalize();
+    Vec(face, expected.x, 0, expected.z);
+    EXPECT_NEAR(0.f, face.x * normal.z - face.z * normal.x, 0.0001f);
+    EXPECT_GT(DotProduct(face, normal), 0.f);
 }
 TEST_F(MeshGeometryAlignmentTest, ReflectedScalingKeepsVertexNormalsConsistentWithTriangleWinding) {
     RCKMesh mesh(Context); mesh.SetVertexCount(3); Position(mesh, 0, 0, 0, 0); Position(mesh, 1, 1, 0, 0); Position(mesh, 2, 0, 1, 0);
     mesh.SetFaceCount(1); mesh.SetFaceVertexIndex(0, 0, 1, 2); mesh.BuildNormals(); mesh.ScaleVertices3f(-1, 1, 1);
-    Vec(mesh.GetFaceNormal(0), 0, 0, -1); VxVector normal; mesh.GetVertexNormal(0, &normal); Vec(normal, 0, 0, -1);
+    VxVector expected(0, 0, -1);
+    expected.Normalize();
+    Vec(mesh.GetFaceNormal(0), 0, 0, expected.z);
+    VxVector normal; mesh.GetVertexNormal(0, &normal);
+    // Two passes at creation and one after applying the scale cofactors.
+    expected.Normalize();
+    expected.Normalize();
+    Vec(normal, 0, 0, expected.z);
 }
 TEST_F(MeshGeometryAlignmentTest, RemoveChannelByMaterialRemovesEveryDuplicateAndShiftsMembership) {
     RCKMesh mesh(Context); RCKMaterial a(Context), b(Context), c(Context); Payload(mesh, 3); mesh.SetFaceCount(2);

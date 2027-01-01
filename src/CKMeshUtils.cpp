@@ -10,21 +10,6 @@ void (*g_BuildNormalsFunc)(CKFace *, CKWORD *, int, VxVertex *, int);
 int (*g_RayIntersection)(RCKMesh *, VxVector &, VxVector &, VxIntersectionDesc *, CK_RAYINTERSECTION, VxMatrix const &);
 void (*g_NormalizeFunc)(VxVertex *, int);
 
-void SetProcessorSpecific_FunctionsPtr() {
-    // IDA @ 0x1002e020
-    // Set default generic implementations
-    g_BuildFaceNormalsFunc = BuildFaceNormalsGenericFunc;
-    g_BuildNormalsFunc = BuildNormalsGenericFunc;
-    g_RayIntersection = RayIntersectionGenericFunc;
-    g_NormalizeFunc = NormalizeGenericFunc;
-
-    // IDA lines 6-12: Check for SSE support (bit 25 of processor features)
-    // Original code checks GetProcessorFeatures() & 0x2000000 and assigns SIMD versions
-    // For now, use generic implementations only as SIMD versions are not implemented
-    // TODO: Implement SIMD versions (BuildFaceNormalsSIMDFunc, BuildNormalsSIMDFunc, 
-    //       Mesh_RayIntersectionSIMDFunc, NormalizeSIMDFunc) if needed
-}
-
 // =====================================================
 // Generic Math Functions for Mesh Operations
 // IDA @ 0x1002e1ba - 0x1002f52e
@@ -183,6 +168,58 @@ void NormalizeGenericFunc(VxVertex *vertices, int count) {
                        static_cast<float>(z / length));
         }
     }
+}
+
+#if defined(VX_SIMD_SSE)
+// Mesh normals use (X*X + Y*Y) + Z*Z in both passes. The vector member uses a different order.
+static bool NormalizeMeshNormal(__m128 value, VxVector &normal) {
+    const __m128 square = VxSIMDDotProduct3(value, value);
+    const float lengthSquared = _mm_cvtss_f32(square);
+    if (!(lengthSquared >= FLT_MIN && lengthSquared <= FLT_MAX))
+        return false;
+    VxSIMDStoreFloat3(&normal.x, _mm_mul_ps(value, VxSIMDReciprocalSqrt(square)));
+    return true;
+}
+
+static void BuildFaceNormalsSIMDFunc(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
+    for (int i = 0; i < faceCount; ++i, indices += 3) {
+        const VxVector &a = vertices[indices[0]].m_Position;
+        const VxVector &b = vertices[indices[1]].m_Position;
+        const VxVector &c = vertices[indices[2]].m_Position;
+        const __m128 origin = VxSIMDLoadFloat3(&a.x);
+        const __m128 ab = _mm_sub_ps(VxSIMDLoadFloat3(&b.x), origin);
+        const __m128 ac = _mm_sub_ps(VxSIMDLoadFloat3(&c.x), origin);
+        if (!NormalizeMeshNormal(VxSIMDCrossProduct3(ab, ac), faces[i].m_Normal))
+            BuildFaceNormalsGenericFunc(faces + i, indices, 1, vertices, vertexCount);
+    }
+}
+
+static void NormalizeSIMDFunc(VxVertex *vertices, int count) {
+    for (int i = 0; i < count; ++i) {
+        VxVector &normal = vertices[i].m_Normal;
+        if (!NormalizeMeshNormal(VxSIMDLoadFloat3(&normal.x), normal))
+            NormalizeGenericFunc(vertices + i, 1);
+    }
+}
+
+static void BuildNormalsSIMDFunc(CKFace *faces, CKWORD *indices, int faceCount, VxVertex *vertices, int vertexCount) {
+    BuildFaceNormalsSIMDFunc(faces, indices, faceCount, vertices, vertexCount);
+    AccumulateFaceNormals(faces, indices, faceCount, vertices, vertexCount);
+    NormalizeSIMDFunc(vertices, vertexCount);
+}
+#endif
+
+void SetProcessorSpecific_FunctionsPtr() {
+#if defined(VX_SIMD_SSE)
+    g_BuildFaceNormalsFunc = BuildFaceNormalsSIMDFunc;
+    g_BuildNormalsFunc = BuildNormalsSIMDFunc;
+    g_NormalizeFunc = NormalizeSIMDFunc;
+#else
+    g_BuildFaceNormalsFunc = BuildFaceNormalsGenericFunc;
+    g_BuildNormalsFunc = BuildNormalsGenericFunc;
+    g_NormalizeFunc = NormalizeGenericFunc;
+#endif
+    g_RayIntersection = RayIntersectionGenericFunc;
 }
 
 // IDA @ 0x1002ea85: Mesh ray intersection (generic implementation)

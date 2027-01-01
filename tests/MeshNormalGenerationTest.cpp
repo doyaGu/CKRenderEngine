@@ -17,6 +17,14 @@ void ExpectNormal(const VxVector &actual, float x, float y, float z) {
     EXPECT_NEAR(z, actual.z, 0.00001f);
 }
 
+float MeshInverseLength(float square) {
+#if defined(VX_SIMD_SSE)
+    return _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(square)));
+#else
+    return 1.f / std::sqrt(square);
+#endif
+}
+
 void InitializeVertices(VxVertex *vertices, int count) {
     for (int i = 0; i < count; ++i) {
         vertices[i].m_Position.Set(static_cast<float>(i), 7.0f, 11.0f);
@@ -214,13 +222,16 @@ TEST_F(MeshNormalGenerationTest, RepeatedProcessorSetupProvidesCallableGeometryD
         vertices[2].m_Position.Set(0, 0, 3);
         CKFace face = {}; CKWORD indices[] = {0, 1, 2};
         g_BuildFaceNormalsFunc(&face, indices, 1, vertices, 4);
-        ExpectNormal(face.m_Normal, 1, 0, 0);
+        const float faceX = 6.f * MeshInverseLength(36.f);
+        ExpectNormal(face.m_Normal, faceX, 0, 0);
         g_BuildNormalsFunc(&face, indices, 1, vertices, 4);
-        for (int i = 0; i < 3; ++i) ExpectNormal(vertices[i].m_Normal, 1, 0, 0);
+        const float vertexX = faceX * MeshInverseLength(faceX * faceX);
+        for (int i = 0; i < 3; ++i) ExpectNormal(vertices[i].m_Normal, vertexX, 0, 0);
         ExpectNormal(vertices[3].m_Normal, 0, 0, 0);
         vertices[0].m_Normal.Set(0, 6, 8);
         g_NormalizeFunc(vertices, 1);
-        ExpectNormal(vertices[0].m_Normal, 0, 0.6f, 0.8f);
+        const float inverse = MeshInverseLength(100.f);
+        ExpectNormal(vertices[0].m_Normal, 0, 6.f * inverse, 8.f * inverse);
         ExpectUV(vertices, 4);
     }
 }
@@ -235,21 +246,24 @@ TEST_F(MeshNormalGenerationTest, PublicMeshRebuildAndNormalNotificationPreserveA
         mesh.SetVertexColor(i, 0xff123400u + i); mesh.SetVertexSpecularColor(i, 0x10203000u + i);
     }
     mesh.SetFaceVertexIndex(0, 0, 1, 2);
-    mesh.BuildNormals(); ExpectNormal(mesh.GetFaceNormal(0), 0, 0, 1);
+    mesh.BuildNormals();
+    const float faceZ = 12.f * MeshInverseLength(144.f);
+    const float vertexZ = faceZ * MeshInverseLength(faceZ * faceZ);
+    ExpectNormal(mesh.GetFaceNormal(0), 0, 0, faceZ);
     EXPECT_NE(0u, mesh.GetFlags() & VXMESH_GENNORMALS);
     EXPECT_NE(0u, mesh.GetFlags() & VXMESH_NORMAL_CHANGED);
     for (int i = 0; i < 4; ++i) {
         VxVector actual; mesh.GetVertexNormal(i, &actual);
-        ExpectNormal(actual, 0, 0, i == 3 ? 0.0f : 1.0f);
+        ExpectNormal(actual, 0, 0, i == 3 ? 0.0f : vertexZ);
     }
     VxVector authored(0, -1, 0); mesh.SetVertexNormal(0, &authored); mesh.NormalChanged();
     EXPECT_EQ(0u, mesh.GetFlags() & VXMESH_GENNORMALS);
     mesh.SetFaceVertexIndex(0, 0, 2, 1); mesh.BuildFaceNormals();
-    ExpectNormal(mesh.GetFaceNormal(0), 0, 0, -1);
+    ExpectNormal(mesh.GetFaceNormal(0), 0, 0, -faceZ);
     VxVector actual; mesh.GetVertexNormal(0, &actual); ExpectNormal(actual, 0, -1, 0);
     mesh.BuildNormals();
     for (int i = 0; i < 4; ++i) {
-        mesh.GetVertexNormal(i, &actual); ExpectNormal(actual, 0, 0, i == 3 ? 0.0f : -1.0f);
+        mesh.GetVertexNormal(i, &actual); ExpectNormal(actual, 0, 0, i == 3 ? 0.0f : -vertexZ);
         mesh.GetVertexPosition(i, &actual); ExpectNormal(actual, points[i].x, points[i].y, points[i].z);
         float u = 0, v = 0; mesh.GetVertexTextureCoordinates(i, &u, &v, -1);
         EXPECT_FLOAT_EQ(i + 0.25f, u); EXPECT_FLOAT_EQ(i + 0.75f, v);
