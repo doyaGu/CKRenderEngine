@@ -5,9 +5,7 @@
 
 #include <cstring>
 
-namespace {
-
-WGPUBlendComponent BlendComponent(unsigned src, unsigned dst, unsigned operation)
+static WGPUBlendComponent BlendComponent(unsigned src, unsigned dst, unsigned operation)
 {
     static constexpr WGPUBlendFactor factors[] = {WGPUBlendFactor_One,
                                                   WGPUBlendFactor_Zero,
@@ -31,7 +29,7 @@ WGPUBlendComponent BlendComponent(unsigned src, unsigned dst, unsigned operation
     return component;
 }
 
-WGPUStencilFaceState StencilFace(unsigned ops)
+static WGPUStencilFaceState StencilFace(unsigned ops)
 {
     WGPUStencilFaceState face = WGPU_STENCIL_FACE_STATE_INIT;
     auto stencilOp = [](unsigned code) {
@@ -46,7 +44,7 @@ WGPUStencilFaceState StencilFace(unsigned ops)
     return face;
 }
 
-bool CompileVertexProgram(const CKFFDraw &draw, const CKFFNativeFragmentKey &key, CKJitVertexShader &shader)
+static bool CompileVertexProgram(const CKFFDraw &draw, const CKFFNativeFragmentKey &key, CKJitVertexShader &shader)
 {
     const auto layout = draw.ProgramContext->SamplerLayoutPlan.Layout;
     const auto &vertexKey = draw.ProgramContext->ShaderKey.VS;
@@ -58,7 +56,7 @@ bool CompileVertexProgram(const CKFFDraw &draw, const CKFFNativeFragmentKey &key
     return CKFFCompileNativeUnlitProgram(key, layout, CKRST_SHADER_FORMAT_WGSL, shader, clip);
 }
 
-void CreateTextureBindings(WGPUDevice device, CKWebGPUProgram &program)
+static void CreateTextureBindings(WGPUDevice device, CKWebGPUProgram &program)
 {
     WGPUBindGroupLayoutEntry entries[32];
     unsigned count = 0;
@@ -91,8 +89,6 @@ void CreateTextureBindings(WGPUDevice device, CKWebGPUProgram &program)
     program.Bindings.reset(wgpuDeviceCreateBindGroupLayout(device, &bindingsDesc),
                            wgpuBindGroupLayoutRelease);
 }
-
-} // namespace
 
 bool CKWebGPURasterizerContext::BuildPipeline(CKWebGPUProgram &program, const CKFFDraw &draw,
                                               const CKFFNativeFragmentKey &key,
@@ -163,7 +159,7 @@ bool CKWebGPURasterizerContext::BuildPipeline(CKWebGPUProgram &program, const CK
     pipelineDesc.vertex.entryPoint = CKWebGPUStringView("vs");
     pipelineDesc.vertex.buffers = &vertexBuffer;
     pipelineDesc.vertex.bufferCount = 1;
-    const auto [lo, mid, hi] = state.State;
+    const uint32_t lo = state.State.Lo, mid = state.State.Mid, hi = state.State.Hi;
     pipelineDesc.primitive.topology = topology;
     if ((topology == WGPUPrimitiveTopology_LineStrip || topology == WGPUPrimitiveTopology_TriangleStrip) &&
         draw.IndexCount)

@@ -4,20 +4,24 @@
 
 #include <cstring>
 
+static WGPUAddressMode AddressMode(CK_ADDRESS_MODE mode)
+{
+    if (mode == CKRST_ADDRESS_WRAP)
+        return WGPUAddressMode_Repeat;
+    if (mode == CKRST_ADDRESS_MIRROR)
+        return WGPUAddressMode_MirrorRepeat;
+    return WGPUAddressMode_ClampToEdge;
+}
+
 CKWebGPURef<WGPUSampler> CKWebGPURasterizerContext::Sampler(const CKSamplerDesc &desc, bool comparison)
 {
     for (int i = 0; i < m_Samplers.Size(); ++i)
         if (!std::memcmp(&m_Samplers[i].Desc, &desc, sizeof(desc)))
             return m_Samplers[i].Handle;
     WGPUSamplerDescriptor samplerDesc = WGPU_SAMPLER_DESCRIPTOR_INIT;
-    auto addressMode = [](auto mode) {
-        return mode == CKRST_ADDRESS_WRAP     ? WGPUAddressMode_Repeat
-               : mode == CKRST_ADDRESS_MIRROR ? WGPUAddressMode_MirrorRepeat
-                                              : WGPUAddressMode_ClampToEdge;
-    };
-    samplerDesc.addressModeU = addressMode(desc.AddressU);
-    samplerDesc.addressModeV = addressMode(desc.AddressV);
-    samplerDesc.addressModeW = addressMode(desc.AddressW);
+    samplerDesc.addressModeU = AddressMode(desc.AddressU);
+    samplerDesc.addressModeV = AddressMode(desc.AddressV);
+    samplerDesc.addressModeW = AddressMode(desc.AddressW);
     samplerDesc.minFilter =
         desc.MinFilter == CKRST_FILTER_NEAREST ? WGPUFilterMode_Nearest : WGPUFilterMode_Linear;
     samplerDesc.magFilter =

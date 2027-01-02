@@ -15,7 +15,7 @@
 #include <type_traits>
 
 template <class T>
-using CKWebGPURef = std::shared_ptr<std::remove_pointer_t<T>>;
+using CKWebGPURef = std::shared_ptr<typename std::remove_pointer<T>::type>;
 
 inline WGPUStringView CKWebGPUStringView(const char *text)
 {
@@ -36,7 +36,7 @@ public:
     template <class T>
     void Append(const T &value)
     {
-        static_assert(std::is_trivially_copyable_v<T>);
+        static_assert(std::is_trivially_copyable<T>::value, "GPU keys require trivially copyable fields");
         const int offset = m_Bytes.Size();
         const int size = offset + int(sizeof(T));
         if (size > m_Bytes.Allocated())
@@ -151,9 +151,9 @@ struct CKWebGPUClear {
 };
 
 struct CKWebGPUScreenParams {
-    float Color[4]{};
-    float Rect[4]{};
-    float Extra[4]{};
+    float Color[4];
+    float Rect[4];
+    float Extra[4];
 };
 
 #endif // CKWEBGPUINTERNAL_H

@@ -6,9 +6,7 @@
 #include <emscripten.h>
 #endif
 
-namespace {
-
-void ReportError(WGPUStringView message)
+static void ReportError(WGPUStringView message)
 {
     if (message.data)
         SDL_LogError(SDL_LOG_CATEGORY_RENDER, "WebGPU: %.*s", int(message.length), message.data);
@@ -29,7 +27,6 @@ struct DeviceRequest {
         request.Done = true;
     }
 };
-} // namespace
 
 bool CKWebGPURasterizerContext::CreateWindowSurface()
 {
@@ -106,8 +103,8 @@ bool CKWebGPURasterizerContext::InitDevice()
     if (!CreateWindowSurface())
         return SDL_SetError("Cannot create WebGPU surface");
     if (!m_Device) {
-        auto wait = [&](auto &request) {
-            while (!request.Done) {
+        const auto wait = [this](const std::atomic<bool> &done) {
+            while (!done) {
                 ProcessDeviceEvents();
 #ifdef __EMSCRIPTEN__
                 emscripten_sleep(1);
@@ -124,7 +121,7 @@ bool CKWebGPURasterizerContext::InitDevice()
         adapterCallback.userdata1 = &adapterRequest;
         adapterCallback.callback = adapterRequest.Callback<WGPURequestAdapterStatus>;
         wgpuInstanceRequestAdapter(m_Instance.get(), &options, adapterCallback);
-        wait(adapterRequest);
+        wait(adapterRequest.Done);
         if (!adapterRequest.Result)
             return SDL_SetError("No compatible WebGPU adapter");
         m_Adapter.reset(adapterRequest.Result, wgpuAdapterRelease);
@@ -157,7 +154,7 @@ bool CKWebGPURasterizerContext::InitDevice()
         deviceCallback.userdata1 = &deviceRequest;
         deviceCallback.callback = deviceRequest.Callback<WGPURequestDeviceStatus>;
         wgpuAdapterRequestDevice(m_Adapter.get(), &desc, deviceCallback);
-        wait(deviceRequest);
+        wait(deviceRequest.Done);
         if (!deviceRequest.Result)
             return SDL_SetError("WebGPU device request failed");
         m_Device.reset(deviceRequest.Result, wgpuDeviceRelease);

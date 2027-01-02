@@ -31,8 +31,6 @@ void CKWebGPURasterizerDriver::Publish(const CKRasterizerDeviceCaps &caps, unsig
     m_CapsFinal = TRUE;
 }
 
-namespace {
-
 class CKWebGPURasterizer final : public CKRasterizer {
 public:
     CKBOOL Start(WIN_HANDLE window) override
@@ -49,7 +47,7 @@ public:
     }
 };
 
-CKRasterizer *StartRasterizer(WIN_HANDLE window)
+static CKRasterizer *StartRasterizer(WIN_HANDLE window)
 {
     CKWebGPURasterizer *rasterizer = new (std::nothrow) CKWebGPURasterizer();
     if (!rasterizer)
@@ -61,12 +59,10 @@ CKRasterizer *StartRasterizer(WIN_HANDLE window)
     return rasterizer;
 }
 
-void CloseRasterizer(CKRasterizer *rasterizer)
+static void CloseRasterizer(CKRasterizer *rasterizer)
 {
     delete rasterizer;
 }
-
-} // namespace
 
 #ifdef CKWEBGPU_RASTERIZER_STATIC
 void CKWebGPURasterizerGetInfo(CKRasterizerInfo *info)

@@ -8,9 +8,7 @@
 #include <emscripten.h>
 #endif
 
-namespace {
-
-int DescribeReadback(const CKRECT &region, VxImageDescEx &image)
+static int DescribeReadback(const CKRECT &region, VxImageDescEx &image)
 {
     auto *dst = image.Image;
     VxPixelFormat2ImageDesc(_32_ARGB8888, image);
@@ -20,7 +18,6 @@ int DescribeReadback(const CKRECT &region, VxImageDescEx &image)
     image.BytesPerLine = image.Width * 4;
     return image.BytesPerLine * image.Height;
 }
-} // namespace
 
 bool CKWebGPURasterizerContext::ReadRegion(const CKRECT *requested, CKRECT &region)
 {
