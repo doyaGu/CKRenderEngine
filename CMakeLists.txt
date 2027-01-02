@@ -135,7 +135,7 @@ endif ()
 # When built standalone, default to C++17.
 if (CKRE_IS_TOP_LEVEL)
     if (NOT CMAKE_CXX_STANDARD)
-        set(CMAKE_CXX_STANDARD 20)
+        set(CMAKE_CXX_STANDARD 11)
     endif ()
     set(CMAKE_CXX_STANDARD_REQUIRED YES)
 endif ()

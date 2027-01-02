@@ -1,3 +1,4 @@
+include_directories(${VXMATH_TOOLS_INCLUDE_DIR})
 # ckre_scene_capture - reference frame / capability capture tool.
 #
 # Boots CK2 the way the Player does, loads a render engine DLL from a

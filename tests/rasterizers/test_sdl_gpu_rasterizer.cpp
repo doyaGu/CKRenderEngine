@@ -16,6 +16,7 @@
 #include "CKFFShaderInterface.h"
 #include "CKFFStateDesc.h"
 #include "VxWindowFunctions.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
