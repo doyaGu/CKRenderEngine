@@ -4,9 +4,7 @@
 #include <cstring>
 #include <new>
 
-namespace {
-
-void CKNullInitializeDriverCaps(XArray<VxDisplayMode> &displayModes,
+static void CKNullInitializeDriverCaps(XArray<VxDisplayMode> &displayModes,
                                 XClassArray<CKTextureDesc> &textureFormats,
                                 CKRasterizerNativeCapsDesc &caps)
 {
@@ -78,7 +76,7 @@ public:
     }
 };
 
-CKRasterizer *CKNullRasterizerStart(WIN_HANDLE appWindow)
+static CKRasterizer *CKNullRasterizerStart(WIN_HANDLE appWindow)
 {
     CKNullRasterizer *rasterizer = new (std::nothrow) CKNullRasterizer();
     if (!rasterizer)
@@ -90,12 +88,10 @@ CKRasterizer *CKNullRasterizerStart(WIN_HANDLE appWindow)
     return rasterizer;
 }
 
-void CKNullRasterizerClose(CKRasterizer *rasterizer)
+static void CKNullRasterizerClose(CKRasterizer *rasterizer)
 {
     delete rasterizer;
 }
-
-} // namespace
 
 void CKNullRasterizerGetInfo(CKRasterizerInfo *info)
 {

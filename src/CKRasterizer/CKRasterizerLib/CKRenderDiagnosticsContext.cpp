@@ -6,11 +6,8 @@
 #include <cstring>
 #include <memory>
 
-namespace {
-thread_local const CKRenderDiagnosticHandle *Current = nullptr;
-std::atomic<uint64_t> NextId{1};
-}
-
+static thread_local const CKRenderDiagnosticHandle *Current = nullptr;
+static std::atomic<uint64_t> NextId{1};
 struct CKRenderDiagnosticsContext::Storage {
     CKRenderDiagnosticHandle Interface = {};
     CKRenderSettingsState *Configuration = nullptr;

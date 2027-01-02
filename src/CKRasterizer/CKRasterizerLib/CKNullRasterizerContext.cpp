@@ -5,8 +5,6 @@
 #include <new>
 #include <utility>
 
-namespace {
-
 enum CKNullFramePhase { CKNULL_FRAME_IDLE = 0, CKNULL_FRAME_SCENE, CKNULL_FRAME_OVERLAY };
 
 struct CKNullResource {
@@ -1135,8 +1133,6 @@ private:
     CKDWORD m_FrameTextureUploads;
     CKDWORD m_FrameBufferUploads;
 };
-
-} // namespace
 
 CKRasterizerContext *CKNullCreateRasterizerContext(CKRasterizerDriver *driver)
 {

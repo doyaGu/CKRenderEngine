@@ -4,9 +4,7 @@
 
 #include <string.h>
 
-namespace {
-
-void AddDisplayMode(XArray<VxDisplayMode> &displayModes, int width, int height, int bpp, int refreshRate)
+static void AddDisplayMode(XArray<VxDisplayMode> &displayModes, int width, int height, int bpp, int refreshRate)
 {
     if (refreshRate <= 0)
         refreshRate = 60;
@@ -20,7 +18,7 @@ void AddDisplayMode(XArray<VxDisplayMode> &displayModes, int width, int height, 
         displayModes.PushBack(mode);
 }
 
-void AddDisplayMode(XArray<VxDisplayMode> &displayModes, const SDL_DisplayMode *mode)
+static void AddDisplayMode(XArray<VxDisplayMode> &displayModes, const SDL_DisplayMode *mode)
 {
     if (!mode)
         return;
@@ -29,7 +27,7 @@ void AddDisplayMode(XArray<VxDisplayMode> &displayModes, const SDL_DisplayMode *
     AddDisplayMode(displayModes, mode->w, mode->h, 32, refreshRate);
 }
 
-int CompareDisplayModes(const void *lhs, const void *rhs)
+static int CompareDisplayModes(const void *lhs, const void *rhs)
 {
     const VxDisplayMode &a = *static_cast<const VxDisplayMode *>(lhs);
     const VxDisplayMode &b = *static_cast<const VxDisplayMode *>(rhs);
@@ -43,8 +41,6 @@ int CompareDisplayModes(const void *lhs, const void *rhs)
         return a.RefreshRate < b.RefreshRate ? -1 : 1;
     return 0;
 }
-
-} // namespace
 
 void CKRSTInitializeDriverCaps(XArray<VxDisplayMode> &displayModes,
                                XClassArray<CKTextureDesc> &textureFormats, CKRasterizerNativeCapsDesc &caps)

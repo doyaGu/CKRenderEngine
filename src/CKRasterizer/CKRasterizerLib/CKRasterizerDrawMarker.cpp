@@ -3,9 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace {
-
-void AppendCharacter(char *destination, CKDWORD destinationSize, CKDWORD *offset, char value)
+static void AppendCharacter(char *destination, CKDWORD destinationSize, CKDWORD *offset, char value)
 {
     if (!destination || !offset || destinationSize == 0 || *offset + 1 >= destinationSize)
         return;
@@ -14,7 +12,7 @@ void AppendCharacter(char *destination, CKDWORD destinationSize, CKDWORD *offset
     destination[*offset] = '\0';
 }
 
-void AppendText(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *text)
+static void AppendText(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *text)
 {
     if (!destination || !offset || destinationSize == 0 || !text)
         return;
@@ -24,7 +22,7 @@ void AppendText(char *destination, CKDWORD destinationSize, CKDWORD *offset, con
     }
 }
 
-void AppendSanitizedText(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *text)
+static void AppendSanitizedText(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *text)
 {
     if (!destination || !offset || destinationSize == 0 || !text)
         return;
@@ -38,7 +36,7 @@ void AppendSanitizedText(char *destination, CKDWORD destinationSize, CKDWORD *of
     }
 }
 
-void AppendObjectReference(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *field,
+static void AppendObjectReference(char *destination, CKDWORD destinationSize, CKDWORD *offset, const char *field,
                            const CKDrawAnnotationObjectRef *reference)
 {
     if (!reference)
@@ -52,8 +50,6 @@ void AppendObjectReference(char *destination, CKDWORD destinationSize, CKDWORD *
     AppendText(destination, destinationSize, offset, id);
     AppendSanitizedText(destination, destinationSize, offset, reference->Name);
 }
-
-} // namespace
 
 const char *CKDrawAnnotationGetSourceName(CKDrawAnnotationSource Source)
 {
