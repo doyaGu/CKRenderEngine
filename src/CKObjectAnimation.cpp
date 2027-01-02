@@ -17,8 +17,6 @@
 #include <cstring>
 #include <new>
 
-namespace {
-
 // Track the active recursion path, rather than all previously visited nodes:
 // shared descendants in a valid merge DAG must remain available.
 class MergedAnimationVisit {
@@ -51,11 +49,11 @@ private:
 
 thread_local MergedAnimationVisit *MergedAnimationVisit::s_Current = nullptr;
 
-CKBOOL ValidMergedTime(float time, float length, float factor) {
+static CKBOOL ValidMergedTime(float time, float length, float factor) {
     return std::isfinite(time) && std::isfinite(length) && std::isfinite(factor);
 }
 
-CKBOOL MergedSourceTime(float time, float length, RCKObjectAnimation *source, float &result) {
+static CKBOOL MergedSourceTime(float time, float length, RCKObjectAnimation *source, float &result) {
     if (!source)
         return FALSE;
     const float sourceLength = source->GetLength();
@@ -211,8 +209,6 @@ static CKERROR ReadLegacyAnimationNormals(CKStateChunk *chunk, int endWord, RCKM
     }
     return CK_OK;
 }
-
-} // namespace
 
 CK_CLASSID RCKObjectAnimation::m_ClassID = CKCID_OBJECTANIMATION;
 

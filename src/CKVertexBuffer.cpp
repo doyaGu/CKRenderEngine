@@ -6,9 +6,7 @@
 #include "RCKRenderManager.h"
 #include "RCKRenderContext.h"
 
-namespace {
-
-int GetActiveTexcoordCount(CKRST_DPFLAGS flags) {
+static int GetActiveTexcoordCount(CKRST_DPFLAGS flags) {
     CKDWORD stageFlags = flags & CKRST_DP_STAGESMASK;
     if (!stageFlags)
         return 0;
@@ -21,7 +19,7 @@ int GetActiveTexcoordCount(CKRST_DPFLAGS flags) {
     return count;
 }
 
-CKBOOL HasTextureCoordinateWrap(RCKRenderContext *rctx) {
+static CKBOOL HasTextureCoordinateWrap(RCKRenderContext *rctx) {
     for (int stage = 0; stage < CKRST_MAX_STAGES; ++stage) {
         if ((rctx->GetRasterizerRenderState(
                  (VXRENDERSTATETYPE)(VXRENDERSTATE_WRAP0 + stage)) & VXWRAP_MASK) != 0) {
@@ -31,7 +29,7 @@ CKBOOL HasTextureCoordinateWrap(RCKRenderContext *rctx) {
     return FALSE;
 }
 
-void ClearVertexBufferStaging(VxDrawPrimitiveData &data) {
+static void ClearVertexBufferStaging(VxDrawPrimitiveData &data) {
     VxDeleteAligned(data.PositionPtr);
     VxDeleteAligned(data.NormalPtr);
     VxDeleteAligned(data.TweenPositionPtr);
@@ -44,7 +42,7 @@ void ClearVertexBufferStaging(VxDrawPrimitiveData &data) {
     memset(&data, 0, sizeof(data));
 }
 
-void OffsetDrawPrimitiveData(VxDrawPrimitiveData &data, CKDWORD startVertex, CKDWORD vertexCount) {
+static void OffsetDrawPrimitiveData(VxDrawPrimitiveData &data, CKDWORD startVertex, CKDWORD vertexCount) {
     data.VertexCount = (int)vertexCount;
     if (data.PositionPtr)
         data.PositionPtr = (CKBYTE *)data.PositionPtr + startVertex * data.PositionStride;
@@ -68,7 +66,7 @@ void OffsetDrawPrimitiveData(VxDrawPrimitiveData &data, CKDWORD startVertex, CKD
     }
 }
 
-CKDWORD ComputeVertexStagingSize(CKRST_DPFLAGS flags) {
+static CKDWORD ComputeVertexStagingSize(CKRST_DPFLAGS flags) {
     CKDWORD size = CKRSTGetVertexLayout(
         flags & (CKRST_DP_TRANSFORM | CKRST_DP_WEIGHTMASK | CKRST_DP_MATRIXPAL),
         nullptr, nullptr);
@@ -87,7 +85,7 @@ CKDWORD ComputeVertexStagingSize(CKRST_DPFLAGS flags) {
     return size;
 }
 
-CKBOOL AllocateVertexBufferStaging(VxDrawPrimitiveData &data, CKRST_DPFLAGS flags, CKDWORD maxVertexCount) {
+static CKBOOL AllocateVertexBufferStaging(VxDrawPrimitiveData &data, CKRST_DPFLAGS flags, CKDWORD maxVertexCount) {
     ClearVertexBufferStaging(data);
 
     data.Flags = flags & ~CKRST_DP_VBUFFER;
@@ -152,8 +150,6 @@ CKBOOL AllocateVertexBufferStaging(VxDrawPrimitiveData &data, CKRST_DPFLAGS flag
 
     return TRUE;
 }
-
-} // namespace
 
 RCKVertexBuffer::RCKVertexBuffer(CKContext *context) : CKVertexBuffer(), m_Desc(), m_MemoryPool() {
     m_CKContext = context;
