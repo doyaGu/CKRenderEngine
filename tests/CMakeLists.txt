@@ -588,6 +588,8 @@ ckre_add_ckff_test(ffp_state_matrix_tests
 ckre_add_ckff_test(ff_native_fragment_jit_tests
     test_ff_native_fragment_jit.cpp
 )
+# Compiling and interpreting thousands of shader variants can exceed a minute under Rosetta.
+set_tests_properties(ff_native_fragment_jit_tests PROPERTIES TIMEOUT 120)
 ckre_add_spirv_validation(FFNativeFragmentJitSpirvValidation ff_native_fragment_jit_tests ff_native_fragment_jit_spirv)
 ckre_add_dxbc_validation(FFNativeFragmentJitDxbcValidation ff_native_fragment_jit_tests ff_native_fragment_jit_dxbc)
 
