@@ -201,7 +201,7 @@ private:
 
     // Texture and buffer resources
     bool StoreTexture(const CKTextureDesc *desc, const CKWebGPUTextureImportData *external, CKDWORD *out);
-    void GenerateMips(CKWebGPUTexture &texture);
+    void GenerateMips(CKWebGPUTexture &texture, int face = -1);
     CKDWORD AllocateHandle();
     CKERROR CreateBuffer(const CKBufferDesc *desc, CKDWORD *handle);
     CKERROR UpdateBuffer(const CKBufferUpdateDesc *update);

@@ -152,25 +152,30 @@ bool CKWebGPURasterizerContext::StoreTexture(const CKTextureDesc *desc,
     return true;
 }
 
-void CKWebGPURasterizerContext::GenerateMips(CKWebGPUTexture &texture)
+void CKWebGPURasterizerContext::GenerateMips(CKWebGPUTexture &texture, int face)
 {
     if (!texture.GenerateMips)
         return;
+    const bool cubeBytes = texture.Cube && !(texture.Width & (texture.Width - 1)) &&
+                           (texture.Format == WGPUTextureFormat_BGRA8Unorm ||
+                            texture.Format == WGPUTextureFormat_RGBA8Unorm);
+    const char *entry = texture.Volume ? "mip3" : cubeBytes ? "cubeMip" : "mip";
     for (int i = 1; i < texture.Levels; i++) {
         CKWebGPUSurface dst;
         dst.Width = XMax(1, texture.Width >> i);
         dst.Height = XMax(1, texture.Height >> i);
         dst.Format = texture.Format;
         int count = texture.Cube ? 6 : XMax(1, texture.Depth >> i);
-        for (int layer = 0; layer < count; ++layer) {
+        const int first = texture.Cube && face >= 0 ? face : 0;
+        const int end = texture.Cube && face >= 0 ? face + 1 : count;
+        for (int layer = first; layer < end; ++layer) {
             auto src = CreateTextureView(texture.Name.get(), i - 1, texture.Cube ? layer : 0);
             dst.View = CreateTextureView(texture.Name.get(), i, texture.Cube ? layer : 0);
             if (texture.Volume)
                 dst.Slice = layer;
             CKWebGPUScreenParams params{};
             params.Extra[0] = (layer + 0.5f) / count;
-            DrawScreenPass(dst, src.get(), texture.Volume ? "mip3" : "mip", params,
-                           CKFFMakeRect(dst.Width, dst.Height));
+            DrawScreenPass(dst, src.get(), entry, params, CKFFMakeRect(dst.Width, dst.Height));
         }
     }
 }
@@ -301,7 +306,7 @@ CKBOOL CKWebGPURasterizerContext::LoadTexture(CKDWORD handle, const VxImageDescE
                             CKRST_CTXCLEAR_DEPTH))
             return FALSE;
     }
-    GenerateMips(texture);
+    GenerateMips(texture, face);
     ++m_FrameTextureUploads;
     return TRUE;
 }

@@ -27,6 +27,15 @@ struct Vertex {
     return textureSample(image, linearSampler, vertex.uv);
 }
 
+// Each cube face is a separate 2D view. Match VxGenerateMipMap's
+// integer average before the render target rounds to normalized bytes.
+@fragment fn cubeMip(vertex: Vertex) -> @location(0) vec4f {
+    let p = 2 * vec2i(vertex.pos.xy);
+    let sum = textureLoad(image, p, 0) + textureLoad(image, p + vec2i(1, 0), 0)
+            + textureLoad(image, p + vec2i(0, 1), 0) + textureLoad(image, p + vec2i(1, 1), 0);
+    return floor(round(sum * 255.0) * 0.25) / 255.0;
+}
+
 @fragment fn mip3(vertex: Vertex) -> @location(0) vec4f {
     return textureSample(volume, linearSampler, vec3f(vertex.uv, params.extra.x));
 }

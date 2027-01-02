@@ -95,7 +95,7 @@ bool CKWebGPURasterizerContext::DrawScreenPass(CKWebGPUSurface &surface, WGPUTex
     const XString entryPoint(entry);
     bool clear = entryPoint == "clear" || entryPoint == "clearZ", volume = entryPoint == "mip3";
     bool needsSampler = entryPoint == "post" || entryPoint == "present" || entryPoint == "mip" || volume;
-    bool needsUniform = entryPoint != "present" && entryPoint != "mip";
+    bool needsUniform = entryPoint != "present" && entryPoint != "mip" && entryPoint != "cubeMip";
     XString key;
     key.Format("%s:%u:%u:%u%s", entry, unsigned(surface.Format), unsigned(surface.Samples), flags,
                surface.DepthOnly   ? "depth"
