@@ -31,8 +31,6 @@ void CKGLRasterizerDriver::Publish(const CKRasterizerDeviceCaps &caps, unsigned 
     m_CapsFinal = TRUE;
 }
 
-namespace {
-
 class CKGLRasterizer final : public CKRasterizer {
 public:
     CKBOOL Start(WIN_HANDLE window) override
@@ -49,7 +47,7 @@ public:
     }
 };
 
-CKRasterizer *StartRasterizer(WIN_HANDLE window)
+static CKRasterizer *StartRasterizer(WIN_HANDLE window)
 {
     CKGLRasterizer *rasterizer = new (std::nothrow) CKGLRasterizer();
     if (!rasterizer)
@@ -61,12 +59,10 @@ CKRasterizer *StartRasterizer(WIN_HANDLE window)
     return rasterizer;
 }
 
-void CloseRasterizer(CKRasterizer *rasterizer)
+static void CloseRasterizer(CKRasterizer *rasterizer)
 {
     delete rasterizer;
 }
-
-} // namespace
 
 #ifdef CKGL_RASTERIZER_STATIC
 void CKGLRasterizerGetInfo(CKRasterizerInfo *info)

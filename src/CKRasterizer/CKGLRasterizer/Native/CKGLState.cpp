@@ -1,5 +1,8 @@
 #include "CKGLState.h"
 
+constexpr GLenum CKGLState::Features[];
+constexpr GLenum CKGLState::PixelStore[];
+
 void CKGLState::Save(const CKGLFunctions &gl)
 {
     gl.GetIntegerv(GL_CURRENT_PROGRAM, &Program);

@@ -3,9 +3,7 @@
 
 #include <cstring>
 
-namespace {
-
-int DescribeReadback(const CKRECT &region, VxImageDescEx &image)
+static int DescribeReadback(const CKRECT &region, VxImageDescEx &image)
 {
     auto *dst = image.Image;
     VxPixelFormat2ImageDesc(_32_ARGB8888, image);
@@ -14,7 +12,6 @@ int DescribeReadback(const CKRECT &region, VxImageDescEx &image)
     image.Height = region.bottom - region.top;
     image.BytesPerLine = image.Width * 4;
     return image.BytesPerLine * image.Height;
-}
 }
 
 bool CKGLRasterizerContext::ReadRegion(const CKRECT *requested, CKRECT &region)

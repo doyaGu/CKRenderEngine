@@ -91,7 +91,9 @@ bool CKGLRasterizerContext::InitDevice()
         {GL_MAX_UNIFORM_BLOCK_SIZE, 896},  {GL_MAX_CLIP_DISTANCES, 6},
         {GL_MAX_COLOR_ATTACHMENTS, 1}};
 
-    for (auto [limit, minimum] : requirements) {
+    for (const auto &requirement : requirements) {
+        const GLenum limit = requirement.Limit;
+        const GLint minimum = requirement.Minimum;
         GLint actual = 0;
         m_GL.GetIntegerv(limit, &actual);
         if (actual < minimum)

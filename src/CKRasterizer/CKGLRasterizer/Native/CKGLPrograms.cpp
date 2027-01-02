@@ -7,9 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace {
-
-uint64_t CacheKey(const XString &driver, const CKGLShaderSource &vertex, const CKGLShaderSource &fragment,
+static uint64_t CacheKey(const XString &driver, const CKGLShaderSource &vertex, const CKGLShaderSource &fragment,
                   const CKGLShaderSource &geometry)
 {
     uint64_t hash = 14695981039346656037ull;
@@ -38,7 +36,7 @@ uint64_t CacheKey(const XString &driver, const CKGLShaderSource &vertex, const C
     return hash;
 }
 
-bool LoadBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_t key,
+static bool LoadBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_t key,
                 const XArray<GLint> &formats)
 {
     using namespace CKGLProgramCache;
@@ -62,7 +60,7 @@ bool LoadBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_t
     return gl.GetError() == GL_NO_ERROR && success == GL_TRUE;
 }
 
-void StoreBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_t key)
+static void StoreBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_t key)
 {
     using namespace CKGLProgramCache;
     GLint capacity = 0;
@@ -84,7 +82,7 @@ void StoreBinary(CKGLFunctions &gl, GLuint program, const XString &path, uint64_
         SDL_RemovePath(temp.CStr());
 }
 
-bool Compile(CKGLFunctions &gl, GLuint program, GLenum stage, const CKGLShaderSource &source)
+static bool Compile(CKGLFunctions &gl, GLuint program, GLenum stage, const CKGLShaderSource &source)
 {
     const char *text[] = {source.Prefix, source.Body};
     const GLuint shader = gl.CreateShader(stage);
@@ -104,7 +102,6 @@ bool Compile(CKGLFunctions &gl, GLuint program, GLenum stage, const CKGLShaderSo
     }
     gl.DeleteShader(shader);
     return success != GL_FALSE;
-}
 }
 
 void CKGLRasterizerContext::BindProgram(GLuint program)

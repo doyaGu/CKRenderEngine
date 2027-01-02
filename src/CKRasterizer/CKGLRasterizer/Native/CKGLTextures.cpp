@@ -5,9 +5,7 @@
 
 #include <cstring>
 
-namespace {
-
-GLenum Address(CK_ADDRESS_MODE mode)
+static GLenum Address(CK_ADDRESS_MODE mode)
 {
     switch (mode) {
     case CKRST_ADDRESS_CLAMP:
@@ -21,7 +19,7 @@ GLenum Address(CK_ADDRESS_MODE mode)
     }
 }
 
-int BlockSize(GLenum format)
+static int BlockSize(GLenum format)
 {
     switch (format) {
     case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT:
@@ -34,10 +32,9 @@ int BlockSize(GLenum format)
     }
 }
 
-GLenum FaceTarget(GLenum target, int layer)
+static GLenum FaceTarget(GLenum target, int layer)
 {
     return target == GL_TEXTURE_CUBE_MAP ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + layer : target;
-}
 }
 
 GLuint CKGLRasterizerContext::Sampler(const CKSamplerDesc &desc)

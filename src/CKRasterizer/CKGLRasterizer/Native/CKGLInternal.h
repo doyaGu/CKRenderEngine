@@ -15,8 +15,9 @@ struct CKGLSampler {
 };
 
 struct CKGLShaderSource {
-    const char *Prefix = "";
-    const char *Body = "";
+    const char *Prefix;
+    const char *Body;
+    CKGLShaderSource(const char *prefix = "", const char *body = "") : Prefix(prefix), Body(body) {}
 };
 
 struct CKGLTexture {

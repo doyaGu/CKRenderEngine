@@ -44,7 +44,8 @@ endif ()
 function(ckre_configure_gl_rasterizer TARGET_NAME)
     add_dependencies(${TARGET_NAME} ckgl_shaders)
     target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-    target_compile_features(${TARGET_NAME} PRIVATE cxx_std_20)
+    target_compile_features(${TARGET_NAME} PRIVATE cxx_std_11)
+    set_target_properties(${TARGET_NAME} PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     # VxAtomic.h can include Windows.h before SDL_opengl.h defines NOMINMAX.
     target_compile_definitions(${TARGET_NAME} PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
     target_include_directories(${TARGET_NAME}

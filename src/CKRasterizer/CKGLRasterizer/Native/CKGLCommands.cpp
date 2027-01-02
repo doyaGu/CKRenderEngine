@@ -4,9 +4,7 @@
 
 #include <cstring>
 
-namespace {
-
-GLenum Primitive(unsigned type)
+static GLenum Primitive(unsigned type)
 {
     switch (type) {
     case VX_POINTLIST:
@@ -24,7 +22,7 @@ GLenum Primitive(unsigned type)
     }
 }
 
-GLenum AttributeType(CK_VERTEX_ATTRIB_TYPE type)
+static GLenum AttributeType(CK_VERTEX_ATTRIB_TYPE type)
 {
     switch (type) {
     case CKRST_ATTRIBTYPE_UINT8:
@@ -42,19 +40,19 @@ GLenum AttributeType(CK_VERTEX_ATTRIB_TYPE type)
     }
 }
 
-GLenum Compare(unsigned code)
+static GLenum Compare(unsigned code)
 {
     return code >= VXCMP_NEVER && code <= VXCMP_ALWAYS ? GL_NEVER + code - 1 : GL_ALWAYS;
 }
 
-GLenum StencilOp(unsigned code)
+static GLenum StencilOp(unsigned code)
 {
     constexpr GLenum modes[] = {GL_KEEP, GL_KEEP,   GL_ZERO,      GL_REPLACE,  GL_INCR,
                                 GL_DECR, GL_INVERT, GL_INCR_WRAP, GL_DECR_WRAP};
     return code < SDL_arraysize(modes) ? modes[code] : GL_KEEP;
 }
 
-GLenum Factor(unsigned code)
+static GLenum Factor(unsigned code)
 {
     constexpr GLenum modes[] = {GL_ONE,
                                 GL_ZERO,
@@ -71,19 +69,18 @@ GLenum Factor(unsigned code)
     return code < SDL_arraysize(modes) ? modes[code] : GL_ONE;
 }
 
-GLenum Equation(unsigned code)
+static GLenum Equation(unsigned code)
 {
     constexpr GLenum modes[] = {GL_FUNC_ADD, GL_FUNC_ADD, GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT,
                                 GL_MIN,      GL_MAX};
     return code < SDL_arraysize(modes) ? modes[code] : GL_FUNC_ADD;
-}
 }
 
 void CKGLRasterizerContext::ApplyPipeline(const CKFFPipelineState &pipeline)
 {
     if (m_Bound.ValidPipeline && !std::memcmp(&m_Bound.Pipeline, &pipeline, sizeof(pipeline)))
         return;
-    const auto [lo, mid, hi] = pipeline.State;
+    const uint32_t lo = pipeline.State.Lo, mid = pipeline.State.Mid, hi = pipeline.State.Hi;
     const unsigned cull = (lo >> 10) & 3, fill = (lo >> 12) & 3;
     m_GL.Toggle(GL_CULL_FACE, cull != 0);
     m_GL.CullFace(cull == 1 ? GL_FRONT : GL_BACK);
