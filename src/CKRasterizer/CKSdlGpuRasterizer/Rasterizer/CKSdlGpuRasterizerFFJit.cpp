@@ -21,7 +21,6 @@
 // back to it for every pipeline the worker has not created yet. The manifest of
 // an earlier run queues its programs, then their pipelines, at idle priority.
 
-namespace {
 // Bounds resident keys and outstanding compilations (including finished jobs
 // not yet collected). Draws deferred by either bound keep their fallback.
 const int kFFJitProgramLimit = 256;
@@ -37,7 +36,7 @@ const int kFFJitDrawKeyLimit = 4 * kFFJitProgramLimit;
 const CKJitResourceLayout kFFJitResources = {3, 0, 2};
 
 // The program in the device's shader format.
-bool FFJitEmit(const CKJitFragmentShader &program, SDL_GPUShaderFormat format, XArray<uint32_t> &code)
+static bool FFJitEmit(const CKJitFragmentShader &program, SDL_GPUShaderFormat format, XArray<uint32_t> &code)
 {
 #if CKRE_ENABLE_DIRECTX
     if (format == SDL_GPU_SHADERFORMAT_DXBC)
@@ -46,7 +45,7 @@ bool FFJitEmit(const CKJitFragmentShader &program, SDL_GPUShaderFormat format, X
     return format == SDL_GPU_SHADERFORMAT_SPIRV && CKJitEmitSpirv(program, kFFJitResources, code);
 }
 
-bool FFJitEmit(const CKJitVertexShader &program, SDL_GPUShaderFormat format, XArray<uint32_t> &code)
+static bool FFJitEmit(const CKJitVertexShader &program, SDL_GPUShaderFormat format, XArray<uint32_t> &code)
 {
     const CKJitResourceLayout resources = {1, 0, 0};
 #if CKRE_ENABLE_DIRECTX
@@ -56,7 +55,7 @@ bool FFJitEmit(const CKJitVertexShader &program, SDL_GPUShaderFormat format, XAr
     return format == SDL_GPU_SHADERFORMAT_SPIRV && CKJitEmitSpirv(program, resources, code);
 }
 
-bool ValidStencilOps(CKDWORD ops)
+static bool ValidStencilOps(CKDWORD ops)
 {
     return (ops & 15) <= SDL_GPU_COMPAREOP_ALWAYS &&
            ((ops >> 4) & 15) <= SDL_GPU_STENCILOP_DECREMENT_AND_WRAP &&
@@ -66,7 +65,7 @@ bool ValidStencilOps(CKDWORD ops)
 
 // Whether the device can create the pipeline of a manifest record. SDL
 // indexes tables with these enums, so records are checked as input.
-bool PrewarmablePipeline(SDL_GPUDevice *device, const CKSdlGpuFFJitPipelineRecord &record)
+static bool PrewarmablePipeline(SDL_GPUDevice *device, const CKSdlGpuFFJitPipelineRecord &record)
 {
     const CKDWORD lo = record.StateLo, mid = record.StateMid;
     if (((lo >> 6) & 15) > SDL_GPU_COMPAREOP_ALWAYS || (mid & 7) > SDL_GPU_BLENDOP_MAX ||
@@ -94,7 +93,7 @@ bool PrewarmablePipeline(SDL_GPUDevice *device, const CKSdlGpuFFJitPipelineRecor
 
 // Describes a program's pipeline in a record, false for a key that records
 // cannot describe. Records name vertex layouts by format.
-bool RecordPipeline(const CKSdlGpuPipelineKey &pipeline, const XSHashTable<CKDWORD, CKDWORD> &vertexFormats,
+static bool RecordPipeline(const CKSdlGpuPipelineKey &pipeline, const XSHashTable<CKDWORD, CKDWORD> &vertexFormats,
                     CKBYTE flags, CKSdlGpuFFJitPipelineRecord &record)
 {
     const CKDWORD *key = pipeline.Values;
@@ -113,8 +112,6 @@ bool RecordPipeline(const CKSdlGpuPipelineKey &pipeline, const XSHashTable<CKDWO
     record.StateHi = key[7];
     return true;
 }
-}
-
 // Compiles a fragment program and its optional vertex companions on the worker.
 class CKSdlGpuRasterizerContext::FFJitJob : public CKSdlGpuJob {
 public:
@@ -258,7 +255,7 @@ public:
             }
         }
         stats.CompileNs += ElapsedNs;
-        stats.CompileMaxNs = std::max(stats.CompileMaxNs, ElapsedNs);
+        stats.CompileMaxNs = XMax(stats.CompileMaxNs, ElapsedNs);
         Context.CompleteFFJitProgram(Key, Shader);
     }
 
@@ -548,7 +545,7 @@ bool CKSdlGpuRasterizerContext::SubmitFFJitProgram(FFJitProgram &Entry,
     // draw waiting for one promotes that job as well.
     if (SubmitJob(job, Priority, m_FFShaderJob)) {
         ++m_FFJitStats.CompileQueued;
-        m_FFJitStats.CompilePendingPeak = std::max(
+        m_FFJitStats.CompilePendingPeak = XMax(
             m_FFJitStats.CompilePendingPeak, m_FFJitStats.CompileQueued - m_FFJitStats.CompileCompleted);
         Entry.PixelShader = ShaderObjects.Add(shader);
         for (unsigned clip = 0; clip < 2; ++clip) {
@@ -841,23 +838,36 @@ void CKSdlGpuRasterizerContext::SaveFFJitManifest()
     XSHashTable<CKDWORD, CKDWORD> vertexFormats;
     for (auto it = m_NativeVertexLayouts.Begin(); it != m_NativeVertexLayouts.End(); ++it)
         vertexFormats.Insert(*it, it.GetKey(), FALSE);
-    XArray<const FFJitProgram *> ranked;
+    struct RankedProgram {
+        const FFJitProgram *Program;
+        unsigned Score;
+
+        static int VX_CDECL Compare(const void *left, const void *right)
+        {
+            const RankedProgram &a = *static_cast<const RankedProgram *>(left);
+            const RankedProgram &b = *static_cast<const RankedProgram *>(right);
+            if (a.Score != b.Score)
+                return a.Score > b.Score ? -1 : 1;
+            if (a.Program->Usage.Last != b.Program->Usage.Last)
+                return a.Program->Usage.Last > b.Program->Usage.Last ? -1 : 1;
+            if (a.Program->Rank == b.Program->Rank)
+                return 0;
+            return a.Program->Rank < b.Program->Rank ? -1 : 1;
+        }
+    };
+    XArray<RankedProgram> ranked;
     for (int i = 0; i < m_FFJitPrograms.Size(); ++i) {
-        if (m_FFJitPrograms[i].State != FFJitProgram::REJECTED)
-            ranked.PushBack(&m_FFJitPrograms[i]);
+        const FFJitProgram &entry = m_FFJitPrograms[i];
+        if (entry.State != FFJitProgram::REJECTED) {
+            RankedProgram item = {&entry, entry.Usage.Score(m_FFJitClock)};
+            ranked.PushBack(item);
+        }
     }
-    std::sort(ranked.Begin(), ranked.End(), [this](const FFJitProgram *a, const FFJitProgram *b) {
-        const unsigned x = a->Usage.Score(m_FFJitClock), y = b->Usage.Score(m_FFJitClock);
-        if (x != y)
-            return x > y;
-        if (a->Usage.Last != b->Usage.Last)
-            return a->Usage.Last > b->Usage.Last;
-        return a->Rank < b->Rank;
-    });
+    ranked.Sort(RankedProgram::Compare);
     CKSdlGpuFFJitManifest manifest;
     for (int i = 0; i < ranked.Size() && manifest.Programs.Size() < CKSDL_GPU_FF_JIT_MANIFEST_MAX_PROGRAMS;
          ++i) {
-        const FFJitProgram &entry = *ranked[i];
+        const FFJitProgram &entry = *ranked[i].Program;
         const CKBYTE index = (CKBYTE)manifest.Programs.Size();
         CKSdlGpuFFJitProgramRecord programRecord;
         std::memcpy(programRecord.Lanes, entry.Key.Values, sizeof(programRecord.Lanes));

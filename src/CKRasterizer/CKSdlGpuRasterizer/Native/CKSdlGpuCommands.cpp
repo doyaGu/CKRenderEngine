@@ -1,8 +1,6 @@
 #include "CKRenderProfile.h"
 #include "CKSdlGpuRasterizerContext.h"
 
-namespace {
-
 // The time the render thread spends completing background jobs at a frame
 // boundary. A burst of results is spread over the frames after it.
 const Uint64 kFrameJobBudgetNs = 500000;
@@ -12,17 +10,30 @@ struct CKSdlGpuByteRange {
     size_t Size = 0;
 };
 
-bool CKSdlGpuVertexTokenBefore(const CKSdlGpuTransientVertexInfo &info, CKDWORD token)
+template <class T>
+static const T *CKSdlGpuFindToken(const XArray<T> &tokens, CKDWORD token)
 {
-    return info.Token < token;
+    int lo = 0, hi = tokens.Size();
+    while (lo < hi) {
+        const int mid = lo + (hi - lo) / 2;
+        if (tokens[mid].Token < token)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < tokens.Size() && tokens[lo].Token == token ? &tokens[lo] : NULL;
 }
 
-bool CKSdlGpuIndexTokenBefore(const CKSdlGpuTransientIndexInfo &info, CKDWORD token)
+template <class T>
+static void CKSdlGpuResetTokens(XArray<T> &tokens)
 {
-    return info.Token < token;
+    if (tokens.Allocated() > 4096)
+        tokens.Clear();
+    else
+        tokens.Resize(0);
 }
 
-bool CKSdlGpuValidateVertexGeometry(const CKSdlGpuLayout *layout, const CKSdlGpuBuffer *buffer,
+static bool CKSdlGpuValidateVertexGeometry(const CKSdlGpuLayout *layout, const CKSdlGpuBuffer *buffer,
                                     CKDWORD layoutHandle, const CKTransientVertexData *transient,
                                     CKDWORD start, CKDWORD count,
                                     const XArray<CKSdlGpuTransientVertexInfo> &allocations,
@@ -32,9 +43,8 @@ bool CKSdlGpuValidateVertexGeometry(const CKSdlGpuLayout *layout, const CKSdlGpu
         return uint64_t(start) + count <= buffer->Desc.Size / layout->Stride;
     if (!transient || !transient->Token)
         return false;
-    const auto allocation = std::lower_bound(allocations.Begin(), allocations.End(), transient->Token,
-                                             CKSdlGpuVertexTokenBefore);
-    if (allocation == allocations.End() || allocation->Token != transient->Token)
+    const auto allocation = CKSdlGpuFindToken(allocations, transient->Token);
+    if (!allocation)
         return false;
     const int index = (int)(allocation - allocations.Begin());
     const XArray<CKBYTE> *bytes = storage.Get(index);
@@ -52,7 +62,7 @@ bool CKSdlGpuValidateVertexGeometry(const CKSdlGpuLayout *layout, const CKSdlGpu
 }
 
 // The native sampler state for a slot sampler in the given adjustment mode.
-CKSamplerDesc CKSdlGpuHardwareSampler(const CKSamplerDesc &source, CKDWORD mode)
+static CKSamplerDesc CKSdlGpuHardwareSampler(const CKSamplerDesc &source, CKDWORD mode)
 {
     CKSamplerDesc sampler = source;
     if ((mode & CKSDLGPU_SAMPLER_NATIVE_COMPARE) == 0)
@@ -77,7 +87,7 @@ CKSamplerDesc CKSdlGpuHardwareSampler(const CKSamplerDesc &source, CKDWORD mode)
 // shader from texel-center taps; a filtering sampler would blend each tap
 // again, and seamless cube filtering pulls in the neighboring face when a
 // driver's coordinates are not exact (llvmpipe).
-CKDWORD CKSdlGpuSamplerAdjustment(const CKSdlGpuTexture &texture, const CKSamplerDesc &sampler,
+static CKDWORD CKSdlGpuSamplerAdjustment(const CKSdlGpuTexture &texture, const CKSamplerDesc &sampler,
                                   bool nativeComparison)
 {
     CKDWORD mode = nativeComparison ? CKSDLGPU_SAMPLER_NATIVE_COMPARE : 0u;
@@ -91,7 +101,7 @@ CKDWORD CKSdlGpuSamplerAdjustment(const CKSdlGpuTexture &texture, const CKSample
 }
 
 template <class Index>
-bool CKSdlGpuValidateTransientIndices(const CKBYTE *bytes, CKDWORD start, CKDWORD count,
+static bool CKSdlGpuValidateTransientIndices(const CKBYTE *bytes, CKDWORD start, CKDWORD count,
                                       CKDWORD vertexCount)
 {
     const CKBYTE *first = bytes + size_t(start) * sizeof(Index);
@@ -104,7 +114,7 @@ bool CKSdlGpuValidateTransientIndices(const CKBYTE *bytes, CKDWORD start, CKDWOR
     return true;
 }
 
-uint64_t CKSdlGpuAlignedEnd(uint64_t offset, size_t size, unsigned alignment)
+static uint64_t CKSdlGpuAlignedEnd(uint64_t offset, size_t size, unsigned alignment)
 {
     if (!size)
         return offset;
@@ -114,7 +124,7 @@ uint64_t CKSdlGpuAlignedEnd(uint64_t offset, size_t size, unsigned alignment)
     return offset + size;
 }
 
-void CKSdlGpuAppendBytes(XArray<CKBYTE> &destination, const CKSdlGpuByteRange &source, unsigned alignment,
+static void CKSdlGpuAppendBytes(XArray<CKBYTE> &destination, const CKSdlGpuByteRange &source, unsigned alignment,
                          unsigned &offset)
 {
     if (!source.Size)
@@ -135,7 +145,7 @@ struct CKSdlGpuVertexBindingState {
     bool Valid = false;
 };
 
-void CKSdlGpuBindVertexBuffer(SDL_GPURenderPass *pass, CKSdlGpuVertexBindingState *states, Uint32 slot,
+static void CKSdlGpuBindVertexBuffer(SDL_GPURenderPass *pass, CKSdlGpuVertexBindingState *states, Uint32 slot,
                               const SDL_GPUBufferBinding &binding)
 {
     CKSdlGpuVertexBindingState &bound = states[slot];
@@ -147,7 +157,7 @@ void CKSdlGpuBindVertexBuffer(SDL_GPURenderPass *pass, CKSdlGpuVertexBindingStat
     bound.Valid = true;
 }
 
-bool CKSdlGpuNativePackedColor(SDL_GPUTextureFormat nativeFormat, CKDWORD logicalFormat)
+static bool CKSdlGpuNativePackedColor(SDL_GPUTextureFormat nativeFormat, CKDWORD logicalFormat)
 {
     return (logicalFormat == CKFF_COLOR_TARGET_RGB565 &&
             nativeFormat == SDL_GPU_TEXTUREFORMAT_B5G6R5_UNORM) ||
@@ -155,7 +165,7 @@ bool CKSdlGpuNativePackedColor(SDL_GPUTextureFormat nativeFormat, CKDWORD logica
             nativeFormat == SDL_GPU_TEXTUREFORMAT_B5G5R5A1_UNORM);
 }
 
-bool CKSdlGpuNeedsOutputResolve(const std::shared_ptr<CKSdlGpuTarget> &target, CKDWORD logicalFormat,
+static bool CKSdlGpuNeedsOutputResolve(const std::shared_ptr<CKSdlGpuTarget> &target, CKDWORD logicalFormat,
                                 bool dither)
 {
     if (!target || logicalFormat == CKFF_COLOR_TARGET_RGBA8)
@@ -167,7 +177,7 @@ bool CKSdlGpuNeedsOutputResolve(const std::shared_ptr<CKSdlGpuTarget> &target, C
     return dither || !nativePacked || target->Color->Samples > 1;
 }
 
-CKDWORD CKSdlGpuQuantizeClearColor(CKDWORD color, CKDWORD format)
+static CKDWORD CKSdlGpuQuantizeClearColor(CKDWORD color, CKDWORD format)
 {
     if (format == CKFF_COLOR_TARGET_RGBA8)
         return color;
@@ -186,7 +196,7 @@ CKDWORD CKSdlGpuQuantizeClearColor(CKDWORD color, CKDWORD format)
            (quantize((color >> 8) & 255u, greenLevels) << 8) | quantize(color & 255u, rbLevels);
 }
 
-const CKFFUniformBinding *CKSdlGpuFindUniform(const CKSdlGpuProgram &program, CK_SHADER_STAGE stage,
+static const CKFFUniformBinding *CKSdlGpuFindUniform(const CKSdlGpuProgram &program, CK_SHADER_STAGE stage,
                                               CKFFConstantBlock block)
 {
     for (int i = 0; i < program.Interface.Uniforms.Size(); ++i) {
@@ -197,7 +207,7 @@ const CKFFUniformBinding *CKSdlGpuFindUniform(const CKSdlGpuProgram &program, CK
     return nullptr;
 }
 
-bool CKSdlGpuPatchDepthPad(const CKSdlGpuProgram &program, CKFFProgramLayout &layout, CKDWORD stage,
+static bool CKSdlGpuPatchDepthPad(const CKSdlGpuProgram &program, CKFFProgramLayout &layout, CKDWORD stage,
                            const float transform[4])
 {
     if (stage >= CKFF_MAX_TEXTURE_STAGES)
@@ -246,8 +256,6 @@ bool CKSdlGpuPatchDepthPad(const CKSdlGpuProgram &program, CKFFProgramLayout &la
     return layout.MarkDataChanged(matrixOffset, sizeof(composed)) &&
            layout.MarkDataChanged(stageOffset + 4u, sizeof(packedFlags));
 }
-
-} // namespace
 
 CKERROR CKSdlGpuRasterizerContext::BeginPass(const CKRenderPassDesc *desc)
 {
@@ -462,7 +470,8 @@ CKERROR CKSdlGpuRasterizerContext::RecordDraw(const CKDrawCommand *desc, const C
         if (!draw.Layout || draw.VB || prepared->VertexStride != draw.Layout->Stride ||
             size > 64u * 1024u * 1024u || desc->StartVertex || desc->VertexCount != prepared->VertexCount)
             return CKERR_INVALIDPARAMETER;
-        vertices = {prepared->Vertices, size_t(size)};
+        vertices.Data = prepared->Vertices;
+        vertices.Size = size_t(size);
     } else if (!procedural &&
                !CKSdlGpuValidateVertexGeometry(draw.Layout, draw.VB, desc->Layout, desc->TransientVertices,
                                                desc->StartVertex, desc->VertexCount, TransientVertexInfo,
@@ -488,9 +497,8 @@ CKERROR CKSdlGpuRasterizerContext::RecordDraw(const CKDrawCommand *desc, const C
             draw.Index32 = prepared->Index32 != FALSE;
         } else if (desc->TransientIndices && desc->TransientIndices->Token) {
             const auto &transient = *desc->TransientIndices;
-            const auto allocation = std::lower_bound(TransientIndexInfo.Begin(), TransientIndexInfo.End(),
-                                                     transient.Token, CKSdlGpuIndexTokenBefore);
-            if (allocation == TransientIndexInfo.End() || allocation->Token != transient.Token)
+            const auto allocation = CKSdlGpuFindToken(TransientIndexInfo, transient.Token);
+            if (!allocation)
                 return CKERR_INVALIDPARAMETER;
             const int index = (int)(allocation - TransientIndexInfo.Begin());
             const XArray<CKBYTE> *storage = TransientIndices.Get(index);
@@ -668,8 +676,8 @@ CKERROR CKSdlGpuRasterizerContext::RecordDraw(const CKDrawCommand *desc, const C
         std::memcpy(border, cube ? bounds : rgba, sizeof(rgba));
         std::memcpy(uniforms.Data.Begin() + metadata + decl.SamplerStateOffset, samplerInfo,
                     sizeof(samplerInfo));
-        const CKDWORD first = (std::min)(decl.BorderColorOffset, decl.SamplerStateOffset);
-        const CKDWORD last = (std::max)(decl.BorderColorOffset, decl.SamplerStateOffset) + sizeof(rgba);
+        const CKDWORD first = XMin(decl.BorderColorOffset, decl.SamplerStateOffset);
+        const CKDWORD last = XMax(decl.BorderColorOffset, decl.SamplerStateOffset) + sizeof(rgba);
         if (!uniforms.MarkDataChanged(metadata + first, last - first))
             return CKERR_INVALIDPARAMETER;
     }
@@ -679,7 +687,7 @@ CKERROR CKSdlGpuRasterizerContext::RecordDraw(const CKDrawCommand *desc, const C
         // Depth-border padding changes texture coordinates for this draw only.
         // Keep the program layout immutable so ordinary draws can continue to
         // reuse its revision-tracked uniform snapshots.
-        drawUniforms = std::make_unique<CKFFProgramLayout>(uniforms);
+        drawUniforms.reset(new CKFFProgramLayout(uniforms));
         for (CKDWORD stage = 0; stage < CKFF_MAX_TEXTURE_STAGES; ++stage) {
             if (depthPadStages[stage] &&
                 !CKSdlGpuPatchDepthPad(*draw.Program, *drawUniforms, stage, depthPadTransforms[stage]))
@@ -911,9 +919,9 @@ CKERROR CKSdlGpuRasterizerContext::Flush(bool presentWindow)
     if (Error != CK_OK)
         return Error;
     const unsigned width =
-        Target ? std::max(1u, Target->Color->Info.width >> Target->Desc.ColorMip) : SwapWidth;
+        Target ? XMax(1u, Target->Color->Info.width >> Target->Desc.ColorMip) : SwapWidth;
     const unsigned height =
-        Target ? std::max(1u, Target->Color->Info.height >> Target->Desc.ColorMip) : SwapHeight;
+        Target ? XMax(1u, Target->Color->Info.height >> Target->Desc.ColorMip) : SwapHeight;
     const bool fullRect = Pass.Rect.left == 0 && Pass.Rect.top == 0 && unsigned(Pass.Rect.right) == width &&
                           unsigned(Pass.Rect.bottom) == height;
     const bool hasDepth = Target && Target->Depth;
@@ -1032,9 +1040,9 @@ CKERROR CKSdlGpuRasterizerContext::Flush(bool presentWindow)
                                 1};
     if (!Target)
         viewport = {0, 0, float(width), float(height), 0, 1};
-    SDL_Rect passRect = {std::max(0, Pass.Rect.left), std::max(0, Pass.Rect.top),
-                         std::max(0, std::min(int(width), Pass.Rect.right) - std::max(0, Pass.Rect.left)),
-                         std::max(0, std::min(int(height), Pass.Rect.bottom) - std::max(0, Pass.Rect.top))};
+    SDL_Rect passRect = {XMax(0, Pass.Rect.left), XMax(0, Pass.Rect.top),
+                         XMax(0, XMin(int(width), Pass.Rect.right) - XMax(0, Pass.Rect.left)),
+                         XMax(0, XMin(int(height), Pass.Rect.bottom) - XMax(0, Pass.Rect.top))};
     if (!Target)
         passRect = {0, 0, int(width), int(height)};
     SDL_SetGPUViewport(pass, &viewport);
@@ -1086,12 +1094,12 @@ CKERROR CKSdlGpuRasterizerContext::Flush(bool presentWindow)
         }
         SDL_Rect scissor = passRect;
         if (draw.State.ScissorEnabled) {
-            scissor.x = std::max(passRect.x, draw.State.Scissor.left);
-            scissor.y = std::max(passRect.y, draw.State.Scissor.top);
+            scissor.x = XMax(passRect.x, draw.State.Scissor.left);
+            scissor.y = XMax(passRect.y, draw.State.Scissor.top);
             scissor.w =
-                std::max(0, std::min(passRect.x + passRect.w, draw.State.Scissor.right) - scissor.x);
+                XMax(0, XMin(passRect.x + passRect.w, draw.State.Scissor.right) - scissor.x);
             scissor.h =
-                std::max(0, std::min(passRect.y + passRect.h, draw.State.Scissor.bottom) - scissor.y);
+                XMax(0, XMin(passRect.y + passRect.h, draw.State.Scissor.bottom) - scissor.y);
         }
         if (!scissorBound || scissor.x != boundScissor.x || scissor.y != boundScissor.y ||
             scissor.w != boundScissor.w || scissor.h != boundScissor.h) {
@@ -1311,7 +1319,8 @@ CKERROR CKSdlGpuRasterizerContext::PresentTexture(CKDWORD handle, CKDWORD width,
     CKERROR error = Flush();
     if (error != CK_OK)
         return error;
-    if (const CKERROR result = SetPresentMode(sync); result != CK_OK)
+    const CKERROR result = SetPresentMode(sync);
+    if (result != CK_OK)
         return result;
     if (!EnsureCommands())
         return Error;
@@ -1367,10 +1376,10 @@ CKERROR CKSdlGpuRasterizerContext::Blit(CKDWORD dstHandle, CKDWORD dstMip, CKDWO
         srcMip >= src->Info.num_levels || dstMip >= dst->Info.num_levels ||
         srcLayer >= CKSdlGpuTextureLayers(*src, srcMip) || dstLayer >= CKSdlGpuTextureLayers(*dst, dstMip))
         return CKERR_INVALIDPARAMETER;
-    const unsigned sw = std::max(1u, src->Info.width >> srcMip),
-                   sh = std::max(1u, src->Info.height >> srcMip);
-    const unsigned dw = std::max(1u, dst->Info.width >> dstMip),
-                   dh = std::max(1u, dst->Info.height >> dstMip);
+    const unsigned sw = XMax(1u, src->Info.width >> srcMip),
+                   sh = XMax(1u, src->Info.height >> srcMip);
+    const unsigned dw = XMax(1u, dst->Info.width >> dstMip),
+                   dh = XMax(1u, dst->Info.height >> dstMip);
     const unsigned sx = rect ? rect->left : 0, sy = rect ? rect->top : 0;
     const unsigned w = rect ? rect->right - rect->left : sw, h = rect ? rect->bottom - rect->top : sh;
     if (sx >= sw || sy >= sh || dx >= dw || dy >= dh || !w || !h || w > sw - sx || h > sh - sy ||
@@ -1439,8 +1448,8 @@ CKERROR CKSdlGpuRasterizerContext::ReadTexture(CKDWORD handle, CKDWORD mip, CKRe
     const auto format = texture->Info.format;
     if (format != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM && format != SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
         return CKERR_NOTIMPLEMENTED;
-    desc->Width = std::max(1u, texture->Info.width >> mip);
-    desc->Height = std::max(1u, texture->Info.height >> mip);
+    desc->Width = XMax(1u, texture->Info.width >> mip);
+    desc->Height = XMax(1u, texture->Info.height >> mip);
     desc->RowPitch = desc->Width * 4;
     desc->RequiredSize = desc->RowPitch * desc->Height;
     desc->Format = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ? _32_ARGB8888 : _32_ABGR8888;
@@ -1490,7 +1499,8 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
         return CKERR_INVALIDOPERATION;
     if (!presentWindow && !Target && (Draws.Size() != 0 || (PassOpen && Pass.ClearFlags)))
         return CKERR_INVALIDOPERATION;
-    if (const CKERROR result = SetPresentMode(sync); result != CK_OK)
+    const CKERROR result = SetPresentMode(sync);
+    if (result != CK_OK)
         return result;
     const CKERROR error = Flush(presentWindow != FALSE);
     if (error != CK_OK)
@@ -1522,14 +1532,8 @@ CKERROR CKSdlGpuRasterizerContext::Submit(CKPresentSync sync, CKBOOL presentWind
     Target.reset();
     Pass = CKRenderPassDesc();
     // Keep token storage across ordinary frames, but release exceptional peaks.
-    auto resetTokens = [](auto &tokens) {
-        if (tokens.Allocated() > 4096)
-            tokens.Clear();
-        else
-            tokens.Resize(0);
-    };
-    resetTokens(TransientVertexInfo);
-    resetTokens(TransientIndexInfo);
+    CKSdlGpuResetTokens(TransientVertexInfo);
+    CKSdlGpuResetTokens(TransientIndexInfo);
     // Keep common CPU allocations warm, with a shared 16 MiB retention budget.
     // GPU uploads already own their snapshots; trimming cannot affect a fence.
     uint64_t retained = 0;

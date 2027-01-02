@@ -14,7 +14,6 @@
 #include <cstddef>
 #include <cstring>
 
-namespace {
 const CKDWORD kMagic = 0x4A464B43u; // "CKFJ"
 // Revision of the file layout and of the record fields.
 const CKDWORD kVersion = 9;
@@ -38,7 +37,7 @@ const CKDWORD kSwitchMask = CKFF_NATIVE_FRAGMENT_AFFINE | CKFF_NATIVE_FRAGMENT_L
                                      CKFF_NATIVE_FRAGMENT_LOD_BIAS);
 
 // Followed by the programs, then the pipelines.
-struct Header {
+struct CKSdlGpuManifestHeader {
     CKDWORD Magic;
     CKDWORD Version;
     CKDWORD Identity[2];
@@ -48,7 +47,7 @@ struct Header {
     CKDWORD Checksum;
 };
 
-uint64_t HashBytes64(uint64_t hash, const void *data, size_t size)
+static uint64_t HashBytes64(uint64_t hash, const void *data, size_t size)
 {
     const CKBYTE *bytes = static_cast<const CKBYTE *>(data);
     for (size_t i = 0; i < size; ++i)
@@ -56,13 +55,13 @@ uint64_t HashBytes64(uint64_t hash, const void *data, size_t size)
     return hash;
 }
 
-CKDWORD Checksum(const Header &header, const void *records, size_t size)
+static CKDWORD Checksum(const CKSdlGpuManifestHeader &header, const void *records, size_t size)
 {
-    const CKDWORD hash = CKFFHashBytes(&header, (CKDWORD)offsetof(Header, Checksum), 2166136261u);
+    const CKDWORD hash = CKFFHashBytes(&header, (CKDWORD)offsetof(CKSdlGpuManifestHeader, Checksum), 2166136261u);
     return CKFFHashBytes(records, (CKDWORD)size, hash);
 }
 
-bool ValidProgram(const CKSdlGpuFFJitProgramRecord &record)
+static bool ValidProgram(const CKSdlGpuFFJitProgramRecord &record)
 {
     for (CKDWORD lane : record.Lanes) {
         if (lane > CKFFFragmentProgram::LaneMask)
@@ -79,13 +78,13 @@ bool ValidProgram(const CKSdlGpuFFJitProgramRecord &record)
     return (record.Switches[0] & ~kSwitchMask) == 0 && record.SamplerLayout < CKFF_SAMPLER_LAYOUT_COUNT;
 }
 
-bool Precompiled(const CKSdlGpuFFJitPipelineRecord &record)
+static bool Precompiled(const CKSdlGpuFFJitPipelineRecord &record)
 {
     return (record.Flags & CKSDL_GPU_FF_JIT_PIPELINE_PRECOMPILED) != 0;
 }
 
 // The draw state is checked against the device when it is used.
-bool ValidPipeline(const CKSdlGpuFFJitPipelineRecord &record, CKDWORD programs)
+static bool ValidPipeline(const CKSdlGpuFFJitPipelineRecord &record, CKDWORD programs)
 {
     const CKDWORD limit = Precompiled(record) ? (CKDWORD)CKSDL_GPU_FF_FRAGMENT_ARTIFACT_COUNT : programs;
     return record.Program < limit && record.Variant < CKFF_PROGRAM_VARIANT_COUNT &&
@@ -101,13 +100,13 @@ bool ValidPipeline(const CKSdlGpuFFJitPipelineRecord &record, CKDWORD programs)
 
 // The encoder keeps the pipelines of the programs it keeps, and those of
 // precompiled programs.
-bool Encoded(const CKSdlGpuFFJitPipelineRecord &record, int programs)
+static bool Encoded(const CKSdlGpuFFJitPipelineRecord &record, int programs)
 {
     return Precompiled(record) || record.Program < programs;
 }
 
 // The directory of the module holding this code, with its separator.
-XString ModuleDirectory()
+static XString ModuleDirectory()
 {
     XString path;
 #ifdef _WIN32
@@ -138,7 +137,6 @@ XString ModuleDirectory()
         separator = backslash;
     return separator ? XString(file, (int)(separator - file + 1)) : XString();
 }
-}
 
 uint64_t CKSdlGpuFFJitManifestIdentity(const char *Driver, const char *Device, SDL_GPUShaderFormat Format)
 {
@@ -166,8 +164,8 @@ void CKSdlGpuEncodeFFJitManifest(uint64_t Identity, const CKSdlGpuFFJitManifest 
          ++i)
         pipelines += Encoded(Manifest.Pipelines[i], programs) ? 1 : 0;
     const size_t size = (size_t)programs * kProgramSize + (size_t)pipelines * kPipelineSize;
-    Data.Resize((int)(sizeof(Header) + size));
-    CKBYTE *records = Data.Begin() + sizeof(Header);
+    Data.Resize((int)(sizeof(CKSdlGpuManifestHeader) + size));
+    CKBYTE *records = Data.Begin() + sizeof(CKSdlGpuManifestHeader);
     if (programs)
         std::memcpy(records, Manifest.Programs.Begin(), (size_t)programs * kProgramSize);
     CKBYTE *pipeline = records + (size_t)programs * kProgramSize;
@@ -178,7 +176,7 @@ void CKSdlGpuEncodeFFJitManifest(uint64_t Identity, const CKSdlGpuFFJitManifest 
         pipeline += kPipelineSize;
         ++written;
     }
-    Header header = {kMagic,
+    CKSdlGpuManifestHeader header = {kMagic,
                      kVersion,
                      {(CKDWORD)Identity, (CKDWORD)(Identity >> 32)},
                      (CKDWORD)programs,
@@ -192,7 +190,7 @@ bool CKSdlGpuDecodeFFJitManifest(uint64_t Identity, const void *Data, size_t Siz
                                  CKSdlGpuFFJitManifest &Manifest)
 {
     Manifest.Clear();
-    Header header;
+    CKSdlGpuManifestHeader header;
     if (!Data || Size < sizeof(header))
         return false;
     std::memcpy(&header, Data, sizeof(header));
@@ -250,7 +248,7 @@ bool CKSdlGpuLoadFFJitManifest(const char *Path, uint64_t Identity, CKSdlGpuFFJi
     Manifest.Clear();
     SDL_PathInfo info;
     if (!Path || !Path[0] || !SDL_GetPathInfo(Path, &info) || info.type != SDL_PATHTYPE_FILE ||
-        info.size > sizeof(Header) + CKSDL_GPU_FF_JIT_MANIFEST_MAX_PROGRAMS * kProgramSize +
+        info.size > sizeof(CKSdlGpuManifestHeader) + CKSDL_GPU_FF_JIT_MANIFEST_MAX_PROGRAMS * kProgramSize +
                         CKSDL_GPU_FF_JIT_MANIFEST_MAX_PIPELINES * kPipelineSize)
         return false;
     size_t size = 0;

@@ -23,8 +23,6 @@
 
 using namespace CKSdlGpuPack;
 
-namespace {
-
 enum { CODEC_RAW, CODEC_SPIRV, CODEC_DXIL };
 
 // Only DirectX builds embed and decode DXIL packs.
@@ -38,20 +36,20 @@ const CKDWORD PACK_VERSION = 2;
 const CKDWORD PACK_HEADER_SIZE = 16;
 const CKDWORD MAX_DECODED_SIZE = 1u << 26;
 
-CKDWORD Load32(const CKBYTE *p)
+static CKDWORD Load32(const CKBYTE *p)
 {
     CKDWORD value;
     memcpy(&value, p, sizeof(value));
     return SDL_Swap32LE(value);
 }
 
-CKDWORD Rotl(CKDWORD value, int bits)
+static CKDWORD Rotl(CKDWORD value, int bits)
 {
     return value << bits | value >> (32 - bits);
 }
 
 // XXH32 with seed 0, after the xxHash specification.
-CKDWORD Xxh32(const CKBYTE *data, CKDWORD size)
+static CKDWORD Xxh32(const CKBYTE *data, CKDWORD size)
 {
     const CKDWORD P1 = 0x9E3779B1u, P2 = 0x85EBCA77u, P3 = 0xC2B2AE3Du, P4 = 0x27D4EB2Fu, P5 = 0x165667B1u;
     const CKBYTE *at = data, *end = data + size;
@@ -187,7 +185,7 @@ struct LzmaModel {
     }
 };
 
-CKDWORD LzmaDecodeLength(LzmaRange &rc, LzmaLength &length, CKDWORD posState)
+static CKDWORD LzmaDecodeLength(LzmaRange &rc, LzmaLength &length, CKDWORD posState)
 {
     if (!rc.Bit(length.Choice))
         return rc.Tree(length.Low[posState], 3);
@@ -196,7 +194,7 @@ CKDWORD LzmaDecodeLength(LzmaRange &rc, LzmaLength &length, CKDWORD posState)
     return 16 + rc.Tree(length.High, 8);
 }
 
-CKDWORD LzmaDecodeDistance(LzmaRange &rc, LzmaModel &model, CKDWORD length)
+static CKDWORD LzmaDecodeDistance(LzmaRange &rc, LzmaModel &model, CKDWORD length)
 {
     const CKDWORD slot = rc.Tree(model.PosSlot[length < 3 ? length : 3], 6);
     if (slot < 4)
@@ -208,7 +206,7 @@ CKDWORD LzmaDecodeDistance(LzmaRange &rc, LzmaModel &model, CKDWORD length)
     return distance + (rc.Direct(direct - 4) << 4) + rc.ReverseTree(model.Align, 4);
 }
 
-CKBOOL LzmaDecode(const CKBYTE *in, size_t inSize, CKDWORD properties, CKDWORD dictionary, CKBYTE *out,
+static CKBOOL LzmaDecode(const CKBYTE *in, size_t inSize, CKDWORD properties, CKDWORD dictionary, CKBYTE *out,
                   CKDWORD size)
 {
     const CKDWORD lc = properties % 9, lp = properties / 9 % 5, pb = properties / 45;
@@ -506,7 +504,7 @@ private:
 // --------------------------------------------------------------------------
 // Packs
 
-CKBOOL DecodePack(const CKBYTE *pack, size_t size, CKSdlGpuShaderArtifacts &out)
+static CKBOOL DecodePack(const CKBYTE *pack, size_t size, CKSdlGpuShaderArtifacts &out)
 {
     if (!pack || size < PACK_HEADER_SIZE || memcmp(pack, "CKSP", 4) != 0)
         return FALSE;
@@ -604,7 +602,7 @@ struct EmbeddedPack {
     CKSdlGpuShaderArtifacts Artifacts;
 };
 
-EmbeddedPack s_Packs[] = {
+static EmbeddedPack s_Packs[] = {
     {SDL_GPU_SHADERFORMAT_SPIRV, s_sdl_spirv_pack, sizeof(s_sdl_spirv_pack)},
 #if CKRE_ENABLE_DIRECTX
     {SDL_GPU_SHADERFORMAT_DXIL, s_sdl_dxil_pack, sizeof(s_sdl_dxil_pack)},
@@ -615,7 +613,7 @@ EmbeddedPack s_Packs[] = {
 #endif
 };
 
-const EmbeddedPack *LoadPack(SDL_GPUShaderFormat format)
+static const EmbeddedPack *LoadPack(SDL_GPUShaderFormat format)
 {
     for (EmbeddedPack &pack : s_Packs) {
         if (pack.Format != format)
@@ -630,15 +628,13 @@ const EmbeddedPack *LoadPack(SDL_GPUShaderFormat format)
     return NULL;
 }
 
-int SDLCALL DecodePacks(void *formats)
+static int SDLCALL DecodePacks(void *formats)
 {
     for (EmbeddedPack &pack : s_Packs)
         if ((SDL_GPUShaderFormat)(uintptr_t)formats & pack.Format)
             LoadPack(pack.Format);
     return 0;
 }
-
-} // namespace
 
 CKBOOL CKSdlGpuDecodeShaderPack(const CKBYTE *Pack, size_t Size, CKSdlGpuShaderArtifacts &Out)
 {
@@ -650,8 +646,6 @@ CKBOOL CKSdlGpuDecodeShaderPack(const CKBYTE *Pack, size_t Size, CKSdlGpuShaderA
     Out.Offsets.Clear();
     return FALSE;
 }
-
-namespace {
 
 struct ShaderPayload {
     SDL_GPUShaderFormat Native;
@@ -666,8 +660,6 @@ const ShaderPayload s_Payloads[] = {
     {SDL_GPU_SHADERFORMAT_DXBC, CKRST_SHADER_FORMAT_DXBC, CKRST_SHADER_PROFILE_DX12, "main"},
     {SDL_GPU_SHADERFORMAT_MSL, CKRST_SHADER_FORMAT_MSL, CKRST_SHADER_PROFILE_MSL, "main0"},
 };
-
-} // namespace
 
 CKBOOL CKSdlGpuShaderPayload(SDL_GPUShaderFormat Format, CKShaderDesc &Out)
 {

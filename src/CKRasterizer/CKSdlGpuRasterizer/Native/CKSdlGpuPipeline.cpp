@@ -89,7 +89,6 @@ static SDL_GPUStencilOpState StencilState(unsigned function, unsigned fail, unsi
     return state;
 }
 
-namespace {
 // Count queued, running and finished-but-uncollected PSOs. Idle prewarming
 // leaves half the budget available for the current run's draws.
 const uint64_t kPipelineJobLimit = 128;
@@ -156,7 +155,7 @@ public:
         if (!Result)
             ++Stats.PipelineBuildFailed;
         Stats.PipelineNs += ElapsedNs;
-        Stats.PipelineMaxNs = std::max(Stats.PipelineMaxNs, ElapsedNs);
+        Stats.PipelineMaxNs = XMax(Stats.PipelineMaxNs, ElapsedNs);
         const std::shared_ptr<CKSdlGpuProgram> program = Program.lock();
         if (!program)
             return;
@@ -188,8 +187,6 @@ private:
     CKSdlGpuFFJitStats &Stats;
     uint64_t ElapsedNs = 0;
 };
-}
-
 static CKSdlGpuPipelineKey PipelineKey(const CKSdlGpuDraw &draw, SDL_GPUTextureFormat color,
                                        SDL_GPUTextureFormat depth, SDL_GPUSampleCount samples)
 {
@@ -282,7 +279,7 @@ static void DescribePipeline(const CKSdlGpuProgram &program, const CKSdlGpuDraw 
         depth != SDL_GPU_TEXTUREFORMAT_INVALID && (state.Lo & CKRST_STATE_DEPTH_TEST) != 0;
     ds.enable_depth_write =
         depth != SDL_GPU_TEXTUREFORMAT_INVALID && (state.Lo & CKRST_STATE_DEPTH_WRITE) != 0;
-    ds.compare_op = SDL_GPUCompareOp(std::max(1u, (state.Lo >> 6) & 15));
+    ds.compare_op = SDL_GPUCompareOp(XMax(1u, (state.Lo >> 6) & 15));
     ds.enable_stencil_test =
         depth != SDL_GPU_TEXTUREFORMAT_INVALID && (state.Mid & CKRST_STENCIL_ENABLE) != 0;
     ds.compare_mask = Uint8(draw.State.StencilReadMask);
@@ -379,7 +376,7 @@ SDL_GPUGraphicsPipeline *CKSdlGpuRasterizerContext::Pipeline(const CKSdlGpuDraw 
         const uint64_t elapsed = SDL_GetTicksNS() - start;
         ++m_FFJitStats.SynchronousRequests;
         m_FFJitStats.SynchronousNs += elapsed;
-        m_FFJitStats.SynchronousMaxNs = std::max(m_FFJitStats.SynchronousMaxNs, elapsed);
+        m_FFJitStats.SynchronousMaxNs = XMax(m_FFJitStats.SynchronousMaxNs, elapsed);
         if (!found)
             return nullptr;
     }
@@ -435,7 +432,7 @@ CKSdlGpuPipelineEntry *CKSdlGpuRasterizerContext::ReservePipeline(CKSdlGpuProgra
         owner->Pipelines.Remove(PipelineSlots[slot].Key);
         ++m_FFJitStats.PipelineEvictions;
     }
-    PipelineSlots[slot].Program = program.weak_from_this();
+    PipelineSlots[slot].Program = program.shared_from_this();
     PipelineSlots[slot].Key = key;
     // Grow by the live count, not tombstone occupancy after repeated eviction.
     program.Pipelines.InsertUnique(key, CKSdlGpuPipelineEntry());
@@ -542,7 +539,7 @@ bool CKSdlGpuRasterizerContext::QueuePipeline(const CKSdlGpuDraw &draw, SDL_GPUT
         return false;
     }
     entry->LastUse = priority == CKSDLGPU_JOB_IDLE ? 0 : PipelineClock;
-    auto *job = new CKSdlGpuPipelineJob(Device, program.weak_from_this(), key, m_FFJitStats);
+    auto *job = new CKSdlGpuPipelineJob(Device, program.shared_from_this(), key, m_FFJitStats);
     entry->Job = job;
     DescribePipeline(program, draw, color, depth, samples, job->Desc);
     // The worker owns the job; an idle one is kept only to promote it. The
@@ -551,7 +548,7 @@ bool CKSdlGpuRasterizerContext::QueuePipeline(const CKSdlGpuDraw &draw, SDL_GPUT
     const CKSdlGpuJob *after = program.Fragment->Job ? program.Fragment->Job : program.Vertex->Job;
     if (SubmitJob(job, priority, after)) {
         ++m_FFJitStats.PipelineQueued;
-        m_FFJitStats.PipelinePendingPeak = std::max(m_FFJitStats.PipelinePendingPeak, pending + 1);
+        m_FFJitStats.PipelinePendingPeak = XMax(m_FFJitStats.PipelinePendingPeak, pending + 1);
         if (priority == CKSDLGPU_JOB_IDLE)
             program.IdlePipelines.Insert(key, job, TRUE);
     } else {

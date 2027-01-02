@@ -8,8 +8,6 @@
 
 namespace CKSdlGpuPack {
 
-namespace {
-
 enum {
     DXIL_CONTAINER,
     DXIL_SPLIT,
@@ -39,17 +37,17 @@ const CKQWORD NO_VALUE_CODES = 1ull << 1 | 1ull << 10 | 1ull << 11 | 1ull << 12 
 const CKQWORD TERMINATOR_CODES =
     1ull << 10 | 1ull << 11 | 1ull << 12 | 1ull << 13 | 1ull << 15 | 1ull << 31 | 1ull << 39;
 
-CKBOOL InCodes(CKQWORD codes, CKQWORD code)
+static CKBOOL InCodes(CKQWORD codes, CKQWORD code)
 {
     return code < 64 && (codes >> code & 1);
 }
 
-CKDWORD Context(CKDWORD kind, CKQWORD block, CKQWORD code = 0)
+static CKDWORD Context(CKDWORD kind, CKQWORD block, CKQWORD code = 0)
 {
     return kind << 11 | (CKDWORD)(block < 31 ? block : 31) << 6 | (CKDWORD)(code < 63 ? code : 63);
 }
 
-int Char6Index(CKQWORD c)
+static int Char6Index(CKQWORD c)
 {
     if (c >= 'a' && c <= 'z')
         return (int)(c - 'a');
@@ -59,8 +57,6 @@ int Char6Index(CKQWORD c)
         return (int)(c - '0') + 52;
     return c == '.' ? 62 : (c == '_' ? 63 : -1);
 }
-
-} // namespace
 
 // Rebuilds the LLVM bitstream of a DXIL container from its events, numbering
 // values like the bitcode writer to predict the operands of instructions.

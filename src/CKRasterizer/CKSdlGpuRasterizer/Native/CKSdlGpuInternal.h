@@ -19,7 +19,6 @@
 #ifdef max
 #undef max
 #endif
-#include <algorithm>
 #include <cstring>
 #include <memory>
 
@@ -77,7 +76,7 @@ template <class T>
 class CKSdlGpuTable {
     struct Slot {
         std::shared_ptr<T> Value;
-        uint16_t Generation = 1;
+        uint16_t Generation;
     };
 
     XClassArray<Slot> Slots;
@@ -162,10 +161,10 @@ typedef XSHashTable<std::weak_ptr<CKSdlGpuTexture>, uint64_t, CKSdlGpuQwordHash>
 
 struct CKSdlGpuBuffer {
     struct IndexRange {
-        unsigned Start = 0, Count = 0, MaxIndex = 0;
-        uint64_t LastUse = 0;
-        bool Index32 = false;
-        bool Valid = false;
+        unsigned Start, Count, MaxIndex;
+        uint64_t LastUse;
+        bool Index32;
+        bool Valid;
     };
 
     std::shared_ptr<SDL_GPUBuffer> Buffer;
@@ -654,12 +653,12 @@ constexpr bool CKSdlGpuValidPresentSync(CKPresentSync sync)
 }
 
 struct CKSdlGpuTransientVertexInfo {
-    CKDWORD Token = 0, Layout = 0, Stride = 0;
+    CKDWORD Token, Layout, Stride;
 };
 
 struct CKSdlGpuTransientIndexInfo {
-    CKDWORD Token = 0;
-    CKBOOL Index32 = FALSE;
+    CKDWORD Token;
+    CKBOOL Index32;
 };
 
 // Returned transient pointers must remain valid while callers allocate more

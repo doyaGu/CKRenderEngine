@@ -110,7 +110,7 @@ public:
 
 private:
     struct Binding {
-        unsigned Offset = 0, Size = 0;
+        unsigned Offset, Size;
     };
 
     Binding Buffers[2][CKFF_UNIFORM_BUFFER_COUNT] = {};

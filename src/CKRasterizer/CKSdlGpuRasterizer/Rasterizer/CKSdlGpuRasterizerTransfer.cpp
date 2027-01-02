@@ -5,8 +5,6 @@
 
 #include <string.h>
 
-namespace {
-
 // The input snapshot also isolates cube faces and crops from the sampling
 // footprint. The output target lets ordinary (non-RT) textures receive a
 // scaled copy without changing their usage or discarding untouched pixels.
@@ -60,8 +58,6 @@ struct TextureCopyScratch {
         return Context->CreateRenderTarget(&target, &Target) == CK_OK;
     }
 };
-
-} // namespace
 
 // ===========================================================================
 // Texture copy

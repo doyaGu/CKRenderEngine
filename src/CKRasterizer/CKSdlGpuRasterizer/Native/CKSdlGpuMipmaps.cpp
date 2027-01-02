@@ -12,8 +12,8 @@ CKERROR CKSdlGpuRasterizerContext::CopyVolumeSlice(CKSdlGpuTexture &texture, uns
     volume.z = layer;
     plane.texture = slice;
     SDL_CopyGPUTextureToTexture(copy, toVolume ? &plane : &volume, toVolume ? &volume : &plane,
-                                std::max(1u, texture.Info.width >> mip),
-                                std::max(1u, texture.Info.height >> mip), 1, false);
+                                XMax(1u, texture.Info.width >> mip),
+                                XMax(1u, texture.Info.height >> mip), 1, false);
     SDL_EndGPUCopyPass(copy);
     return CK_OK;
 }
@@ -46,8 +46,8 @@ CKERROR CKSdlGpuRasterizerContext::GenerateVolumeMips(CKSdlGpuTexture &texture)
     float params[8] = {};
     for (unsigned mip = 1; mip < texture.Info.num_levels; ++mip) {
         auto inputInfo = texture.Info;
-        inputInfo.width = std::max(1u, texture.Info.width >> (mip - 1));
-        inputInfo.height = std::max(1u, texture.Info.height >> (mip - 1));
+        inputInfo.width = XMax(1u, texture.Info.width >> (mip - 1));
+        inputInfo.height = XMax(1u, texture.Info.height >> (mip - 1));
         inputInfo.layer_count_or_depth = CKSdlGpuTextureLayers(texture, mip - 1);
         inputInfo.num_levels = 1;
         inputInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
@@ -66,9 +66,9 @@ CKERROR CKSdlGpuRasterizerContext::GenerateVolumeMips(CKSdlGpuTexture &texture)
         SDL_CopyGPUTextureToTexture(copy, &source, &destination, inputInfo.width, inputInfo.height,
                                     inputInfo.layer_count_or_depth, false);
         SDL_EndGPUCopyPass(copy);
-        const unsigned width = std::max(1u, inputInfo.width >> 1),
-                       height = std::max(1u, inputInfo.height >> 1);
-        const unsigned depth = std::max(1u, inputInfo.layer_count_or_depth >> 1);
+        const unsigned width = XMax(1u, inputInfo.width >> 1),
+                       height = XMax(1u, inputInfo.height >> 1);
+        const unsigned depth = XMax(1u, inputInfo.layer_count_or_depth >> 1);
         auto outputInfo = inputInfo;
         outputInfo.type = SDL_GPU_TEXTURETYPE_2D;
         outputInfo.layer_count_or_depth = 1;

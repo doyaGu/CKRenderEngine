@@ -685,10 +685,10 @@ CKBOOL CKSdlGpuRasterizerContext::SubmitPreparedDraw()
         }
         CKRECT scissor = span.Scissor;
         if (draw.Pipeline.ScissorEnabled) {
-            scissor.left = (std::max)(scissor.left, draw.Pipeline.Scissor.left);
-            scissor.top = (std::max)(scissor.top, draw.Pipeline.Scissor.top);
-            scissor.right = (std::min)(scissor.right, draw.Pipeline.Scissor.right);
-            scissor.bottom = (std::min)(scissor.bottom, draw.Pipeline.Scissor.bottom);
+            scissor.left = XMax(scissor.left, draw.Pipeline.Scissor.left);
+            scissor.top = XMax(scissor.top, draw.Pipeline.Scissor.top);
+            scissor.right = XMin(scissor.right, draw.Pipeline.Scissor.right);
+            scissor.bottom = XMin(scissor.bottom, draw.Pipeline.Scissor.bottom);
         }
         if (scissor.left >= scissor.right || scissor.top >= scissor.bottom)
             continue;

@@ -3,14 +3,10 @@
 #include "CKSdlGpuShaderPack.h"
 #include "shaders/generated/abi.h"
 
-namespace {
-
-CKBOOL SetShaderCode(SDL_GPUShaderFormat format, CKSdlShader shader, CKShaderDesc &out)
+static CKBOOL SetShaderCode(SDL_GPUShaderFormat format, CKSdlShader shader, CKShaderDesc &out)
 {
     return CKSdlGpuShaderPayload(format, out) && CKSdlGpuShaderCode(format, shader, out.Code, out.CodeSize);
 }
-
-} // namespace
 
 CKBOOL CKSdlGpuFFDepthPadVertexShader(SDL_GPUShaderFormat format, CKBOOL clipping, CKShaderDesc &out)
 {

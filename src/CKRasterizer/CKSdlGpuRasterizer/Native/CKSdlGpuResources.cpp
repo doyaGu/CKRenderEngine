@@ -79,7 +79,7 @@ SDL_GPUTextureFormat CKSdlGpuDepthFormat(SDL_GPUDevice *device, CK_DEPTH_FORMAT 
 unsigned CKSdlGpuTextureLayers(const CKSdlGpuTexture &texture, unsigned mip)
 {
     return texture.Info.type == SDL_GPU_TEXTURETYPE_3D
-               ? std::max(1u, texture.Info.layer_count_or_depth >> mip)
+               ? XMax(1u, texture.Info.layer_count_or_depth >> mip)
                : texture.Info.layer_count_or_depth;
 }
 
@@ -107,13 +107,13 @@ bool CKSdlGpuBuffer::FindMaxIndex(unsigned start, unsigned count, bool index32, 
         for (unsigned i = 0; i < count; ++i) {
             CKDWORD index;
             std::memcpy(&index, first + size_t(i) * sizeof(index), sizeof(index));
-            result = std::max(result, unsigned(index));
+            result = XMax(result, unsigned(index));
         }
     } else {
         for (unsigned i = 0; i < count; ++i) {
             CKWORD index;
             std::memcpy(&index, first + size_t(i) * sizeof(index), sizeof(index));
-            result = std::max(result, unsigned(index));
+            result = XMax(result, unsigned(index));
         }
     }
     auto oldest = &IndexRanges[0];
@@ -396,13 +396,13 @@ CKERROR CKSdlGpuRasterizerContext::ConfigureTexture(CKSdlGpuTexture &texture, co
     info.layer_count_or_depth =
         info.type == SDL_GPU_TEXTURETYPE_CUBE
             ? 6
-            : (info.type == SDL_GPU_TEXTURETYPE_3D ? std::max(1u, unsigned(desc.Depth)) : 1);
+            : (info.type == SDL_GPU_TEXTURETYPE_3D ? XMax(1u, unsigned(desc.Depth)) : 1);
     if (info.layer_count_or_depth > 2048 ||
         (info.type == SDL_GPU_TEXTURETYPE_CUBE && info.width != info.height))
         return CKERR_INVALIDPARAMETER;
     unsigned fullLevels = 1;
-    for (unsigned extent = std::max({info.width, info.height,
-                                     info.type == SDL_GPU_TEXTURETYPE_3D ? info.layer_count_or_depth : 1u});
+    for (unsigned extent = XMax(XMax(info.width, info.height),
+                                info.type == SDL_GPU_TEXTURETYPE_3D ? info.layer_count_or_depth : 1u);
          extent > 1; extent >>= 1)
         ++fullLevels;
     texture.AutoMips = desc.MipMapCount == CKRST_MIPMAP_GENERATE;
@@ -412,7 +412,7 @@ CKERROR CKSdlGpuRasterizerContext::ConfigureTexture(CKSdlGpuTexture &texture, co
         (texture.PixelFormat == _DXT1 || texture.PixelFormat == _DXT2 || texture.PixelFormat == _DXT3 ||
          texture.PixelFormat == _DXT4 || texture.PixelFormat == _DXT5))
         info.format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
-    info.num_levels = texture.AutoMips ? fullLevels : std::max(1u, unsigned(desc.MipMapCount));
+    info.num_levels = texture.AutoMips ? fullLevels : XMax(1u, unsigned(desc.MipMapCount));
     info.sample_count = SDL_GPU_SAMPLECOUNT_1;
     info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
     // SDL 3.4's D3D12 3D RTV allocation uses base depth for every mip.
@@ -430,7 +430,7 @@ CKERROR CKSdlGpuRasterizerContext::ConfigureTexture(CKSdlGpuTexture &texture, co
         info.usage |= SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     if (!SDL_GPUTextureSupportsFormat(Device, info.format, info.type, info.usage))
         return CKERR_NOTIMPLEMENTED;
-    texture.Samples = std::max(1u, unsigned(CKRSTTextureMSAASamples(desc.Flags)));
+    texture.Samples = XMax(1u, unsigned(CKRSTTextureMSAASamples(desc.Flags)));
     if (texture.Samples > Caps.MaxMSAASamples ||
         (texture.Samples > 1 && (imported || info.type != SDL_GPU_TEXTURETYPE_2D || info.num_levels > 1 ||
                                  !(desc.Flags & CKRST_TEXTURE_RENDERTARGET))))
@@ -492,7 +492,7 @@ CKERROR CKSdlGpuRasterizerContext::CreateDepthTexture(const CKDepthTextureDesc *
         return CKERR_INVALIDPARAMETER;
     auto texture = std::make_shared<CKSdlGpuTexture>();
     texture->Depth = true;
-    texture->Samples = std::max(1u, unsigned(desc->Samples));
+    texture->Samples = XMax(1u, unsigned(desc->Samples));
     auto &info = texture->Info;
     info.type = SDL_GPU_TEXTURETYPE_2D;
     info.format = CKSdlGpuDepthFormat(Device, desc->Format);
@@ -537,15 +537,15 @@ CKERROR CKSdlGpuRasterizerContext::CreateRenderTarget(const CKRenderTargetDesc *
         return CKERR_INVALIDPARAMETER;
     if (target->Depth &&
         (target->Depth->Samples != target->Color->Samples ||
-         target->Depth->Info.width != std::max(1u, target->Color->Info.width >> desc->ColorMip) ||
-         target->Depth->Info.height != std::max(1u, target->Color->Info.height >> desc->ColorMip)))
+         target->Depth->Info.width != XMax(1u, target->Color->Info.width >> desc->ColorMip) ||
+         target->Depth->Info.height != XMax(1u, target->Color->Info.height >> desc->ColorMip)))
         return CKERR_INVALIDPARAMETER;
     if (target->Color->Info.type == SDL_GPU_TEXTURETYPE_3D) {
         auto slice = target->Color->Info;
         slice.type = SDL_GPU_TEXTURETYPE_2D;
         slice.num_levels = slice.layer_count_or_depth = 1;
-        slice.width = std::max(1u, slice.width >> desc->ColorMip);
-        slice.height = std::max(1u, slice.height >> desc->ColorMip);
+        slice.width = XMax(1u, slice.width >> desc->ColorMip);
+        slice.height = XMax(1u, slice.height >> desc->ColorMip);
         slice.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
         target->VolumeSlice =
             CKSdlGpuOwn(Device, SDL_CreateGPUTexture(Device, &slice), SDL_ReleaseGPUTexture);
@@ -584,8 +584,8 @@ CKERROR CKSdlGpuRasterizerContext::PreserveTexture(CKSdlGpuTexture &texture)
                 source.z = dest.z = layer;
             else
                 source.layer = dest.layer = layer;
-            SDL_CopyGPUTextureToTexture(copy, &source, &dest, std::max(1u, texture.Info.width >> mip),
-                                        std::max(1u, texture.Info.height >> mip), 1, false);
+            SDL_CopyGPUTextureToTexture(copy, &source, &dest, XMax(1u, texture.Info.width >> mip),
+                                        XMax(1u, texture.Info.height >> mip), 1, false);
             ++FrameStats.TexturePreserveCopies;
             copied = true;
         }
@@ -607,8 +607,8 @@ CKERROR CKSdlGpuRasterizerContext::PreserveTexture(CKSdlGpuTexture &texture)
                     source.z = dest.z = layer;
                 else
                     source.layer = dest.layer = layer;
-                SDL_CopyGPUTextureToTexture(copy, &source, &dest, std::max(1u, texture.Info.width >> mip),
-                                            std::max(1u, texture.Info.height >> mip), 1, !cycled);
+                SDL_CopyGPUTextureToTexture(copy, &source, &dest, XMax(1u, texture.Info.width >> mip),
+                                            XMax(1u, texture.Info.height >> mip), 1, !cycled);
                 ++FrameStats.TexturePreserveCopies;
                 if (!cycled) {
                     ++FrameStats.TextureCycles;
@@ -643,8 +643,8 @@ static ptrdiff_t ImagePitch(const VxImageDescEx &data)
 CKERROR CKSdlGpuRasterizerContext::UploadTexture(CKSdlGpuTexture &texture, unsigned mip, unsigned layer,
                                                  const CKRECT *rect, const VxImageDescEx &data)
 {
-    const unsigned width = std::max(1u, texture.Info.width >> mip),
-                   height = std::max(1u, texture.Info.height >> mip);
+    const unsigned width = XMax(1u, texture.Info.width >> mip),
+                   height = XMax(1u, texture.Info.height >> mip);
     const unsigned x = rect ? rect->left : 0, y = rect ? rect->top : 0;
     const unsigned w = rect ? rect->right - rect->left : data.Width,
                    h = rect ? rect->bottom - rect->top : data.Height;
@@ -828,8 +828,8 @@ CKERROR CKSdlGpuRasterizerContext::GenerateUploadMips(CKSdlGpuTexture &texture, 
     unsigned pw = texture.Info.width, ph = texture.Info.height;
     unsigned pd = (unsigned)previous.Size();
     for (unsigned mip = 1; mip < texture.Info.num_levels; ++mip) {
-        const unsigned nw = std::max(1u, pw >> 1), nh = std::max(1u, ph >> 1);
-        const unsigned nd = volume ? std::max(1u, pd >> 1) : 1;
+        const unsigned nw = XMax(1u, pw >> 1), nh = XMax(1u, ph >> 1);
+        const unsigned nd = volume ? XMax(1u, pd >> 1) : 1;
         const uint64_t nextSliceBytes = uint64_t(nw) * nh * bytes;
         if (nextSliceBytes > 0x7fffffffu)
             return CKERR_OUTOFMEMORY;
@@ -894,9 +894,9 @@ CKERROR CKSdlGpuRasterizerContext::GenerateUploadMips(CKSdlGpuTexture &texture, 
                                     if (signed16) {
                                         int16_t value;
                                         std::memcpy(&value, source, 2);
-                                        sum += std::max(-32767, int(value));
+                                        sum += XMax(-32767, int(value));
                                     } else if (signed8)
-                                        sum += std::max(-127, int(static_cast<int8_t>(*source)));
+                                        sum += XMax(-127, int(static_cast<int8_t>(*source)));
                                     else
                                         sum += *source;
                                 }
@@ -950,10 +950,10 @@ CKERROR CKSdlGpuRasterizerContext::GenerateGpuMips(CKSdlGpuTexture &texture, uns
         blit.source.mip_level = mip - 1;
         blit.destination.mip_level = mip;
         blit.source.layer_or_depth_plane = blit.destination.layer_or_depth_plane = layer;
-        blit.source.w = std::max(1u, texture.Info.width >> (mip - 1));
-        blit.source.h = std::max(1u, texture.Info.height >> (mip - 1));
-        blit.destination.w = std::max(1u, texture.Info.width >> mip);
-        blit.destination.h = std::max(1u, texture.Info.height >> mip);
+        blit.source.w = XMax(1u, texture.Info.width >> (mip - 1));
+        blit.source.h = XMax(1u, texture.Info.height >> (mip - 1));
+        blit.destination.w = XMax(1u, texture.Info.width >> mip);
+        blit.destination.h = XMax(1u, texture.Info.height >> mip);
         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
         blit.filter = SDL_GPU_FILTER_LINEAR;
         SDL_BlitGPUTexture(Commands, &blit);
@@ -1142,7 +1142,7 @@ CKERROR CKSdlGpuRasterizerContext::CreateProgram(const CKFFProgramDesc *desc, CK
         for (int i = 0; i < desc->VertexInputs.Size(); ++i) {
             const CKFFVertexInput &input = desc->VertexInputs[i];
             program->AttributeLocations[input.Attribute] = int(input.Location);
-            std::copy(input.DefaultValue, input.DefaultValue + 4, defaults.Values + input.Location * 4);
+            memcpy(defaults.Values + input.Location * 4, input.DefaultValue, 4 * sizeof(float));
         }
         std::weak_ptr<SDL_GPUBuffer> *found = DefaultVertexBuffers.FindPtr(defaults);
         if (found)

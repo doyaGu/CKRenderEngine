@@ -7,8 +7,6 @@
 
 #include <new>
 
-namespace {
-
 class SdlDriver final : public CKRasterizerDriver {
 public:
     SdlDriver(CKRasterizer *owner, CKDWORD index)
@@ -81,7 +79,7 @@ public:
     }
 };
 
-CKRasterizer *StartRasterizer(WIN_HANDLE window)
+static CKRasterizer *StartRasterizer(WIN_HANDLE window)
 {
     SdlRasterizer *rasterizer = new (std::nothrow) SdlRasterizer();
     if (!rasterizer)
@@ -93,12 +91,10 @@ CKRasterizer *StartRasterizer(WIN_HANDLE window)
     return rasterizer;
 }
 
-void CloseRasterizer(CKRasterizer *rasterizer)
+static void CloseRasterizer(CKRasterizer *rasterizer)
 {
     delete rasterizer;
 }
-
-} // namespace
 
 extern "C" int CKSdlGpuQueryFFJitSnapshotV1(const CKRasterizerContext *context, uint32_t size,
                                             CKSdlGpuFFJitSnapshotV1 *snapshot)

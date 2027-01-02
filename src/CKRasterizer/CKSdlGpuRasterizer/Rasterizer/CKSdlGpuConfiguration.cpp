@@ -3,19 +3,17 @@
 #include "CKRenderSettings.h"
 #include <SDL3/SDL.h>
 
-namespace {
-const char *Environment(const char *name)
+static const char *Environment(const char *name)
 {
     const char *value = SDL_getenv(name);
     return value ? value : "";
 }
 
-void ReadString(const CKRenderSettingsView &settings, const char *name, const char *environment,
+static void ReadString(const CKRenderSettingsView &settings, const char *name, const char *environment,
                 XString &value)
 {
     if (!settings.GetString(name, value))
         value = Environment(environment);
-}
 }
 
 void CKSdlGpuConfiguration::Load(const CKRenderDiagnosticHandle *owner)
