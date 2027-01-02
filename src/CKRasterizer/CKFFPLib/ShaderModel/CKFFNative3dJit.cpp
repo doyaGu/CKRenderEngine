@@ -5,17 +5,17 @@
 #include <cstring>
 #include <cmath>
 
-namespace {
-struct Row {
-    uint32_t Buffer = 0, Index = 0;
+struct CKFF3DRow {
+    uint32_t Buffer, Index;
+    CKFF3DRow(uint32_t buffer = 0, uint32_t index = 0) : Buffer(buffer), Index(index) {}
 };
 
-struct Uniforms {
+struct CKFF3DUniforms {
     uint32_t Count = 0, Rows[CKJIT_MAX_UNIFORM_BUFFERS] = {};
-    Row Matrices, Palette, Draw, Textures, Viewport, Stages, Lights, ClipPlanes, ClipParams;
+    CKFF3DRow Matrices, Palette, Draw, Textures, Viewport, Stages, Lights, ClipPlanes, ClipParams;
 };
 
-bool ResolveUniforms(Uniforms &out)
+static bool ResolveUniforms(CKFF3DUniforms &out)
 {
     const CKFFProgramDesc desc = CKFFBuildProgramInterface(0, 0, FALSE, FALSE);
     for (const auto &buffer : desc.UniformBuffers) {
@@ -31,7 +31,7 @@ bool ResolveUniforms(Uniforms &out)
     struct Block {
         CKFFConstantBlock Id;
         uint32_t Rows;
-        Row *Target;
+        CKFF3DRow *Target;
     };
 
     const Block blocks[] = {
@@ -63,7 +63,7 @@ bool ResolveUniforms(Uniforms &out)
     return true;
 }
 
-bool SupportedDeformation(const CKFFConstantSet &constants)
+static bool SupportedDeformation(const CKFFConstantSet &constants)
 {
     const CKBYTE *draw = constants[CKRST_BLOCK_DRAW_PARAMS].Bytes.Begin();
     float tween[4];
@@ -79,7 +79,6 @@ bool SupportedDeformation(const CKFFConstantSet &constants)
     // Finite factors are deliberately not clamped: extrapolation is legal.
     return tween[1] == 2.0f && std::isfinite(tween[0]) && tween[3] == 0.0f &&
            (tween[2] == 1.0f || tween[2] == 2.0f || tween[2] == 3.0f);
-}
 }
 
 bool CKFFNativeUnlitDraw(const CKFFConstantSet &constants)
@@ -111,13 +110,13 @@ static bool CompileNative3dProgram(const CKFFNativeFragmentKey &input, CKFFSampl
         (referenceFormat != CKRST_SHADER_FORMAT_DXIL && referenceFormat != CKRST_SHADER_FORMAT_WGSL &&
          referenceFormat != CKRST_SHADER_FORMAT_SPIRV))
         return false;
-    Uniforms rows;
+    CKFF3DUniforms rows;
     if (!ResolveUniforms(rows))
         return false;
     CKFFNativeFragmentKey key = input;
     CKFFCanonicalizeNativeFragmentKey(key, layout);
     CKJitBuilder b(rows.Rows, rows.Count);
-    const auto uniform = [&](Row row, uint32_t offset = 0) {
+    const auto uniform = [&](CKFF3DRow row, uint32_t offset = 0) {
         return b.Uniform(row.Buffer, row.Index + offset);
     };
     const auto c = [&](CKJitValue value, uint32_t index) { return b.Component(value, index); };
@@ -154,7 +153,7 @@ static bool CompileNative3dProgram(const CKFFNativeFragmentKey &input, CKFFSampl
             return b.Add(result, columns[3]);
         return b.Mad(columns[3], c(value, 3), result);
     };
-    const auto transform = [&](Row row, unsigned index, CKJitValue value, bool translate,
+    const auto transform = [&](CKFF3DRow row, unsigned index, CKJitValue value, bool translate,
                                bool homogeneous = false) {
         CKJitValue columns[4];
         for (unsigned axis = 0; axis < 4; ++axis)

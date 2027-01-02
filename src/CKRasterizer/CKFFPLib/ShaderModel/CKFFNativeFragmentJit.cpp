@@ -6,8 +6,6 @@
 
 #include <cstring>
 
-namespace {
-
 const CKDWORD kStageCount = CKFF_FRAGMENT_PROGRAM_STAGE_COUNT;
 
 // The first row of a block in the native fragment uniform buffers.
@@ -49,7 +47,7 @@ enum Varying {
     VARYING_COUNT,
 };
 
-bool ResolveUniformRows(CKFFSamplerLayout layout, UniformRows &rows)
+static bool ResolveUniformRows(CKFFSamplerLayout layout, UniformRows &rows)
 {
     struct Block {
         CKFFConstantBlock Id;
@@ -124,46 +122,46 @@ bool ResolveUniformRows(CKFFSamplerLayout layout, UniformRows &rows)
 // ---------------------------------------------------------------------------
 // Keys.
 
-bool StageSwitch(const CKDWORD *switches, CKFFNativeFragmentSwitch first, CKDWORD stage)
+static bool StageSwitch(const CKDWORD *switches, CKFFNativeFragmentSwitch first, CKDWORD stage)
 {
     return (switches[0] & (CKDWORD)first << stage) != 0;
 }
 
 // The byte of a stage in the switch words from the first one.
-CKDWORD StageByte(const CKDWORD *switches, CKDWORD first, CKDWORD stage)
+static CKDWORD StageByte(const CKDWORD *switches, CKDWORD first, CKDWORD stage)
 {
     return switches[first + stage / 4] >> (stage % 4 * 8) & 0xFFu;
 }
 
-void SetStageByte(CKDWORD *switches, CKDWORD first, CKDWORD stage, CKDWORD value)
+static void SetStageByte(CKDWORD *switches, CKDWORD first, CKDWORD stage, CKDWORD value)
 {
     CKDWORD &word = switches[first + stage / 4];
     const CKDWORD shift = stage % 4 * 8;
     word = (word & ~(0xFFu << shift)) | (value & 0xFFu) << shift;
 }
 
-CKDWORD BlendPair(const CKDWORD *switches, CKDWORD stage)
+static CKDWORD BlendPair(const CKDWORD *switches, CKDWORD stage)
 {
     return StageByte(switches, 1, stage);
 }
 
-void SetBlendPair(CKDWORD *switches, CKDWORD stage, CKDWORD pair)
+static void SetBlendPair(CKDWORD *switches, CKDWORD stage, CKDWORD pair)
 {
     SetStageByte(switches, 1, stage, pair);
 }
 
-CKDWORD Sampling(const CKDWORD *switches, CKDWORD stage)
+static CKDWORD Sampling(const CKDWORD *switches, CKDWORD stage)
 {
     return StageByte(switches, 3, stage);
 }
 
-void SetSampling(CKDWORD *switches, CKDWORD stage, CKDWORD sampling)
+static void SetSampling(CKDWORD *switches, CKDWORD stage, CKDWORD sampling)
 {
     SetStageByte(switches, 3, stage, sampling);
 }
 
 // The sampling flags of a stage's sampler state word and texture flags.
-CKDWORD DrawSampling(CKDWORD state, CKDWORD textureFlags)
+static CKDWORD DrawSampling(CKDWORD state, CKDWORD textureFlags)
 {
     CKDWORD sampling = 0;
     if ((textureFlags & CKFF_TTF_MIRRORONCE_U) != 0)
@@ -189,7 +187,7 @@ CKDWORD DrawSampling(CKDWORD state, CKDWORD textureFlags)
 // every texel, passing an unknown function's depths through, as function 9,
 // and so do the wide 2D layout's comparison shaders with explicit gradients;
 // without, they compare in hardware with the sampler's function, as 1.
-CKDWORD CanonicalCompareFunc(CKDWORD func, CKFFSamplerLayout layout, CKDWORD comparisons, CKDWORD sampling)
+static CKDWORD CanonicalCompareFunc(CKDWORD func, CKFFSamplerLayout layout, CKDWORD comparisons, CKDWORD sampling)
 {
     if (func == 0)
         return 0;
@@ -209,7 +207,7 @@ CKDWORD CanonicalCompareFunc(CKDWORD func, CKFFSamplerLayout layout, CKDWORD com
 // from hardware sampling. A depth texture a comparison shader compares tests
 // mirror-once and explicit gradients, which choose between comparing its
 // texels and comparing in hardware.
-CKDWORD CanonicalSampling(CKDWORD sampling, CKDWORD type, bool compared, bool declared, CKDWORD comparisons)
+static CKDWORD CanonicalSampling(CKDWORD sampling, CKDWORD type, bool compared, bool declared, CKDWORD comparisons)
 {
     const CKDWORD mirror2D = CKFF_NATIVE_FRAGMENT_MIRROR_U | CKFF_NATIVE_FRAGMENT_MIRROR_V;
     const CKDWORD mirror3D = mirror2D | CKFF_NATIVE_FRAGMENT_MIRROR_W;
@@ -234,7 +232,7 @@ CKDWORD CanonicalSampling(CKDWORD sampling, CKDWORD type, bool compared, bool de
 
 // A STAGEBLEND factor as the shaders evaluate it: the BOTH* modes as their
 // source factor, and values without a factor as ZERO.
-CKDWORD CanonicalFactor(CKDWORD factor)
+static CKDWORD CanonicalFactor(CKDWORD factor)
 {
     if (factor == VXBLEND_BOTHSRCALPHA)
         return VXBLEND_SRCALPHA;
@@ -245,7 +243,7 @@ CKDWORD CanonicalFactor(CKDWORD factor)
 
 // A factor pair, the source in the high nibble; the BOTH* source modes imply
 // their destination.
-CKDWORD CanonicalBlendPair(CKDWORD pair)
+static CKDWORD CanonicalBlendPair(CKDWORD pair)
 {
     const CKDWORD source = pair >> 4 & 15;
     CKDWORD destination = pair & 15;
@@ -258,7 +256,7 @@ CKDWORD CanonicalBlendPair(CKDWORD pair)
 
 // The comparison samplers of a key's shader, which only the shader-sampling
 // shaders of the wide 2D layout have, at most as many as its 2D textures.
-CKDWORD Comparisons(const CKDWORD *switches, CKFFSamplerLayout layout)
+static CKDWORD Comparisons(const CKDWORD *switches, CKFFSamplerLayout layout)
 {
     if (layout != CKFF_SAMPLER_LAYOUT_WIDE_2D || (switches[0] & CKFF_NATIVE_FRAGMENT_SHADER_SAMPLING) == 0)
         return 0;
@@ -271,13 +269,13 @@ CKDWORD Comparisons(const CKDWORD *switches, CKFFSamplerLayout layout)
 // The wide 2D layout keeps a 2D texture per stage, except in its comparison
 // shaders; everything else is addressed by the stage's ordinal among the
 // textures of its type.
-bool StageIndexed(CKDWORD samplerType, CKFFSamplerLayout layout, CKDWORD comparisons)
+static bool StageIndexed(CKDWORD samplerType, CKFFSamplerLayout layout, CKDWORD comparisons)
 {
     return (samplerType == CKFF_SAMPLER_2D || samplerType == CKFF_SAMPLER_DEPTH) &&
            layout == CKFF_SAMPLER_LAYOUT_WIDE_2D && comparisons == 0;
 }
 
-CKDWORD SamplerIndex(const CKFFFragmentProgram &program, CKDWORD stage, CKFFSamplerLayout layout,
+static CKDWORD SamplerIndex(const CKFFFragmentProgram &program, CKDWORD stage, CKFFSamplerLayout layout,
                      CKDWORD comparisons)
 {
     const CKDWORD type = program.GetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE);
@@ -286,7 +284,7 @@ CKDWORD SamplerIndex(const CKFFFragmentProgram &program, CKDWORD stage, CKFFSamp
 
 // Whether the layout declares the texture a stage samples. The comparison
 // samplers hold the first 2D textures, the depth textures compared.
-bool SamplerDeclared(const CKFFFragmentProgram &program, CKDWORD stage, CKFFSamplerLayout layout,
+static bool SamplerDeclared(const CKFFFragmentProgram &program, CKDWORD stage, CKFFSamplerLayout layout,
                      CKDWORD comparisons)
 {
     const CKDWORD type = program.GetStage(stage, CKFF_FRAGMENT_PROGRAM_STAGE_SAMPLER_TYPE);
@@ -300,7 +298,7 @@ bool SamplerDeclared(const CKFFFragmentProgram &program, CKDWORD stage, CKFFSamp
 }
 
 // A float of a constant block, or zero past its end.
-float ConstantFloat(const CKFFConstantSet &constants, CKFFConstantBlock block, CKDWORD row,
+static float ConstantFloat(const CKFFConstantSet &constants, CKFFConstantBlock block, CKDWORD row,
                     CKDWORD component)
 {
     const XArray<CKBYTE> &bytes = constants[block].Bytes;
@@ -313,7 +311,7 @@ float ConstantFloat(const CKFFConstantSet &constants, CKFFConstantBlock block, C
 
 // The shaders' float to int conversion where it is defined; saturating
 // elsewhere, and 0 for NaN.
-int32_t FloatToInt(float value)
+static int32_t FloatToInt(float value)
 {
     if (!(value == value))
         return 0;
@@ -331,7 +329,7 @@ enum {
     READS_ARG0 = 4,
 };
 
-CKDWORD ArgumentsRead(CKDWORD op)
+static CKDWORD ArgumentsRead(CKDWORD op)
 {
     switch (op) {
     case CKRST_TOP_SELECTARG1:
@@ -1787,8 +1785,6 @@ CKJitValue NativeFragmentCompiler::FogFactor()
     const CKJitValue end = m_B.Component(params, 1);
     return m_B.Saturate(m_B.Div(m_B.Sub(end, depth), SafeDivisor(m_B.Sub(end, start), 0.0001f)));
 }
-
-} // namespace
 
 bool CKFFNativeFragmentKey::operator==(const CKFFNativeFragmentKey &other) const
 {

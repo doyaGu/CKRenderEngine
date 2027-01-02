@@ -7,9 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-namespace {
-
-CKFFShaderKeyFS CKFFProgramFragmentKey(const CKFFShaderKeyFS &key)
+static CKFFShaderKeyFS CKFFProgramFragmentKey(const CKFFShaderKeyFS &key)
 {
     CKFFShaderKeyFS result = key;
     // Output-target conversion is performed after the core fragment program.
@@ -21,8 +19,6 @@ CKFFShaderKeyFS CKFFProgramFragmentKey(const CKFFShaderKeyFS &key)
         result.Stages[stage].MirrorOnceMask = 0;
     return result;
 }
-
-} // namespace
 
 CKFFShaderCache::CKFFShaderCache() : m_Target(), m_Shaders(), m_SamplerLayout()
 {}

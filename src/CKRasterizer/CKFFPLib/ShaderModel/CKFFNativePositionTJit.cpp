@@ -2,17 +2,17 @@
 #include "CKFFShaderInterface.h"
 #include "CKJitBuilder.h"
 
-namespace {
-struct Row {
-    uint32_t Buffer = 0, Index = 0;
+struct CKFFPositionTRow {
+    uint32_t Buffer, Index;
+    CKFFPositionTRow(uint32_t buffer = 0, uint32_t index = 0) : Buffer(buffer), Index(index) {}
 };
 
-struct Uniforms {
+struct CKFFPositionTUniforms {
     uint32_t Count = 0, Rows[CKJIT_MAX_UNIFORM_BUFFERS] = {};
-    Row Draw, Viewport, Stages, Textures, ClipPlanes, ClipParams;
+    CKFFPositionTRow Draw, Viewport, Stages, Textures, ClipPlanes, ClipParams;
 };
 
-bool ResolveUniforms(Uniforms &out)
+static bool ResolveUniforms(CKFFPositionTUniforms &out)
 {
     const CKFFProgramDesc desc = CKFFBuildProgramInterface(0, 0, FALSE, TRUE);
     for (const auto &buffer : desc.UniformBuffers) {
@@ -28,7 +28,7 @@ bool ResolveUniforms(Uniforms &out)
     struct Block {
         CKFFConstantBlock Id;
         uint32_t Count;
-        Row *Target;
+        CKFFPositionTRow *Target;
     };
 
     const Block blocks[] = {{CKRST_BLOCK_DRAW_PARAMS, CKFF_DRAW_PARAM_VEC4_COUNT, &out.Draw},
@@ -55,7 +55,6 @@ bool ResolveUniforms(Uniforms &out)
     }
     return true;
 }
-}
 
 bool CKFFCompileNativePositionTProgram(const CKFFNativeFragmentKey &input, CKFFSamplerLayout layout,
                                        CK_SHADER_FORMAT referenceFormat, CKJitVertexShader &out,
@@ -66,13 +65,13 @@ bool CKFFCompileNativePositionTProgram(const CKFFNativeFragmentKey &input, CKFFS
          referenceFormat != CKRST_SHADER_FORMAT_SPIRV))
         return false;
     const bool dxil = referenceFormat == CKRST_SHADER_FORMAT_DXIL;
-    Uniforms rows;
+    CKFFPositionTUniforms rows;
     if (!ResolveUniforms(rows))
         return false;
     CKFFNativeFragmentKey key = input;
     CKFFCanonicalizeNativeFragmentKey(key, layout);
     CKJitBuilder b(rows.Rows, rows.Count);
-    const auto uniform = [&](Row row, uint32_t offset = 0) {
+    const auto uniform = [&](CKFFPositionTRow row, uint32_t offset = 0) {
         return b.Uniform(row.Buffer, row.Index + offset);
     };
     const auto component = [&](CKJitValue v, uint32_t i) { return b.Component(v, i); };

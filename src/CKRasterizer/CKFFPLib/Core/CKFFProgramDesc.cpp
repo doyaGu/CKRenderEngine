@@ -3,14 +3,12 @@
 
 #include <string.h>
 
-namespace {
-
-bool ValidStage(CK_SHADER_STAGE stage)
+static bool ValidStage(CK_SHADER_STAGE stage)
 {
     return stage == CKRST_SHADER_VERTEX || stage == CKRST_SHADER_PIXEL;
 }
 
-bool ValidShaderTarget(CK_SHADER_FORMAT format, CK_SHADER_PROFILE profile)
+static bool ValidShaderTarget(CK_SHADER_FORMAT format, CK_SHADER_PROFILE profile)
 {
     switch (format) {
     case CKRST_SHADER_FORMAT_DXBC:
@@ -77,7 +75,7 @@ struct SharedBufferRanges {
     }
 };
 
-bool ReserveShared(XClassArray<SharedBufferRanges> &sharedBuffers, const BufferRanges &buffer,
+static bool ReserveShared(XClassArray<SharedBufferRanges> &sharedBuffers, const BufferRanges &buffer,
                    const SharedWrite &write)
 {
     if (buffer.Binding->SharedData == UINT32_MAX)
@@ -92,8 +90,6 @@ bool ReserveShared(XClassArray<SharedBufferRanges> &sharedBuffers, const BufferR
     sharedBuffers.PushBack(ranges);
     return sharedBuffers.Back().Reserve(write);
 }
-
-} // namespace
 
 CKERROR CKFFValidateProgram(const CKFFProgramDesc &desc, const CKShaderDesc &vertex,
                             const CKShaderDesc &pixel)

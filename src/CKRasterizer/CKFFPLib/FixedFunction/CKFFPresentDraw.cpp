@@ -4,13 +4,10 @@
 
 #include <string.h>
 
-namespace {
 struct CKFFPresentVertex {
     float X, Y, Z;
     float U, V;
 };
-}
-
 CKERROR CKFFPresentDraw::Prepare(CKDWORD Texture, CKDWORD Width, CKDWORD Height, CKBOOL Linear, CKBOOL FXAA,
                                  float Sharpness, CKBOOL FlipV, CKDWORD Program, CKDWORD Layout,
                                  CKTransientVertexData &Vertices, CKDrawCommand &Draw)

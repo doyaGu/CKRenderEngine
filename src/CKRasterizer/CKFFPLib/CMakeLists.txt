@@ -93,7 +93,8 @@ set(CKFFP_LIB_HEADERS
 
 function(ckre_add_ffp_library TARGET_NAME RASTERIZER_DEP SHADER_JIT_DEP)
     add_library(${TARGET_NAME} STATIC ${CKFFP_LIB_SOURCES} ${CKFFP_LIB_HEADERS})
-    target_compile_features(${TARGET_NAME} PRIVATE cxx_std_20)
+    target_compile_features(${TARGET_NAME} PRIVATE cxx_std_11)
+    set_target_properties(${TARGET_NAME} PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     ckre_apply_diagnostic_definitions(${TARGET_NAME} PRIVATE)
     # Rasterizer contexts own the fixed-function objects and build shaders from the
     # shader model, so every layer except Core is part of the library interface.

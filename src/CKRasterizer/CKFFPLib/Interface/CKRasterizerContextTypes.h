@@ -96,10 +96,19 @@ struct CKSamplerDesc {
     CK_ADDRESS_MODE AddressW;
     CKDWORD BorderColor;
     CK_COMPARE_MODE CompareFunc;
-    CKDWORD MinMipLevel = 0;
-    CKDWORD MaxAnisotropy = 0;    // 0 keeps the backend default for direct API callers.
-    CKDWORD ShaderAnisotropy = 0; // Fixed-function shader supplies the capped taps.
-    float MipLodBias = 0.0f;
+    CKDWORD MinMipLevel;
+    CKDWORD MaxAnisotropy;    // 0 keeps the backend default for direct API callers.
+    CKDWORD ShaderAnisotropy; // Fixed-function shader supplies the capped taps.
+    float MipLodBias;
+
+    CKSamplerDesc(CK_FILTER_MODE minFilter = CK_FILTER_MODE(), CK_FILTER_MODE magFilter = CK_FILTER_MODE(),
+                  CK_FILTER_MODE mipFilter = CK_FILTER_MODE(), CK_ADDRESS_MODE u = CK_ADDRESS_MODE(),
+                  CK_ADDRESS_MODE v = CK_ADDRESS_MODE(), CK_ADDRESS_MODE w = CK_ADDRESS_MODE(),
+                  CKDWORD border = 0, CK_COMPARE_MODE compare = CK_COMPARE_MODE(), CKDWORD minMipLevel = 0,
+                  CKDWORD maxAnisotropy = 0, CKDWORD shaderAnisotropy = 0, float mipLodBias = 0)
+        : MinFilter(minFilter), MagFilter(magFilter), MipFilter(mipFilter), AddressU(u), AddressV(v),
+          AddressW(w), BorderColor(border), CompareFunc(compare), MinMipLevel(minMipLevel),
+          MaxAnisotropy(maxAnisotropy), ShaderAnisotropy(shaderAnisotropy), MipLodBias(mipLodBias) {}
 };
 
 #endif // CKRASTERIZERCONTEXTTYPES_H

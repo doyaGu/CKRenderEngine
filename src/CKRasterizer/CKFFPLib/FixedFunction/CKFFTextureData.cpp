@@ -1,5 +1,4 @@
 #include "CKFFTextureData.h"
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 
@@ -105,8 +104,8 @@ void CKFFUnpackBump(const VxImageDescEx &data, ptrdiff_t sourcePitch, XArray<XBY
                 scale = 127;
             }
             XBYTE *dst = pixels.Begin() + row * rowBytes + col * 4;
-            dst[0] = XBYTE(std::clamp(int((float(u) / scale * 0.5f + 0.5f) * 255 + 0.5f), 0, 255));
-            dst[1] = XBYTE(std::clamp(int((float(v) / scale * 0.5f + 0.5f) * 255 + 0.5f), 0, 255));
+            dst[0] = XBYTE(XMin(255, XMax(0, int((float(u) / scale * 0.5f + 0.5f) * 255 + 0.5f))));
+            dst[1] = XBYTE(XMin(255, XMax(0, int((float(v) / scale * 0.5f + 0.5f) * 255 + 0.5f))));
             dst[2] = XBYTE(l);
             dst[3] = 255;
         }

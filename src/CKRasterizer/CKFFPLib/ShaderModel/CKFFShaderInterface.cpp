@@ -1,7 +1,5 @@
 #include "CKFFShaderInterface.h"
 
-namespace {
-
 const CKFFConstantBlockDesc BlockTable[CKRST_BLOCK_COUNT] = {
     {"u_ffMatrices", TRUE, CKFF_MATRIX_VEC4_COUNT},
     {"u_vertexBlendMatrices", TRUE, CKFF_VERTEX_BLEND_MATRIX_COUNT},
@@ -58,7 +56,7 @@ const CK_VERTEX_ATTRIB VertexAttributes[16] = {
     CKRST_ATTRIB_TEXCOORD4, CKRST_ATTRIB_TEXCOORD5, CKRST_ATTRIB_TEXCOORD6, CKRST_ATTRIB_TEXCOORD7,
 };
 
-void AppendUniformBinding(CKFFProgramDesc &program, CKFFConstantBlock blockSlot, CK_SHADER_STAGE stage,
+static void AppendUniformBinding(CKFFProgramDesc &program, CKFFConstantBlock blockSlot, CK_SHADER_STAGE stage,
                           CKDWORD bufferSlot, CKDWORD &bufferSize)
 {
     const CKFFConstantBlockDesc &block = BlockTable[blockSlot];
@@ -76,7 +74,7 @@ void AppendUniformBinding(CKFFProgramDesc &program, CKFFConstantBlock blockSlot,
 
 // Whether a pixel buffer holds exactly the blocks of a vertex buffer, at the
 // same offsets.
-bool SameBlocks(const CKFFProgramDesc &program, const CKFFUniformBufferBinding &vertex,
+static bool SameBlocks(const CKFFProgramDesc &program, const CKFFUniformBufferBinding &vertex,
                 const CKFFUniformBufferBinding &pixel)
 {
     if (vertex.Size != pixel.Size)
@@ -105,7 +103,7 @@ bool SameBlocks(const CKFFProgramDesc &program, const CKFFUniformBufferBinding &
 
 // A pixel buffer that is the image of a vertex buffer shares its data: a draw
 // snapshots the bytes once for both stages.
-void ShareStageBuffers(CKFFProgramDesc &program)
+static void ShareStageBuffers(CKFFProgramDesc &program)
 {
     for (int p = 0; p < program.UniformBuffers.Size(); ++p) {
         CKFFUniformBufferBinding &pixel = program.UniformBuffers[p];
@@ -120,8 +118,6 @@ void ShareStageBuffers(CKFFProgramDesc &program)
         }
     }
 }
-
-} // namespace
 
 const CKFFConstantBlockDesc &CKFFConstantBlockInfo(CKFFConstantBlock block)
 {

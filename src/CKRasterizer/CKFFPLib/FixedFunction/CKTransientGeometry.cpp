@@ -6,7 +6,6 @@
 #include "CKFFStateDesc.h"
 #include "CKRenderFrameCostStats.h"
 
-#include <algorithm>
 #include <math.h>
 #include <cmath>
 
@@ -439,9 +438,9 @@ static bool ClipLinePatternSegment(const CKFFLineClipPosition &first, const CKFF
         if ((a < 0.0) != (b < 0.0)) {
             const double crossing = a / (a - b);
             if (a < 0.0)
-                enter = (std::max)(enter, crossing);
+                enter = XMax(crossing, enter);
             else
-                leave = (std::min)(leave, crossing);
+                leave = XMin(crossing, leave);
         }
     }
     return enter <= leave;
@@ -775,14 +774,14 @@ CKBOOL CKTransientGeometry::ExpandPatternedLines(VXPRIMITIVETYPE sourceType, CKB
         const bool xMajor = fabs(dx) >= fabs(dy);
         const double firstMajor = xMajor ? x0 : y0;
         const double secondMajor = xMajor ? x1 : y1;
-        const double majorLow = (std::min)(firstMajor, secondMajor);
-        const double majorHigh = (std::max)(firstMajor, secondMajor);
+        const double majorLow = XMin(secondMajor, firstMajor);
+        const double majorHigh = XMax(secondMajor, firstMajor);
         const double phaseDirection = secondMajor >= firstMajor ? 1.0 : -1.0;
         const int majorLimit = (int)(xMajor ? params.TargetWidth : params.TargetHeight);
         int firstPixel = (int)floor(majorLow - 1.0);
         int lastPixel = (int)ceil(majorHigh + 1.0);
-        firstPixel = (std::max)(0, (std::min)(majorLimit, firstPixel));
-        lastPixel = (std::max)(0, (std::min)(majorLimit, lastPixel));
+        firstPixel = XMax(0, XMin(majorLimit, firstPixel));
+        lastPixel = XMax(0, XMin(majorLimit, lastPixel));
         int runStart = -1;
         for (int pixel = firstPixel; visible && pixel <= lastPixel; ++pixel) {
             bool enabled = false;
@@ -963,14 +962,14 @@ CKBOOL CKTransientGeometry::ExpandAntialiasedLines(VXPRIMITIVETYPE sourceType,
             const bool xMajor = fabs(dx) >= fabs(dy);
             const double firstMajor = xMajor ? x0 : y0;
             const double secondMajor = xMajor ? x1 : y1;
-            const double majorLow = (std::min)(firstMajor, secondMajor);
-            const double majorHigh = (std::max)(firstMajor, secondMajor);
+            const double majorLow = XMin(secondMajor, firstMajor);
+            const double majorHigh = XMax(secondMajor, firstMajor);
             const double phaseDirection = secondMajor >= firstMajor ? 1.0 : -1.0;
             const int majorLimit = (int)(xMajor ? params.TargetWidth : params.TargetHeight);
             int firstPixel = (int)floor(majorLow - 1.0);
             int lastPixel = (int)ceil(majorHigh + 1.0);
-            firstPixel = (std::max)(0, (std::min)(majorLimit, firstPixel));
-            lastPixel = (std::max)(0, (std::min)(majorLimit, lastPixel));
+            firstPixel = XMax(0, XMin(majorLimit, firstPixel));
+            lastPixel = XMax(0, XMin(majorLimit, lastPixel));
             int runStart = -1;
             for (int pixel = firstPixel; pixel <= lastPixel; ++pixel) {
                 bool enabled = false;
