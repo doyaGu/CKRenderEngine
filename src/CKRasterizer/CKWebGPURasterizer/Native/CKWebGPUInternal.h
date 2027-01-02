@@ -119,7 +119,7 @@ struct CKWebGPUProgram {
 struct CKWebGPUUploadStream {
     CKWebGPURef<WGPUBuffer> Buffer;
     unsigned Capacity = 0;
-    XArray<CKBYTE> Pending{0};
+    XArray<CKBYTE> Pending;
     CKWebGPURef<WGPUBindGroup> Group;
 };
 
