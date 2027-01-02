@@ -4,8 +4,6 @@
 #include <cstdio>
 #include <cstring>
 
-namespace {
-
 struct OpInfo {
     const char *Name;
     uint32_t Operands;
@@ -19,7 +17,7 @@ const OpInfo kOps[] = {
 };
 static_assert(sizeof(kOps) / sizeof(kOps[0]) == CKJIT_OP_COUNT, "op table out of sync");
 
-const char *TypeName(CKJitType type)
+static const char *TypeName(CKJitType type)
 {
     static const char *const kNames[] = {
         "bool", "bool2", "bool3",  "bool4",  "int",    "int2", "int3",
@@ -29,7 +27,7 @@ const char *TypeName(CKJitType type)
     return type < CKJIT_TYPE_COUNT ? kNames[type] : "?";
 }
 
-void Append(XString &out, const char *format, ...)
+static void Append(XString &out, const char *format, ...)
 {
     char buffer[128];
     va_list args;
@@ -39,7 +37,7 @@ void Append(XString &out, const char *format, ...)
     out << buffer;
 }
 
-void AppendConstant(XString &out, const CKJitNode &node)
+static void AppendConstant(XString &out, const CKJitNode &node)
 {
     const uint32_t count = CKJitComponentCount(node.Type);
     out << " (";
@@ -61,7 +59,7 @@ void AppendConstant(XString &out, const CKJitNode &node)
 
 // Called only after operand counts, indices and types have been checked.
 // Builders insert splats explicitly; backends may assume exact IR widths.
-bool CheckTypes(const CKJitShader &shader, const CKJitNode &node)
+static bool CheckTypes(const CKJitShader &shader, const CKJitNode &node)
 {
     const auto operand = [&](uint32_t i) { return shader.Nodes[(int)node.Operands[i]].Type; };
     const auto same = [&]() {
@@ -381,8 +379,6 @@ private:
     Results m_Results;
 };
 
-} // namespace
-
 const char *CKJitOpName(CKJitOp op)
 {
     return op < CKJIT_OP_COUNT ? kOps[op].Name : "?";
@@ -414,9 +410,7 @@ bool CKJitTextureAccepts(CKJitOp op, CKJitSamplerDim dim)
     }
 }
 
-namespace {
-
-bool VerifyNodes(const CKJitShader &shader, bool vertex, RegionChecker &regions)
+static bool VerifyNodes(const CKJitShader &shader, bool vertex, RegionChecker &regions)
 {
     if (shader.UniformBufferCount > CKJIT_MAX_UNIFORM_BUFFERS || shader.SamplerCount > CKJIT_MAX_SAMPLERS)
         return false;
@@ -498,8 +492,6 @@ bool VerifyNodes(const CKJitShader &shader, bool vertex, RegionChecker &regions)
 
     return regions.Closed();
 }
-
-} // namespace
 
 bool CKJitVerify(const CKJitFragmentShader &shader)
 {

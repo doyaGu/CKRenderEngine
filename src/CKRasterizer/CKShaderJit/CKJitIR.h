@@ -136,7 +136,11 @@ struct CKJitInput {
     CKJitInputKind Kind;
     // UINT is a vertex attribute only. Its bits enter the IR as signed INT,
     // matching an explicit uint-to-int cast; no float conversion is involved.
-    CKJitInputScalar Scalar = CKJIT_INPUT_FLOAT;
+    CKJitInputScalar Scalar;
+
+    CKJitInput(uint32_t location = 0, uint8_t components = 0, CKJitInputKind kind = CKJIT_INPUT_SMOOTH,
+               CKJitInputScalar scalar = CKJIT_INPUT_FLOAT)
+        : Location(location), Components(components), Kind(kind), Scalar(scalar) {}
 
     CKJitType Type() const
     {
@@ -147,7 +151,9 @@ struct CKJitInput {
 struct CKJitValue {
     static const uint32_t InvalidId = 0xffffffffu;
 
-    uint32_t Id = InvalidId;
+    uint32_t Id;
+
+    constexpr CKJitValue(uint32_t id = InvalidId) : Id(id) {}
 
     bool IsValid() const { return Id != InvalidId; }
 

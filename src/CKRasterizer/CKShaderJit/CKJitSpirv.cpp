@@ -5,8 +5,6 @@
 #include <cstring>
 #include <initializer_list>
 
-namespace {
-
 // The subset of the SPIR-V 1.0 and GLSL.std.450 enumerants the emitter uses.
 enum {
     SpvMagicNumber = 0x07230203,
@@ -178,7 +176,7 @@ private:
 };
 
 // A nul-terminated literal string, packed little-endian into whole words.
-void AppendString(XArray<uint32_t> &words, const char *text)
+static void AppendString(XArray<uint32_t> &words, const char *text)
 {
     const uint32_t length = (uint32_t)std::strlen(text) + 1u;
     for (uint32_t offset = 0; offset < length; offset += 4) {
@@ -1056,8 +1054,6 @@ void SpirvEmitter::Emit(XArray<uint32_t> &words)
     words += m_Globals.Words();
     words += m_Body.Words();
 }
-
-} // namespace
 
 bool CKJitEmitSpirv(const CKJitFragmentShader &shader, const CKJitResourceLayout &layout,
                     XArray<uint32_t> &words)

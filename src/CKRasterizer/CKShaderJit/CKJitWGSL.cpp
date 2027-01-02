@@ -3,8 +3,6 @@
 
 #include <cstring>
 
-namespace {
-
 // Keep individual expressions in XString and stream the complete program
 // into a growable byte array without truncating large fixed-function shaders.
 class WGSLWriter {
@@ -30,40 +28,40 @@ private:
     XArray<char> &m_Source;
 };
 
-XString operator+(const char *prefix, const XString &suffix)
+static XString operator+(const char *prefix, const XString &suffix)
 {
     XString text(prefix);
     text += suffix;
     return text;
 }
 
-XString Number(unsigned value)
+static XString Number(unsigned value)
 {
     XString result;
     result << value;
     return result;
 }
 
-XString FloatLiteral(float value)
+static XString FloatLiteral(float value)
 {
     XString result;
     result.Format("%.6f", double(value));
     return result;
 }
 
-XString Type(CKJitType type, bool u = false)
+static XString Type(CKJitType type, bool u = false)
 {
     XString scalar = u ? "u32" : CKJitIsBool(type) ? "bool" : CKJitIsInt(type) ? "i32" : "f32";
     unsigned width = CKJitComponentCount(type);
     return width == 1 ? scalar : "vec" + Number(width) + "<" + scalar + ">";
 }
 
-XString V(unsigned i)
+static XString V(unsigned i)
 {
     return "n" + Number(i);
 }
 
-XString Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
+static XString Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows)
 {
     const auto *op = n.Operands, *imm = n.Imm;
     XString a = V(op[0]), b = V(op[1]), c = V(op[2]), t = Type(n.Type);
@@ -212,7 +210,7 @@ XString Expr(const CKJitShader &shader, const CKJitNode &n, const uint32_t *rows
 
 // Region results need storage in the enclosing scope. Commit loop carries in
 // parallel so that a subsequent result can still reference the previous value.
-bool Body(const CKJitShader &s, const uint32_t *rows, WGSLWriter &out)
+static bool Body(const CKJitShader &s, const uint32_t *rows, WGSLWriter &out)
 {
     const auto &nodes = s.Nodes;
     XArray<int> ends;
@@ -271,7 +269,6 @@ bool Body(const CKJitShader &s, const uint32_t *rows, WGSLWriter &out)
     }
     return true;
 }
-} // namespace
 
 bool CKJitEmitWGSL(const CKJitVertexShader &vs, const CKJitFragmentShader &fs, CKJitWGSLLayout &l,
                    XArray<char> &source)

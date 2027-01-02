@@ -4,16 +4,14 @@
 #include <cmath>
 #include <cstring>
 
-namespace {
-
-uint32_t FloatBits(float x)
+static uint32_t FloatBits(float x)
 {
     uint32_t bits;
     std::memcpy(&bits, &x, sizeof(bits));
     return bits;
 }
 
-float BitsFloat(uint32_t bits)
+static float BitsFloat(uint32_t bits)
 {
     float x;
     std::memcpy(&x, &bits, sizeof(x));
@@ -22,14 +20,14 @@ float BitsFloat(uint32_t bits)
 
 // GPUs may flush denormals and disagree on NaN propagation; keep both at
 // runtime.
-bool Foldable(float x)
+static bool Foldable(float x)
 {
     return !std::isnan(x) && std::fpclassify(x) != FP_SUBNORMAL;
 }
 
 // Round binary32 to an integral value, ties to even, without consulting or
 // changing the host FP environment. Preserve the sign when rounding to zero.
-float RoundEven(float value)
+static float RoundEven(float value)
 {
     const uint32_t bits = FloatBits(value);
     uint32_t magnitude = bits & 0x7fffffffu;
@@ -48,7 +46,7 @@ float RoundEven(float value)
     return BitsFloat((bits & 0x80000000u) | magnitude);
 }
 
-bool FoldFloat(CKJitOp op, float a, float b, float &out)
+static bool FoldFloat(CKJitOp op, float a, float b, float &out)
 {
     if (!Foldable(a) || !Foldable(b))
         return false;
@@ -116,7 +114,7 @@ bool FoldFloat(CKJitOp op, float a, float b, float &out)
     return Foldable(out);
 }
 
-bool FoldCompare(CKJitOp op, float a, float b, bool &out)
+static bool FoldCompare(CKJitOp op, float a, float b, bool &out)
 {
     if (!Foldable(a) || !Foldable(b))
         return false;
@@ -140,7 +138,7 @@ bool FoldCompare(CKJitOp op, float a, float b, bool &out)
 
 // One component of an operation on constant bits; false leaves it to the
 // GPU. Booleans are 0 or 1.
-bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out)
+static bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out)
 {
     const int32_t x = (int32_t)a;
     const int32_t y = (int32_t)b;
@@ -230,7 +228,7 @@ bool FoldComponent(CKJitOp op, uint32_t a, uint32_t b, uint32_t &out)
     }
 }
 
-int SwizzleIndex(char c)
+static int SwizzleIndex(char c)
 {
     switch (c) {
     case 'x':
@@ -250,17 +248,17 @@ int SwizzleIndex(char c)
     }
 }
 
-CKJitType CoordinateType(CKJitSamplerDim dim)
+static CKJitType CoordinateType(CKJitSamplerDim dim)
 {
     return dim == CKJIT_SAMPLER_CUBE || dim == CKJIT_SAMPLER_3D ? CKJIT_TYPE_FLOAT3 : CKJIT_TYPE_FLOAT2;
 }
 
-bool IsLeaf(CKJitOp op)
+static bool IsLeaf(CKJitOp op)
 {
     return op == CKJIT_OP_CONSTANT || op == CKJIT_OP_INPUT || op == CKJIT_OP_UNIFORM;
 }
 
-CKJitNode MakeNode(CKJitOp op, CKJitType type, std::initializer_list<uint32_t> operands)
+static CKJitNode MakeNode(CKJitOp op, CKJitType type, std::initializer_list<uint32_t> operands)
 {
     CKJitNode node;
     std::memset(&node, 0, sizeof(node));
@@ -270,8 +268,6 @@ CKJitNode MakeNode(CKJitOp op, CKJitType type, std::initializer_list<uint32_t> o
         node.Operands[node.OperandCount++] = operand;
     return node;
 }
-
-} // namespace
 
 int CKJitBuilder::NodeHash::operator()(const CKJitNode &node) const
 {

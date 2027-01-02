@@ -3,8 +3,6 @@
 #include <cstring>
 #include <initializer_list>
 
-namespace {
-
 // The subset of the shader model 5.1 token format and of the container the
 // emitter uses.
 enum : uint32_t {
@@ -128,17 +126,17 @@ enum : uint32_t {
 
 // Vertex shaders write the position to register 0 and the varying at location
 // n as TEXCOORDn to register n + 1.
-bool DxbcIsPosition(const CKJitInput &input)
+static bool DxbcIsPosition(const CKJitInput &input)
 {
     return input.Kind == CKJIT_INPUT_FRAG_COORD;
 }
 
-uint32_t DxbcInputRegister(const CKJitInput &input)
+static uint32_t DxbcInputRegister(const CKJitInput &input)
 {
     return DxbcIsPosition(input) ? 0u : input.Location + (input.Kind == CKJIT_INPUT_ATTRIBUTE ? 0u : 1u);
 }
 
-uint32_t FourCC(const char *code)
+static uint32_t FourCC(const char *code)
 {
     return (uint32_t)(uint8_t)code[0] | (uint32_t)(uint8_t)code[1] << 8 | (uint32_t)(uint8_t)code[2] << 16 |
            (uint32_t)(uint8_t)code[3] << 24;
@@ -185,7 +183,7 @@ struct DxbcValue {
     uint32_t Bits[4];  // immediate components
 };
 
-uint32_t LaneMask(const DxbcValue &value)
+static uint32_t LaneMask(const DxbcValue &value)
 {
     uint32_t mask = 0;
     for (uint32_t k = 0; k < value.Count; ++k)
@@ -193,7 +191,7 @@ uint32_t LaneMask(const DxbcValue &value)
     return mask;
 }
 
-DxbcValue Negated(DxbcValue value)
+static DxbcValue Negated(DxbcValue value)
 {
     if (value.File == DxbcOperandImmediate32) {
         for (uint32_t k = 0; k < value.Count; ++k)
@@ -205,7 +203,7 @@ DxbcValue Negated(DxbcValue value)
 }
 
 // Integer instructions negate a register operand in two's complement.
-DxbcValue IntNegated(DxbcValue value)
+static DxbcValue IntNegated(DxbcValue value)
 {
     if (value.File == DxbcOperandImmediate32) {
         for (uint32_t k = 0; k < value.Count; ++k)
@@ -216,7 +214,7 @@ DxbcValue IntNegated(DxbcValue value)
     return value;
 }
 
-DxbcValue Immediate(uint32_t count, uint32_t bits)
+static DxbcValue Immediate(uint32_t count, uint32_t bits)
 {
     DxbcValue value;
     std::memset(&value, 0, sizeof(value));
@@ -230,7 +228,7 @@ DxbcValue Immediate(uint32_t count, uint32_t bits)
 }
 
 // Component k of a value, alone.
-DxbcValue Component(DxbcValue value, uint32_t k)
+static DxbcValue Component(DxbcValue value, uint32_t k)
 {
     value.Lanes[0] = value.Lanes[k];
     value.Bits[0] = value.Bits[k];
@@ -238,7 +236,7 @@ DxbcValue Component(DxbcValue value, uint32_t k)
     return value;
 }
 
-DxbcValue Absolute(DxbcValue value)
+static DxbcValue Absolute(DxbcValue value)
 {
     if (value.File == DxbcOperandImmediate32) {
         for (uint32_t k = 0; k < value.Count; ++k)
@@ -256,7 +254,7 @@ struct DxbcReads {
 };
 
 // Position dest.Lanes[k] reads component k: component-wise instructions.
-DxbcReads ComponentWise(const DxbcValue &dest)
+static DxbcReads ComponentWise(const DxbcValue &dest)
 {
     DxbcReads reads = {{-1, -1, -1, -1}};
     for (uint32_t k = 0; k < dest.Count; ++k)
@@ -265,7 +263,7 @@ DxbcReads ComponentWise(const DxbcValue &dest)
 }
 
 // Every written position reads component 0: a scalar applied to a vector.
-DxbcReads Broadcast(const DxbcValue &dest)
+static DxbcReads Broadcast(const DxbcValue &dest)
 {
     DxbcReads reads = {{-1, -1, -1, -1}};
     for (uint32_t k = 0; k < dest.Count; ++k)
@@ -274,7 +272,7 @@ DxbcReads Broadcast(const DxbcValue &dest)
 }
 
 // Position dest.Lanes[0] reads component k: one component of a vector.
-DxbcReads Single(const DxbcValue &dest, uint32_t k)
+static DxbcReads Single(const DxbcValue &dest, uint32_t k)
 {
     DxbcReads reads = {{-1, -1, -1, -1}};
     reads.Components[dest.Lanes[0]] = (int)k;
@@ -282,7 +280,7 @@ DxbcReads Single(const DxbcValue &dest, uint32_t k)
 }
 
 // Position k reads component k: dot products, coordinates and scalars.
-DxbcReads Leading(uint32_t count)
+static DxbcReads Leading(uint32_t count)
 {
     DxbcReads reads = {{-1, -1, -1, -1}};
     for (uint32_t k = 0; k < count; ++k)
@@ -382,7 +380,7 @@ struct DxbcSignatureElement {
 
 // A signature chunk: the elements, then their names, each stored once and
 // padded with 0xab to whole dwords as FXC does.
-void AppendSignature(XArray<uint32_t> &chunk, const XArray<DxbcSignatureElement> &elements)
+static void AppendSignature(XArray<uint32_t> &chunk, const XArray<DxbcSignatureElement> &elements)
 {
     const uint32_t namesOffset = 8 + 24 * (uint32_t)elements.Size();
     XArray<uint8_t> names;
@@ -419,7 +417,7 @@ void AppendSignature(XArray<uint32_t> &chunk, const XArray<DxbcSignatureElement>
                        (uint32_t)names[i + 3] << 24);
 }
 
-void Md5Block(uint32_t state[4], const uint32_t block[16])
+static void Md5Block(uint32_t state[4], const uint32_t block[16])
 {
     static const uint32_t kSines[64] = {
         0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
@@ -1578,8 +1576,6 @@ bool DxbcEmitter::Emit(XArray<uint32_t> &words)
     CKJitDxbcDigest(words.Begin(), (uint32_t)words.Size(), &words[1]);
     return true;
 }
-
-} // namespace
 
 bool CKJitEmitDxbc(const CKJitFragmentShader &shader, const CKJitResourceLayout &layout,
                    XArray<uint32_t> &words)
